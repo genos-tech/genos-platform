@@ -10,16 +10,22 @@ services:
     privileged: true
     ports:
       - '8888:8888'
+    networks:
+      shared-network:
+        ipv4_address: 172.30.30.1
   pg:
     image: postgres:14
     container_name: pg
-    ports:
-      - 5432:5432
     volumes:
       - db-store:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: 'postgres'
       POSTGRES_PASSWORD: 'postgres'
+    networks:
+      shared-network:
+        ipv4_address: 172.30.30.2
 volumes:
   db-store:
-  
+networks:
+  shared-network:
+    external: true
