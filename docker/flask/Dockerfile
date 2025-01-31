@@ -9,5 +9,9 @@ RUN pip install --upgrade pip && pip install --upgrade setuptools
 RUN pip install Flask
 RUN pip install flask_socketio
 RUN pip install psycopg2
+RUN pip install flask_cors
+RUN pip install flask_jwt_extended
 
 WORKDIR /home
+
+EXPOSE 8888
