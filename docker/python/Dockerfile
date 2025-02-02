@@ -8,9 +8,14 @@ RUN pip install --upgrade pip && pip install --upgrade setuptools
 
 RUN pip install Flask
 RUN pip install flask_socketio
-RUN pip install psycopg2
+RUN pip install psycopg2==2.9.10
 RUN pip install flask_cors
 RUN pip install flask_jwt_extended
+RUN pip install pytz
+RUN pip install requests==2.32.3
+RUN pip install django==5.1.5
+RUN pip install djangorestframework==3.15.2
+RUN pip install djangorestframework-simplejwt==5.4.0
 
 WORKDIR /home
 

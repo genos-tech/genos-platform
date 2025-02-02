@@ -17,16 +17,17 @@ services:
 
   backend:
     build:
-      context: ./flask
+      context: ./python
       dockerfile: Dockerfile
     init: true
-    container_name: "flask"
+    container_name: "python"
     tty: true
     privileged: true
     ports:
       - "8889:8889"
     volumes:
       - ${GIT_HOME}/backend:/home/flask
+      - ${GIT_HOME}/backend_django:/home/django
     networks:
       shared-network:
         ipv4_address: 172.30.30.2
