@@ -20,3 +20,4 @@ RUN pip install djangorestframework-simplejwt==5.4.0
 WORKDIR /home
 
 EXPOSE 8888
+EXPOSE 8889
