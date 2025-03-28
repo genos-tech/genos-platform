@@ -14,6 +14,7 @@ services:
       - ${GIT_HOME}/frontend:/app
     networks:
       shared-network:
+        ipv4_address: ${IP_FRONTEND}
 
   backend:
     build:
@@ -25,6 +26,7 @@ services:
     privileged: true
     ports:
       - "8889:8889"
+      - "8890:8890"
     volumes:
       - ${GIT_HOME}/backend:/home/flask
       - ${GIT_HOME}/backend_django:/home/django
