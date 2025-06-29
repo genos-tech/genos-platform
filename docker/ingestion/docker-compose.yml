@@ -23,6 +23,7 @@ services:
 
   kafka1:
     image: confluentinc/cp-kafka:7.5.0
+    restart: always
     depends_on:
       - zookeeper
     hostname: kafka1
@@ -48,6 +49,7 @@ services:
 
   kafka2:
     image: confluentinc/cp-kafka:7.5.0
+    restart: always
     depends_on:
       - zookeeper
     hostname: kafka2
@@ -73,6 +75,7 @@ services:
 
   kafka3:
     image: confluentinc/cp-kafka:7.5.0
+    restart: always
     depends_on:
       - zookeeper
     hostname: kafka3
