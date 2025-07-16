@@ -14,30 +14,30 @@ spec:
     spec:
       containers:
         - name: connect
-          image: debezium/connect:2.7.3.Final
+          image: custom-kafka-connect:2.0
           ports:
             - containerPort: 8083
           env:
-            - name: BOOTSTRAP_SERVERS
+            - name: CONNECT_BOOTSTRAP_SERVERS
               value: "kafka-cluster:9092"
             - name: CONNECT_REST_PORT
               value: "8083"
-            - name: GROUP_ID
+            - name: CONNECT_GROUP_ID
               value: "connect-cluster"
-            - name: CONFIG_STORAGE_TOPIC
+            - name: CONNECT_CONFIG_STORAGE_TOPIC
               value: "connect-configs"
-            - name: OFFSET_STORAGE_TOPIC
+            - name: CONNECT_OFFSET_STORAGE_TOPIC
               value: "connect-offsets"
-            - name: STATUS_STORAGE_TOPIC
+            - name: CONNECT_STATUS_STORAGE_TOPIC
               value: "connect-status"
             - name: CONNECT_KEY_CONVERTER
               value: "io.confluent.connect.avro.AvroConverter"
             - name: CONNECT_KEY_CONVERTER_SCHEMA_REGISTRY_URL
-              value: "http://schema-regstry-cp-schema-registry:8081"
+              value: "http://schema-registry-cp-schema-registry:8081"
             - name: CONNECT_VALUE_CONVERTER
               value: "io.confluent.connect.avro.AvroConverter"
             - name: CONNECT_VALUE_CONVERTER_SCHEMA_REGISTRY_URL
-              value: "http://schema-regstry-cp-schema-registry:8081"
+              value: "http://schema-registry-cp-schema-registry:8081"
             - name: CONNECT_REST_ADVERTISED_HOST_NAME
               value: connect
           resources:
@@ -45,8 +45,8 @@ spec:
               memory: "512Mi"
               cpu: "250m"
             limits:
-              memory: "1Gi"
-              cpu: "500m"
+              memory: "2Gi"
+              cpu: "1000m"
 ---
 apiVersion: v1
 kind: Service

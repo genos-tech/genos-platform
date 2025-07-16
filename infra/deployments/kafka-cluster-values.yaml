@@ -7,7 +7,7 @@ transactionStateLogReplicationFactor: 2
 transactionStateLogMinIsr: 2
 
 zookeeper:
-  replicaCount: 3
+  replicaCount: 2
 
 listeners:
   client:

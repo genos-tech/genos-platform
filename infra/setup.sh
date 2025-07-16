@@ -8,6 +8,8 @@ minikube start --cpus=6 --memory=12288
 minikube dashboard
 
 export kafka_service_name="kafka-cluster"
+export schema_registry_service_name="schema-registry"
+export debezium_service_name="debezium-connect"
 
 #####################
 # 2. deploy kafka-cluster
@@ -33,7 +35,7 @@ kub get pods
 # 3. deploy schema-registry
 #####################
 git clone https://github.com/confluentinc/cp-helm-charts.git
-helm install schema-registry \
+helm install $schema_registry_service_name \
     --set kafka.bootstrapServers="PLAINTEXT://$kafka_service_name:9092" \
     cp-helm-charts/charts/cp-schema-registry
 
@@ -44,7 +46,7 @@ git clone https://github.com/obsidiandynamics/kafdrop
 cd kafdrop && helm upgrade -i kafdrop chart --set image.tag=4.1.0 \
     --set kafka.brokerConnect=$kafka_service_name:9092 \
     --set server.servlet.contextPath="/" \
-    --set cmdArgs="--schemaregistry.connect=http://schema-registry-cp-schema-registry:8081" \
+    --set cmdArgs="--message.format=AVRO --schemaregistry.connect=http://$schema_registry_service_name-cp-schema-registry:8081" \
     --set jvm.opts="-Xms32M -Xmx64M"
 
 # 4-1. open kafdrop ui
@@ -54,29 +56,25 @@ kubectl port-forward svc/kafdrop 9000:9000
 #####################
 # 5. deploy debezium
 #####################
-# --------------------- Not using custom image ---------------------
-# --------------------- Using debezium/connect from docker hub ---------------------
-# cd deployments || exit
-# mkdir kafka-connect-custom && cd kafka-connect-custom || exit
-# # download plugin from here https://debezium.io/documentation/reference/stable/install.html
+cd deployments || exit
+mkdir kafka-connect-custom && cd kafka-connect-custom || exit
+# download plugin from here https://debezium.io/documentation/reference/stable/install.html
 
-# # this needs to use docker image in minikube
-# eval "$(minikube docker-env)"
+# this needs to use docker image in minikube
+eval "$(minikube docker-env)"
 
-# # Build the image
-# docker build -t custom-kafka-connect:1.0 -f Dockerfile .
+# Build the image
+docker build -t custom-kafka-connect:2.0 -f Dockerfile .
 
-# # check the image
-# docker images | grep custom-kafka
-# # custom-kafka-connect                      1.0                  390816fdad73   22 seconds ago   1.66GB
+# check the image
+docker images | grep custom-kafka
 
-# # deploy kafka-connect with debezium
-# cd infra || exit
-# kubectl apply -f debezium-kafka-connect.yaml
-# ---------------------------------------------------------------
+# deploy kafka-connect with debezium
+cd infra/deployments || exit
+kubectl apply -f debezium-kafka-connect.yaml
 
 # Port forward to test  the debezium
-kubectl port-forward svc/debezium-connect 8083:8083
+kubectl port-forward svc/$debezium_service_name 8083:8083
 
 curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json" -d '{
   "name": "avro-postgres-connector",
