@@ -1,0 +1,16 @@
+replicaCount: 3
+
+replicationFactor: 2
+defaultReplicationFactor: 2
+offsetsTopicReplicationFactor: 2
+transactionStateLogReplicationFactor: 2
+transactionStateLogMinIsr: 2
+
+zookeeper:
+  replicaCount: 3
+
+listeners:
+  client:
+    protocol: PLAINTEXT
+
+autoCreateTopicsEnable: true
