@@ -39,7 +39,9 @@ spec:
             - name: CONNECT_VALUE_CONVERTER_SCHEMA_REGISTRY_URL
               value: "http://schema-registry-cp-schema-registry:8081"
             - name: CONNECT_REST_ADVERTISED_HOST_NAME
-              value: connect
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
           resources:
             requests:
               memory: "512Mi"

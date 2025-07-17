@@ -46,7 +46,7 @@ git clone https://github.com/obsidiandynamics/kafdrop
 cd kafdrop && helm upgrade -i kafdrop chart --set image.tag=4.1.0 \
     --set kafka.brokerConnect=$kafka_service_name:9092 \
     --set server.servlet.contextPath="/" \
-    --set cmdArgs="--message.format=AVRO --schemaregistry.connect=http://$schema_registry_service_name-cp-schema-registry:8081" \
+    --set cmdArgs="--message.format=AVRO --schemaregistry.connect=http://schema-registry-cp-schema-registry:8081" \
     --set jvm.opts="-Xms32M -Xmx64M"
 
 # 4-1. open kafdrop ui
@@ -56,7 +56,7 @@ kubectl port-forward svc/kafdrop 9000:9000
 #####################
 # 5. deploy debezium
 #####################
-cd deployments || exit
+cd infra/deployments || exit
 mkdir kafka-connect-custom && cd kafka-connect-custom || exit
 # download plugin from here https://debezium.io/documentation/reference/stable/install.html
 
@@ -92,3 +92,118 @@ curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json
     "tombstones.on.delete": "false"
   }
 }'
+
+curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json" -d '{
+  "name": "avro-postgres-connector-2",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "192.168.10.8",
+    "database.port": "15432",
+    "database.user": "postgres",
+    "database.password": "postgres",
+    "database.dbname": "origin",
+    "topic.prefix": "origin_avro_pg",
+    "plugin.name": "pgoutput",
+    "slot.name": "origin_debezium_slot",
+    "publication.name": "debezium_publication",
+    "table.include.list": "public.*",
+    "tombstones.on.delete": "true",
+    "delete.handling.mode": "rewrite",
+    "include.schema.changes": "true",
+    "transforms": "unwrap",
+    "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
+    "transforms.unwrap.drop.tombstones": "false",
+    "transforms.unwrap.delete.handling.mode": "rewrite",
+    "transforms.unwrap.include.before": "true",
+    "transforms.unwrap.add.fields": "op,ts_ms,table,db",
+    "snapshot.mode": "initial",
+    "heartbeat.interval.ms": "30000",
+    "topic.creation.default.replication.factor": "1",
+    "topic.creation.default.partitions": "3"
+  }
+}'
+
+# v3
+curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json" -d '{
+  "name": "avro-postgres-connector-3",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "192.168.10.8",
+    "database.port": "15432",
+    "database.user": "postgres",
+    "database.password": "postgres",
+    "database.dbname": "origin",
+    "topic.prefix": "origin_avro_pg_3",
+    "plugin.name": "pgoutput",
+    "slot.name": "origin_debezium_slot_3",
+    "publication.name": "debezium_publication",
+    "table.include.list": "public.*",
+    "tombstones.on.delete": "true",
+    "delete.handling.mode": "rewrite",
+    "include.schema.changes": "true",
+    "snapshot.mode": "initial",
+    "heartbeat.interval.ms": "30000",
+    "topic.creation.default.replication.factor": "1",
+    "topic.creation.default.partitions": "3",
+    "key.converter": "io.confluent.connect.avro.AvroConverter",
+    "key.converter.schema.registry.url": "http://schema-registry-cp-schema-registry:8081",
+    "value.converter": "io.confluent.connect.avro.AvroConverter",
+    "value.converter.schema.registry.url": "http://schema-registry-cp-schema-registry:8081",
+    "topic.creation.default.cleanup.policy": "compact",
+    "topic.creation.default.compression.type": "lz4"
+  }
+}'
+
+curl -X PUT http://localhost:8083/connectors/avro-postgres-connector/config \
+    -H "Content-Type: application/json" \
+    -d '{
+        "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+        "plugin.name": "pgoutput",
+        "database.hostname": "192.168.10.8",
+        "database.port": "15432",
+        "database.user": "postgres",
+        "database.password": "postgres",
+        "database.dbname": "origin",
+        "topic.prefix": "avro_pg",
+        "slot.name": "debezium_slot",
+        "publication.name": "debezium_publication",
+        "publication.name": "debezium_pub",
+        "table.include.list": "public.*",
+        "tombstones.on.delete": "true",
+        "delete.handling.mode": "rewrite",
+        "include.schema.changes": "true",
+        "transforms": "unwrap",
+        "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
+        "transforms.unwrap.drop.tombstones": "false",
+        "transforms.unwrap.delete.handling.mode": "rewrite",
+        "transforms.unwrap.include.before": "true",
+        "transforms.unwrap.add.fields": "op,ts_ms,table,db",
+        "snapshot.mode": "initial",
+        "heartbeat.interval.ms": "30000",
+        "topic.creation.default.replication.factor": "1",
+        "topic.creation.default.partitions": "3"
+    }'
+
+
+
+# Appendix
+# attach container
+kubectl exec -it kafka-cluster-controller-0 -- bash
+
+# delete topics with prefix
+for topic in $(kafka-topics.sh --bootstrap-server localhost:9092 --list | grep '^origin_avro_pg'); do
+  echo "Deleting topic: $topic"
+  kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic "$topic"
+done
+
+# delete debezium connector
+curl -X DELETE http://localhost:8083/connectors/avro-postgres-connector
+
+# show debezium connectors
+curl http://localhost:8083/connectors
+
+# Get Avro schema for a CDC message
+# 1. get connector key/value name
+curl http://localhost:8081/subjects
+# 2. get the schema of the connector (e.g., origin_avro_pg_3.public.origin_teammaster-key)
+curl http://localhost:8081/subjects/origin_avro_pg_3.public.origin_teammaster-key/versions/latest
