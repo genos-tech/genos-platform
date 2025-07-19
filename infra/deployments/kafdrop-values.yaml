@@ -1,0 +1,4 @@
+kafka:
+  clusters:
+    - name: local
+      bootstrapServers: kafka-cluster:9092

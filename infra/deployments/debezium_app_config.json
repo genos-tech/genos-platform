@@ -1,0 +1,36 @@
+{
+    "name": "pg-connector-full-cdc",
+    "config": {
+        "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+        "plugin.name": "pgoutput",
+        "database.hostname": "postgres-service",
+        "database.port": "5432",
+        "database.user": "debezium",
+        "database.password": "dbz",
+        "database.dbname": "mydatabase",
+        "database.server.name": "pgserver", // used as Kafka topic prefix
+        "slot.name": "debezium_slot",
+        "publication.name": "debezium_pub",
+        "table.include.list": "public.*", // or fully-qualified table list
+        "key.converter": "io.confluent.connect.avro.AvroConverter",
+        "key.converter.schema.registry.url": "http://schema-registry:8081",
+        "value.converter": "io.confluent.connect.avro.AvroConverter",
+        "value.converter.schema.registry.url": "http://schema-registry:8081",
+        "tombstones.on.delete": "true", // emit Kafka tombstone messages
+        "delete.handling.mode": "rewrite", // emit payload with `op: d` instead of null
+        "include.schema.changes": "true", // capture DDL changes (optional but useful)
+        "transforms": "unwrap",
+        "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
+        "transforms.unwrap.drop.tombstones": "false",
+        "transforms.unwrap.delete.handling.mode": "rewrite", // emit deleted rows with `op: d`
+        "transforms.unwrap.include.before": "true", // capture `before` values
+        "transforms.unwrap.add.fields": "op,ts_ms,table,db",
+        // Optional: set snapshot behavior
+        "snapshot.mode": "initial", // or "never", "always", etc.
+        // Optional: heartbeat
+        "heartbeat.interval.ms": "30000",
+        // Optional: extra metadata in Kafka topic
+        "topic.creation.default.replication.factor": "1",
+        "topic.creation.default.partitions": "3"
+    }
+}
