@@ -35,9 +35,32 @@ kub get pods
 # 3. deploy schema-registry
 #####################
 git clone https://github.com/confluentinc/cp-helm-charts.git
+
+# Install a new helm chart
+# helm install $schema_registry_service_name \
+#     --set kafka.bootstrapServers="PLAINTEXT://$kafka_service_name:9092" \
+#     cp-helm-charts/charts/cp-schema-registry
+
+cd ./infra || exit
+# Install a new helm chart
 helm install $schema_registry_service_name \
-    --set kafka.bootstrapServers="PLAINTEXT://$kafka_service_name:9092" \
-    cp-helm-charts/charts/cp-schema-registry
+  -f deployments/schema-registry-values.yaml \
+  cp-helm-charts/charts/cp-schema-registry
+
+# Update the existing helm chart
+helm upgrade $schema_registry_service_name \
+  -f deployments/schema-registry-values.yaml \
+  cp-helm-charts/charts/cp-schema-registry
+
+# port forward
+kubectl port-forward svc/$schema_registry_service_name-cp-schema-registry 8081:8081
+# Or, attach the container 
+schema_registry_pod=XXX
+kubectl exec -it $schema_registry_pod -c cp-schema-registry-server -- bash
+
+# Check the schema-registry config
+$ curl http://localhost:8081/config
+
 
 #####################
 # 4. deploy kafdrop
@@ -73,6 +96,9 @@ docker images | grep custom-kafka
 cd infra/deployments || exit
 kubectl apply -f debezium-kafka-connect.yaml
 
+# Rollout
+kubectl rollout restart deployment $debezium_service_name
+
 # Port forward to test  the debezium
 kubectl port-forward svc/$debezium_service_name 8083:8083
 
@@ -93,8 +119,9 @@ curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json
   }
 }'
 
+# Connector to send transformed CDC logs from PG
 curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json" -d '{
-  "name": "avro-postgres-connector-2",
+  "name": "avro-postgres-connector-4",
   "config": {
     "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
     "database.hostname": "192.168.10.8",
@@ -102,9 +129,9 @@ curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json
     "database.user": "postgres",
     "database.password": "postgres",
     "database.dbname": "origin",
-    "topic.prefix": "origin_avro_pg",
+    "topic.prefix": "origin_avro_pg_4",
     "plugin.name": "pgoutput",
-    "slot.name": "origin_debezium_slot",
+    "slot.name": "origin_debezium_slot_4",
     "publication.name": "debezium_publication",
     "table.include.list": "public.*",
     "tombstones.on.delete": "true",
@@ -115,17 +142,23 @@ curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json
     "transforms.unwrap.drop.tombstones": "false",
     "transforms.unwrap.delete.handling.mode": "rewrite",
     "transforms.unwrap.include.before": "true",
-    "transforms.unwrap.add.fields": "op,ts_ms,table,db",
+    "transforms.unwrap.add.fields": "op,ts_ms,lsn,db,schema,table",
     "snapshot.mode": "initial",
     "heartbeat.interval.ms": "30000",
     "topic.creation.default.replication.factor": "1",
-    "topic.creation.default.partitions": "3"
+    "topic.creation.default.partitions": "3",
+    "key.converter": "io.confluent.connect.avro.AvroConverter",
+    "key.converter.schema.registry.url": "http://schema-registry-cp-schema-registry:8081",
+    "value.converter": "io.confluent.connect.avro.AvroConverter",
+    "value.converter.schema.registry.url": "http://schema-registry-cp-schema-registry:8081",
+    "topic.creation.default.cleanup.policy": "compact",
+    "topic.creation.default.compression.type": "lz4"
   }
 }'
 
-# v3
+# Connector to send all raw CDC logs from PG
 curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json" -d '{
-  "name": "avro-postgres-connector-3",
+  "name": "avro-postgres-connector-all",
   "config": {
     "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
     "database.hostname": "192.168.10.8",
@@ -133,9 +166,9 @@ curl -X POST http://localhost:8083/connectors -H "Content-Type: application/json
     "database.user": "postgres",
     "database.password": "postgres",
     "database.dbname": "origin",
-    "topic.prefix": "origin_avro_pg_3",
+    "topic.prefix": "origin_avro_pg_all",
     "plugin.name": "pgoutput",
-    "slot.name": "origin_debezium_slot_3",
+    "slot.name": "origin_debezium_slot_all",
     "publication.name": "debezium_publication",
     "table.include.list": "public.*",
     "tombstones.on.delete": "true",
@@ -191,13 +224,14 @@ curl -X PUT http://localhost:8083/connectors/avro-postgres-connector/config \
 kubectl exec -it kafka-cluster-controller-0 -- bash
 
 # delete topics with prefix
-for topic in $(kafka-topics.sh --bootstrap-server localhost:9092 --list | grep '^origin_avro_pg'); do
+for topic in $(kafka-topics.sh --bootstrap-server localhost:9092 --list | grep '^origin_avro_pg_2'); do
   echo "Deleting topic: $topic"
   kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic "$topic"
 done
 
 # delete debezium connector
-curl -X DELETE http://localhost:8083/connectors/avro-postgres-connector
+curl -X DELETE http://localhost:8083/connectors/avro-postgres-connector-1
+curl -X GET http://localhost:8083/connectors/
 
 # show debezium connectors
 curl http://localhost:8083/connectors
