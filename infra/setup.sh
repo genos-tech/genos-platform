@@ -37,11 +37,6 @@ kub get pods
 #####################
 git clone https://github.com/confluentinc/cp-helm-charts.git
 
-# Install a new helm chart
-# helm install $schema_registry_service_name \
-#     --set kafka.bootstrapServers="PLAINTEXT://$kafka_service_name:9092" \
-#     cp-helm-charts/charts/cp-schema-registry
-
 cd ./infra || exit
 # Install a new helm chart
 helm install $schema_registry_service_name \
@@ -66,7 +61,7 @@ $ curl http://localhost:8081/config
 # 1. get connector key/value name
 curl http://localhost:8081/subjects
 # 2. get the schema of the connector (e.g., origin_avro_pg_3.public.origin_teammaster-key)
-curl http://localhost:8081/subjects/origin_avro_pg_3.public.origin_teammaster-key/versions/latest
+curl http://localhost:8081/subjects/origin_avro_pg_5.public.origin_dmmessages-value/versions/latest
 
 
 #####################
@@ -94,7 +89,7 @@ mkdir kafka-connect-custom && cd kafka-connect-custom || exit
 eval "$(minikube docker-env)"
 
 # Build the image
-docker build -t custom-kafka-connect:2.0 -f Dockerfile .
+docker build -t custom-kafka-connect:2.1 -f Dockerfile .
 
 # check the image
 docker images | grep custom-kafka
@@ -112,14 +107,16 @@ kubectl port-forward svc/$debezium_service_name 8083:8083
 # Delete connect
 curl -X DELETE http://localhost:8083/connectors/s3-sink-parquet
 
+curl -X GET http://localhost:8083/connectors/
+
 # Connector to send transformed CDC logs from PG
-cd infra/deployments/kafka_connectors_configs || exit
+cd infra/deployments/kafka_connect_configs || exit
 curl -X POST http://localhost:8083/connectors \
   -H "Content-Type: application/json" \
   -d @debezium-avro-connector.json
 
 # Connector to send all raw CDC logs from PG
-cd infra/deployments/kafka_connectors_configs || exit
+cd infra/deployments/kafka_connect_configs || exit
 curl -X POST http://localhost:8083/connectors \
   -H "Content-Type: application/json" \
   -d @debezium-avro-connector-full-cdc-log.json
@@ -149,28 +146,62 @@ kubectl rollout restart deployment s3-sink-connect
 kub exec -it s3-sink-connect-6b69674bf5-6bc6r -c connect -- printenv | grep AWS
 
 # Delete connect
-curl -X DELETE http://localhost:8084/connectors/s3-sink-parquet
+curl -X GET http://localhost:8084/connectors/
+curl -X DELETE http://localhost:8084/connectors/minio-s3-sink-parquet-1
 
 # create a connect
-cd infra/deployments/kafka_connectors_configs || exit
+cd infra/deployments/kafka_connect_configs || exit
 curl -X POST http://localhost:8084/connectors \
   -H "Content-Type: application/json" \
-  -d @s3-parquet-connector.json
+  -d @minio-s3-sink-parquet-connector-1.json
+
+curl -X PUT http://localhost:8084/connectors/s3-sink-parquet-10/config \
+  -H "Content-Type: application/json" \
+  -d @minio-s3-sink-parquet-connector-2.json
 
 # Check the connect status
-curl http://localhost:8084/connectors/s3-sink-parquet/status
+curl http://localhost:8084/connectors/s3-sink-parquet-1/status
 
 # Get all existing connects.
 curl -X GET http://localhost:8084/connectors/
 
 #####################
+# MinIO
+#####################
+# ref: https://medium.com/@kurangdoa/minio-in-kubernetes-minikube-c45d92fc5f93
+# kubectl delete namespace minio-dev
+kubectl create namespace minio-dev
+
+# PV and PVC
+# kubectl delete pv minio-volume-0
+# kubectl delete pv minio-volume-1
+kubectl apply -f minio-pv.yaml -n minio-dev
+kubectl apply -f minio-pvclaim.yaml -n minio-dev
+
+# the secrete 'minio123' is from: echo -n ‘minio123’ | base64
+kubectl apply -f minio-secret.yaml -n minio-dev
+
+kubectl apply -f minio-sts.yaml -n minio-dev
+kubectl apply -f minio-headless-service.yaml -n minio-dev
+kubectl apply -f minio-service.yaml -n minio-dev
+
+# for UI
+kubectl port-forward service/minio-service -n minio-dev 6543:6543 --address='0.0.0.0'
+# for API
+kubectl port-forward service/minio-service -n minio-dev 9002:9000 --address='0.0.0.0'
+
+export AWS_ACCESS_KEY_ID="minio"
+export AWS_SECRET_ACCESS_KEY="minio123"
+
+# Check the bucket in Minio by aws cli
+aws --endpoint-url http://localhost:9002 s3 ls
+
+#####################
 # Appendix
 #####################
-# attach container
-kubectl exec -it kafka-cluster-controller-0 -- bash
-
 # delete topics with prefix
-for topic in $(kafka-topics.sh --bootstrap-server localhost:9092 --list | grep '^origin_avro_pg_2'); do
+kubectl exec -it kafka-cluster-controller-0 -- bash
+for topic in $(kafka-topics.sh --bootstrap-server localhost:9092 --list | grep '^origin_avro_pg_4'); do
   echo "Deleting topic: $topic"
   kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic "$topic"
 done

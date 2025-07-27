@@ -1,13 +1,13 @@
-replicaCount: 3
+replicaCount: 1
 
-replicationFactor: 2
-defaultReplicationFactor: 2
-offsetsTopicReplicationFactor: 2
-transactionStateLogReplicationFactor: 2
-transactionStateLogMinIsr: 2
+replicationFactor: 1
+defaultReplicationFactor: 1
+offsetsTopicReplicationFactor: 1
+transactionStateLogReplicationFactor: 1
+transactionStateLogMinIsr: 1
 
 zookeeper:
-  replicaCount: 2
+  replicaCount: 1
 
 listeners:
   client:

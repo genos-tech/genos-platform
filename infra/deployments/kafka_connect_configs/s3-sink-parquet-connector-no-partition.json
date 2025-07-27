@@ -15,8 +15,7 @@
         "value.converter": "io.confluent.connect.avro.AvroConverter",
         "value.converter.schema.registry.url": "http://schema-registry-cp-schema-registry:8081",
         "locale": "en",
-        "partitioner.class": "io.confluent.connect.storage.partitioner.TimeBasedPartitioner",
-        "path.format": "'year'=YYYY/'month'=MM/'day'=dd",
+        "partitioner.class": "io.confluent.connect.storage.partitioner.DefaultPartitioner",
         "timezone": "Asia/Tokyo",
         "partition.duration.ms": "3600000"
     }
