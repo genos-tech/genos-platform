@@ -188,7 +188,7 @@ kubectl apply -f minio-service.yaml -n minio-dev
 # for UI
 kubectl port-forward service/minio-service -n minio-dev 6543:6543 --address='0.0.0.0'
 # for API
-kubectl port-forward service/minio-service -n minio-dev 9002:9000 --address='0.0.0.0'
+kubectl port-forward service/minio -n minio-dev 9002:9000 --address='0.0.0.0'
 
 export AWS_ACCESS_KEY_ID="minio"
 export AWS_SECRET_ACCESS_KEY="minio123"

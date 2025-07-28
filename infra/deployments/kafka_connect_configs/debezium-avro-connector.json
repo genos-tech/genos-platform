@@ -1,5 +1,5 @@
 {
-    "name": "avro-postgres-connector-1",
+    "name": "avro-postgres-connector-2",
     "config": {
         "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
         "database.hostname": "192.168.10.8",
@@ -9,7 +9,7 @@
         "database.dbname": "origin",
         "topic.prefix": "origin_avro_pg_5",
         "plugin.name": "pgoutput",
-        "slot.name": "origin_debezium_slot_1",
+        "slot.name": "origin_debezium_slot_2",
         "publication.name": "debezium_publication",
         "table.include.list": "public.*",
         "tombstones.on.delete": "true",
