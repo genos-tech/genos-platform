@@ -61,7 +61,7 @@ $ curl http://localhost:8081/config
 # 1. get connector key/value name
 curl http://localhost:8081/subjects
 # 2. get the schema of the connector (e.g., origin_avro_pg_3.public.origin_teammaster-key)
-curl http://localhost:8081/subjects/origin_avro_pg_5.public.origin_dmmessages-value/versions/latest
+curl http://localhost:8081/subjects/origin_avro_pg-3.public.origin_dmmessages-value/versions/latest
 
 
 #####################
@@ -153,11 +153,11 @@ curl -X DELETE http://localhost:8084/connectors/minio-s3-sink-parquet-1
 cd infra/deployments/kafka_connect_configs || exit
 curl -X POST http://localhost:8084/connectors \
   -H "Content-Type: application/json" \
-  -d @minio-s3-sink-parquet-connector-1.json
+  -d @minio-s3-sink-parquet-connector.json
 
 curl -X PUT http://localhost:8084/connectors/s3-sink-parquet-10/config \
   -H "Content-Type: application/json" \
-  -d @minio-s3-sink-parquet-connector-2.json
+  -d @minio-s3-sink-parquet-connector.json
 
 # Check the connect status
 curl http://localhost:8084/connectors/s3-sink-parquet-1/status
@@ -168,6 +168,7 @@ curl -X GET http://localhost:8084/connectors/
 #####################
 # MinIO
 #####################
+cd ./infra/deployments/minio || exit
 # ref: https://medium.com/@kurangdoa/minio-in-kubernetes-minikube-c45d92fc5f93
 # kubectl delete namespace minio-dev
 kubectl create namespace minio-dev
@@ -201,7 +202,7 @@ aws --endpoint-url http://localhost:9002 s3 ls
 #####################
 # delete topics with prefix
 kubectl exec -it kafka-cluster-controller-0 -- bash
-for topic in $(kafka-topics.sh --bootstrap-server localhost:9092 --list | grep '^origin_avro_pg_4'); do
+for topic in $(kafka-topics.sh --bootstrap-server localhost:9092 --list | grep '^origin_avro_pg_all'); do
   echo "Deleting topic: $topic"
   kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic "$topic"
 done
