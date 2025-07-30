@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: debezium-connect
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: debezium-connect
@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: connect
-          image: custom-kafka-connect:2.0
+          image: custom-kafka-connect:2.1
           ports:
             - containerPort: 8083
           env:

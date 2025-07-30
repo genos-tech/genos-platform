@@ -1,0 +1,22 @@
+{
+    "name": "s3-sink-parquet-2",
+    "config": {
+        "connector.class": "io.confluent.connect.s3.S3SinkConnector",
+        "tasks.max": "1",
+        "topics": "origin_avro_pg_4.public.origin_dmmessages",
+        "topics.dir": "kafka-s3-sink-2",
+        "s3.bucket.name": "ktl-data-services-test-datalake",
+        "s3.region": "eu-west-1",
+        "storage.class": "io.confluent.connect.s3.storage.S3Storage",
+        "format.class": "io.confluent.connect.s3.format.parquet.ParquetFormat",
+        "schema.compatibility": "NONE",
+        "flush.size": "10",
+        "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+        "value.converter": "io.confluent.connect.avro.AvroConverter",
+        "value.converter.schema.registry.url": "http://schema-registry-cp-schema-registry:8081",
+        "locale": "en",
+        "partitioner.class": "io.confluent.connect.storage.partitioner.DefaultPartitioner",
+        "timezone": "Asia/Tokyo",
+        "partition.duration.ms": "3600000"
+    }
+}

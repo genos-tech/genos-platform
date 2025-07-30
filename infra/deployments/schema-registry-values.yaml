@@ -1,0 +1,6 @@
+kafka:
+  bootstrapServers: "PLAINTEXT://kafka-cluster:9092"
+
+schemaRegistry:
+  configurationOverrides:
+    SCHEMA_REGISTRY_KAFKASTORE_COMPATIBILITY_LEVEL: BACKWARD
