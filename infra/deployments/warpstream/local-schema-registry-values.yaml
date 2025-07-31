@@ -1,0 +1,6 @@
+kafka:
+  bootstrapServers: "PLAINTEXT://warpstream-agent:9092"
+
+configurationOverrides:
+  schema.compatibility.level: backward
+  kafkastore.timeout.ms: 50000
