@@ -40,7 +40,7 @@ git clone https://github.com/confluentinc/cp-helm-charts.git
 cd ./infra || exit
 # Install a new helm chart
 helm install $schema_registry_service_name \
-  -f deployments/schema-registry-values.yaml \
+  -f schema-registry-values.yaml \
   cp-helm-charts/charts/cp-schema-registry
 
 # Update the existing helm chart
