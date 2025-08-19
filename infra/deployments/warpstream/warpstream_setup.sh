@@ -155,6 +155,20 @@ curl http://localhost:8084/connectors/s3-sink-parquet-1/status
 # Get all existing connects.
 curl -X GET http://localhost:8084/connectors/
 
+#####################
+# 5. deploy kafdrop
+#####################
+git clone https://github.com/obsidiandynamics/kafdrop
+cd infra/kafdrop || exit
+helm upgrade -i kafdrop chart --set image.tag=4.1.0 \
+    --set kafka.brokerConnect=warpstream-agent:9092 \
+    --set server.servlet.contextPath="/" \
+    --set cmdArgs="--message.format=AVRO --schemaregistry.connect=http://warpstream-schema-registry-agent-warpstream-agent:9094" \
+    --set jvm.opts="-Xms32M -Xmx64M"
+
+# 4-1. open kafdrop ui
+kubectl port-forward svc/kafdrop 9000:9000
+# open localhost:9000
 
 #################
 # Appendix
