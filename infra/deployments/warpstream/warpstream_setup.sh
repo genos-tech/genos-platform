@@ -186,3 +186,9 @@ nc -zv warpstream-agent 9092
 
 nc -zv warpstream-schema-registry-agent-warpstream-agent 9094
 # warpstream-schema-registry-agent-warpstream-agent (10.108.33.184:9094) open
+
+# Get schema from warpstream schema registry
+kubectl port-forward service/warpstream-schema-registry-agent-warpstream-agent 9094:9094 --address='0.0.0.0'
+curl http://localhost:9094/subjects
+curl http://localhost:9094/subjects/origin_avro_pg_001.public.origin_taskmaster-value/versions/latest
+
