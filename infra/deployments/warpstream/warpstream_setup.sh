@@ -39,6 +39,8 @@ export AWS_SECRET_ACCESS_KEY="minio123"
 # Check the bucket in Minio by aws cli
 aws --endpoint-url http://localhost:9000 s3 ls
 
+# Create a bucket
+# name: warpstream-volume
 
 #####################
 # 2. WarpStream
@@ -50,7 +52,7 @@ helm upgrade --install warpstream-agent warpstream/warpstream-agent -f warpstrea
 
 # Deploy schema-registry cluster
 curl https://api.warpstream.com/api/v1/create_virtual_cluster \
--H 'warpstream-api-key: aks_f88e6ad47938bf1c5254c2dba82e6d5a97e263cf4c3f353d4aa353efa5278098' \
+-H 'warpstream-api-key: aks_914247dc092c5efd69196cc802a1f4ebfaacfe1eb4d8a7d8297164414263a1e1' \
 -H 'Content-Type: application/json' \
 -d '{"virtual_cluster_name": "vcn_kds_debezium_poc", "virtual_cluster_type": "byoc_schema_registry", "virtual_cluster_region": "ap-northeast-1", "virtual_cluster_cloud_provider": "aws"}'
 
@@ -93,19 +95,19 @@ curl -X GET http://localhost:8083/connectors/
 curl -X GET http://localhost:8083/connectors/avro-postgres-connector-001/status
 
 # Connector to send transformed CDC logs from PG
-cd infra/deployments/kafka_connect_configs || exit
+cd infra/deployments || exit
 curl -X POST http://localhost:8083/connectors \
   -H "Content-Type: application/json" \
   -d @connector_configs/debezium.json
 
 # Connector to send all raw CDC logs from PG
-cd infra/deployments/kafka_connect_configs || exit
+cd infra/deployments || exit
 curl -X POST http://localhost:8083/connectors \
   -H "Content-Type: application/json" \
   -d @connector_configs/debezium-avro-connector-full-cdc-log.json
 
 # Check the connect status
-curl http://localhost:8084/connectors/avro-postgres-connector-5/status
+curl http://localhost:8083/connectors/avro-postgres-connector-5/status
 
 # Delete topics
 curl https://api.warpstream.com/api/v1/delete_topic \
@@ -126,9 +128,10 @@ export s3_sink_service_name="s3-sink-connect"
 
 kub apply -f s3-sink-kafka-connect.yaml
 
-# check if the AWS secrets are exported
-kubectl rollout restart deployment s3-sink-connect
-kub exec -it s3-sink-connect-6b69674bf5-6bc6r -c connect -- printenv | grep AWS
+# # check if the AWS secrets are exported
+# kubectl rollout restart deployment s3-sink-connect
+# kub exec -it s3-sink-connect-6b69674bf5-6bc6r -c connect -- printenv | grep AWS
+
 kubectl port-forward svc/$s3_sink_service_name 8084:8083
 
 # Delete connect
@@ -137,7 +140,7 @@ curl -X GET http://localhost:8084/connectors/minio-s3-sink-parquet-010/status
 curl -X DELETE http://localhost:8084/connectors/minio-s3-sink-parquet-010
 
 # create a connect
-cd infra/deployments/kafka_connect_configs || exit
+cd infra/deployments || exit
 curl -X POST http://localhost:8084/connectors \
   -H "Content-Type: application/json" \
   -d @connector_configs/minio-s3-sink.json
@@ -152,6 +155,20 @@ curl http://localhost:8084/connectors/s3-sink-parquet-1/status
 # Get all existing connects.
 curl -X GET http://localhost:8084/connectors/
 
+#####################
+# 5. deploy kafdrop
+#####################
+git clone https://github.com/obsidiandynamics/kafdrop
+cd infra/kafdrop || exit
+helm upgrade -i kafdrop chart --set image.tag=4.1.0 \
+    --set kafka.brokerConnect=warpstream-agent:9092 \
+    --set server.servlet.contextPath="/" \
+    --set cmdArgs="--message.format=AVRO --schemaregistry.connect=http://warpstream-schema-registry-agent-warpstream-agent:9094" \
+    --set jvm.opts="-Xms32M -Xmx64M"
+
+# 4-1. open kafdrop ui
+kubectl port-forward svc/kafdrop 9000:9000
+# open localhost:9000
 
 #################
 # Appendix
@@ -169,3 +186,9 @@ nc -zv warpstream-agent 9092
 
 nc -zv warpstream-schema-registry-agent-warpstream-agent 9094
 # warpstream-schema-registry-agent-warpstream-agent (10.108.33.184:9094) open
+
+# Get schema from warpstream schema registry
+kubectl port-forward service/warpstream-schema-registry-agent-warpstream-agent 9094:9094 --address='0.0.0.0'
+curl http://localhost:9094/subjects
+curl http://localhost:9094/subjects/origin_avro_pg_001.public.origin_taskmaster-value/versions/latest
+

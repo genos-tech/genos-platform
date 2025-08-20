@@ -2,7 +2,7 @@
     "name": "avro-postgres-connector-010",
     "config": {
         "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
-        "database.hostname": "192.168.10.8",
+        "database.hostname": "192.168.10.7",
         "database.port": "15432",
         "database.user": "postgres",
         "database.password": "postgres",

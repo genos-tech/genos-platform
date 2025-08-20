@@ -8,7 +8,7 @@
         "s3.bucket.name": "warpstream-volume",
         "storage.class": "io.confluent.connect.s3.storage.S3Storage",
         "format.class": "io.confluent.connect.s3.format.parquet.ParquetFormat",
-        "schema.compatibility": "BACKWARD",
+        "schema.compatibility": "NONE",
         "s3.object.tagging": "true",
         "parquet.codec": "none",
         "key.converter": "io.confluent.connect.avro.AvroConverter",

@@ -1,7 +1,7 @@
 config:
   bucketURL: s3://warpstream-volume?region=ap-northeast-1&s3ForcePathStyle=true&endpoint=http://minio.minio-dev.svc.cluster.local:9000
-  agentKey: aks_f88e6ad47938bf1c5254c2dba82e6d5a97e263cf4c3f353d4aa353efa5278098
-  virtualClusterID: vci_sr_b1cbc277_1973_406c_8004_c3f5b9e6c4a7
+  agentKey: aks_c32035ed2ee146d814cbfd248c0eb709a3f7535ad5c8ed555e0f22f8af1fbc8e
+  virtualClusterID: vci_sr_d9badca7_cc5f_4785_b425_502e3e6c2fc4
   region: ap-northeast-1
 
 extraEnv:
