@@ -260,21 +260,21 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Task details are shown correctly
 
 ### 7-13. Create Task from Chat
-- [ ] Create task panel opens (`CreateTaskPanel`)
-- [ ] Fill task details → create → task is created
+- [x] Create task panel opens (`CreateTaskPanel`)
+- [x] Fill task details → create → task is created
 
 ### 7-14. Chat Routing (`useChatRouting`)
-- [ ] URL reflects current chat (e.g. `/Home/chat/dm/:id`)
-- [ ] Direct URL navigation opens the correct chat
-- [ ] Browser back/forward navigates between chats
+- [x] URL reflects current chat (e.g. `/Home/chat/dm/:id`)
+- [x] Direct URL navigation opens the correct chat
+- [x] Browser back/forward navigates between chats
 
 ### 7-15. Pin Chats
-- [ ] Pin a chat (`updatePinnedChats`) → appears at top
-- [ ] Unpin a chat → returns to normal position
+- [x] Pin a chat (`updatePinnedChats`) → appears at top
+- [x] Unpin a chat → returns to normal position
 
 ### 7-16. Error Handling
-- [ ] `ErrorSnackbar` shows on API failures
-- [ ] Disconnected WebSocket → reconnect attempt, user notified
+- [x] `ErrorSnackbar` shows on API failures
+- [x] Disconnected WebSocket → reconnect attempt, user notified
 
 ---
 
