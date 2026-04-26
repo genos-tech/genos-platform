@@ -213,13 +213,13 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 
 ### 7-6. Message Actions
 - [x] Edit a message (`BubbleEditButton`) — opens editor, save → message updated
-- [ ] Delete a message (`BubbleDeleteButton`) — confirm modal (`ModalDeleteMessage`) → message removed
-- [ ] Reply to a message (`BubbleReplyButton`) → thread opens
-- [ ] Flag a message (`BubbleFlagButton`) → message flagged, appears in flagged list
-- [ ] Unflag a message → removed from flagged list
-- [ ] More menu (`BubbleMoreMenu`) shows all available actions
-- [ ] Open task from message (`BubbleOpenTaskButton`) → task preview opens
-- [ ] Message bubble attachment sheet (`BubbleAttachmentSheet`) shows attachments
+- [x] Delete a message (`BubbleDeleteButton`) — confirm modal (`ModalDeleteMessage`) → message removed
+- [x] Reply to a message (`BubbleReplyButton`) → thread opens
+- [x] Flag a message (`BubbleFlagButton`) → message flagged, appears in flagged list
+- [x] Unflag a message → removed from flagged list
+- [x] More menu (`BubbleMoreMenu`) shows all available actions
+- [x] Open task from message (`BubbleOpenTaskButton`) → task preview opens
+- [x] Message bubble attachment sheet (`BubbleAttachmentSheet`) shows attachments
 
 ### 7-7. Thread Chat
 - [ ] Click reply on a message → thread pane opens (`ThreadChatPane`)
