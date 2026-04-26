@@ -222,13 +222,13 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Message bubble attachment sheet (`BubbleAttachmentSheet`) shows attachments
 
 ### 7-7. Thread Chat
-- [ ] Click reply on a message → thread pane opens (`ThreadChatPane`)
-- [ ] Thread header (`ThreadChatPaneHeader`) shows original message info
-- [ ] Thread messages load (`loadSpecificThreadMessages`)
-- [ ] Send a reply in thread → message appears
-- [ ] Thread message bubble (`ThreadMessageBubble`) renders correctly
-- [ ] Thread message edit (`BubbleThreadEditButton`) works
-- [ ] Thread message more menu (`BubbleThreadMoreMenu`) works
+- [x] Click reply on a message → thread pane opens (`ThreadChatPane`)
+- [x] Thread header (`ThreadChatPaneHeader`) shows original message info
+- [x] Thread messages load (`loadSpecificThreadMessages`)
+- [x] Send a reply in thread → message appears
+- [x] Thread message bubble (`ThreadMessageBubble`) renders correctly
+- [x] Thread message edit (`BubbleThreadEditButton`) works
+- [x] Thread message more menu (`BubbleThreadMoreMenu`) works
 - [ ] Delete a thread message (`deleteThreadMessage`)
 - [ ] Load thread by task ID (`loadSpecificThreadMessagesByTaskId`)
 
