@@ -295,15 +295,15 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 
 ### 8-3. Project Management
 - [x] Create project (`ModalCreateProject`) — enter name, configure privacy → create
-- [ ] Join project (`ModalJoinProject`) — select project → join
-- [ ] Delete project (`ModalDeleteProject`) — confirm → project removed
-- [ ] Project tags load (`loadProjectTags`)
-- [ ] Project tasks load (`loadProjectTasks`)
+- [x] Join project (`ModalJoinProject`) — select project → join
+- [x] Delete project (`ModalDeleteProject`) — confirm → project removed
+- [x] Project tags load (`loadProjectTags`)
+- [x] Project tasks load (`loadProjectTasks`)
 
 ### 8-4. Tag Management
-- [ ] Create tag (`ModalCreateTag`) — enter name, pick color (`TagColorPickerMenu`) → create
-- [ ] Tags appear in task filter and task form
-- [ ] Filter tasks by tag (`loadTeamTaskListByTag`)
+- [x] Create tag (`ModalCreateTag`) — enter name, pick color (`TagColorPickerMenu`) → create
+- [x] Tags appear in task filter and task form
+- [x] Filter tasks by tag (`loadTeamTaskListByTag`)
 
 ### 8-5. Task Table View
 - [ ] `TaskTable` renders with columns: title, status, assignee, priority, due date, tags
