@@ -314,11 +314,11 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Clicking a task row opens task preview/details
 
 ### 8-6. Sprint Board View
-- [ ] `SprintBoard` renders with columns (To Do, In Progress, Done, etc.)
-- [ ] `SprintBoardColumn` shows tasks grouped by status
-- [ ] `SprintBoardCard` — each card shows task title, assignee, priority
-- [ ] Drag a card between columns → task status updates
-- [ ] Card click → opens task details
+- [x] `SprintBoard` renders with columns (To Do, In Progress, Done, etc.)
+- [x] `SprintBoardColumn` shows tasks grouped by status
+- [x] `SprintBoardCard` — each card shows task title, assignee, priority
+- [x] Drag a card between columns → task status updates
+- [x] Card click → opens task details
 
 ### 8-7. Task Dashboard
 - [ ] `TaskHomeContent` renders dashboard metrics/summary
