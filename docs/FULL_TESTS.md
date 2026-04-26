@@ -306,12 +306,12 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Filter tasks by tag (`loadTeamTaskListByTag`)
 
 ### 8-5. Task Table View
-- [ ] `TaskTable` renders with columns: title, status, assignee, priority, due date, tags
-- [ ] `TaskTableFormat` formats data correctly
-- [ ] `DraggableTaskTable` — drag rows to reorder
-- [ ] `DraggableTaskRow` — individual row is draggable
-- [ ] `TaskFilterMenu` — filter by status, assignee, priority, tag → table updates
-- [ ] Clicking a task row opens task preview/details
+- [x] `TaskTable` renders with columns: title, status, assignee, priority, due date, tags
+- [x] `TaskTableFormat` formats data correctly
+- [x] `DraggableTaskTable` — drag rows to reorder
+- [x] `DraggableTaskRow` — individual row is draggable
+- [x] `TaskFilterMenu` — filter by status, assignee, priority, tag → table updates
+- [x] Clicking a task row opens task preview/details
 
 ### 8-6. Sprint Board View
 - [ ] `SprintBoard` renders with columns (To Do, In Progress, Done, etc.)
