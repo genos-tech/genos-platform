@@ -256,8 +256,8 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Chat note content loads and is editable
 
 ### 7-12. Task Preview in Chat
-- [ ] Open task preview from chat → `TaskPreviewPanel` renders
-- [ ] Task details are shown correctly
+- [x] Open task preview from chat → `TaskPreviewPanel` renders
+- [x] Task details are shown correctly
 
 ### 7-13. Create Task from Chat
 - [ ] Create task panel opens (`CreateTaskPanel`)
