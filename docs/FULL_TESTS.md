@@ -241,15 +241,15 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] `ChatEditorSection` renders with rich text editor
 - [x] Typing and formatting (bold, italic, etc.) works
 - [x] File drag & drop (`handleFileDrop`) — drop a file → upload starts
-- [ ] Mention a user with `@` → autocomplete appears
+- [x] Mention a user with `@` → autocomplete appears
 - [x] Send message with Enter key
 
 ### 7-10. ToDo Pane
-- [ ] ToDo pane visibility toggles (`isToDoVisible`)
-- [ ] ToDos load (`loadTodo`)
-- [ ] Create a new ToDo (`createNewTodo`)
-- [ ] Update ToDo status (`updateTodo`)
-- [ ] Incomplete ToDo count badge shows in sidebar
+- [x] ToDo pane visibility toggles (`isToDoVisible`)
+- [x] ToDos load (`loadTodo`)
+- [x] Create a new ToDo (`createNewTodo`)
+- [x] Update ToDo status (`updateTodo`)
+- [x] Incomplete ToDo count badge shows in sidebar
 
 ### 7-11. Chat Note Panel
 - [ ] Open chat note from chat → chat note panel renders
