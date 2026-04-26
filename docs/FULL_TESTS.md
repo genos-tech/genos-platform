@@ -238,11 +238,11 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Sub chat panel is resizable via drag handle
 
 ### 7-9. Chat Editor
-- [ ] `ChatEditorSection` renders with rich text editor
-- [ ] Typing and formatting (bold, italic, etc.) works
-- [ ] File drag & drop (`handleFileDrop`) — drop a file → upload starts
+- [x] `ChatEditorSection` renders with rich text editor
+- [x] Typing and formatting (bold, italic, etc.) works
+- [x] File drag & drop (`handleFileDrop`) — drop a file → upload starts
 - [ ] Mention a user with `@` → autocomplete appears
-- [ ] Send message with Enter key
+- [x] Send message with Enter key
 
 ### 7-10. ToDo Pane
 - [ ] ToDo pane visibility toggles (`isToDoVisible`)
