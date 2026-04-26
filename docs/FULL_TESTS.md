@@ -321,7 +321,7 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Card click → opens task details
 
 ### 8-7. Task Dashboard
-- [ ] `TaskHomeContent` renders dashboard metrics/summary
+- [x] `TaskHomeContent` renders dashboard metrics/summary
 
 ### 8-8. Task Creation
 - [ ] `CreateTaskForm` renders with fields: title, body, assignee, due date, priority, tags, project, attachments
