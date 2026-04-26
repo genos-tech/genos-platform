@@ -229,13 +229,13 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Thread message bubble (`ThreadMessageBubble`) renders correctly
 - [x] Thread message edit (`BubbleThreadEditButton`) works
 - [x] Thread message more menu (`BubbleThreadMoreMenu`) works
-- [ ] Delete a thread message (`deleteThreadMessage`)
-- [ ] Load thread by task ID (`loadSpecificThreadMessagesByTaskId`)
+- [x] Delete a thread message (`deleteThreadMessage`)
+- [x] Load thread by task ID (`loadSpecificThreadMessagesByTaskId`)
 
 ### 7-8. Sub Chat Pane
-- [ ] Sub chat pane opens when selecting a second chat
-- [ ] Sub chat header (`SubChatPaneHeader`) shows chat info
-- [ ] Sub chat panel is resizable via drag handle
+- [x] Sub chat pane opens when selecting a second chat
+- [x] Sub chat header (`SubChatPaneHeader`) shows chat info
+- [x] Sub chat panel is resizable via drag handle
 
 ### 7-9. Chat Editor
 - [ ] `ChatEditorSection` renders with rich text editor
