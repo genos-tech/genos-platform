@@ -288,13 +288,13 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 ### 8-2. Task Sidebar
 - [x] `TaskSidebarMain` renders project list
 - [x] `OngoingsListItem` shows ongoing projects
-- [ ] `JoinProjectListItem` shows joinable projects
+- [x] `JoinProjectListItem` shows joinable projects
 - [x] `SprintBoardListItem` — click to open sprint board
 - [x] `SearchBox` — search for tasks by keyword
 - [x] Sidebar items highlight when selected
 
 ### 8-3. Project Management
-- [ ] Create project (`ModalCreateProject`) — enter name, configure privacy → create
+- [x] Create project (`ModalCreateProject`) — enter name, configure privacy → create
 - [ ] Join project (`ModalJoinProject`) — select project → join
 - [ ] Delete project (`ModalDeleteProject`) — confirm → project removed
 - [ ] Project tags load (`loadProjectTags`)
