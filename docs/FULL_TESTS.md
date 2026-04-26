@@ -252,8 +252,8 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Incomplete ToDo count badge shows in sidebar
 
 ### 7-11. Chat Note Panel
-- [ ] Open chat note from chat → chat note panel renders
-- [ ] Chat note content loads and is editable
+- [x] Open chat note from chat → chat note panel renders
+- [x] Chat note content loads and is editable
 
 ### 7-12. Task Preview in Chat
 - [ ] Open task preview from chat → `TaskPreviewPanel` renders
