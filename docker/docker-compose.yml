@@ -36,6 +36,27 @@ services:
     depends_on:
       - pg
 
+  collab:
+    build:
+      context: ../backend_collab
+      dockerfile: Dockerfile
+    container_name: collab
+    ports:
+      - "8891:8891"
+    environment:
+      COLLAB_PORT: "8891"
+      JWT_SECRET: "your_secret_key"
+      PG_HOST: pg
+      PG_PORT: "5432"
+      PG_DATABASE: "chat_app"
+      PG_USER: "postgres"
+      PG_PASSWORD: "postgres"
+    depends_on:
+      - pg
+    networks:
+      shared-network:
+        ipv4_address: ${IP_COLLAB}
+
   pg:
     image: postgres:15
     container_name: pg
