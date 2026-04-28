@@ -374,82 +374,82 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 ## 9. Notes (`/Home/notes/*`)
 
 ### 9-1. Note Home Layout
-- [ ] Note sidebar (`NoteSidebar`) renders with note type tabs
-- [ ] Note content area (`NoteContentRenderer`) loads selected note
-- [ ] Resize handle between sidebar and content works
+- [x] Note sidebar (`NoteSidebar`) renders with note type tabs
+- [x] Note content area (`NoteContentRenderer`) loads selected note
+- [x] Resize handle between sidebar and content works
 
 ### 9-2. My Notes (`currentNoteType === 0`)
-- [ ] My notes list loads (`loadAllMyNotes`)
-- [ ] Note metadata loads (`loadMyNoteMeta`)
-- [ ] Create a new personal note (`createEmptyMyNote`)
-- [ ] Note content loads in editor (`loadSpecificNote`)
-- [ ] Edit note content → auto-saves (`sendUpdatedMyNote`)
-- [ ] Delete note (`ModalDeleteMyNote`) → confirm → note removed
-- [ ] `MyNoteMain` component renders correctly
+- [x] My notes list loads (`loadAllMyNotes`)
+- [x] Note metadata loads (`loadMyNoteMeta`)
+- [x] Create a new personal note (`createEmptyMyNote`)
+- [x] Note content loads in editor (`loadSpecificNote`)
+- [x] Edit note content → auto-saves (`sendUpdatedMyNote`)
+- [x] Delete note (`ModalDeleteMyNote`) → confirm → note removed
+- [x] `MyNoteMain` component renders correctly
 
 ### 9-3. Chat Notes
-- [ ] Chat notes list loads (`loadAllChatNotes`)
-- [ ] Load notes for specific chat (`loadChatNotesByChatId`)
-- [ ] Chat note metadata loads (`loadChatNoteMeta`)
-- [ ] Create a new chat note (`createEmptyChatNote`)
-- [ ] Edit and save chat note (`sendUpdatedChatNote`)
-- [ ] Delete chat note (`ModalDeleteChatNote`)
-- [ ] Chat sub-notes load (`loadChatSubNotes`)
-- [ ] `ACChatNoteChat` autocomplete selects chat for note
+- [x] Chat notes list loads (`loadAllChatNotes`)
+- [x] Load notes for specific chat (`loadChatNotesByChatId`)
+- [x] Chat note metadata loads (`loadChatNoteMeta`)
+- [x] Create a new chat note (`createEmptyChatNote`)
+- [x] Edit and save chat note (`sendUpdatedChatNote`)
+- [x] Delete chat note (`ModalDeleteChatNote`)
+- [x] Chat sub-notes load (`loadChatSubNotes`)
+- [x] `ACChatNoteChat` autocomplete selects chat for note
 
 ### 9-4. Task Notes
-- [ ] Task notes list loads (`loadAllTaskNotes`)
-- [ ] Load notes for specific task (`loadTaskNotes`)
-- [ ] Task note metadata loads (`loadTaskNoteMeta`)
-- [ ] Create a new task note (`createEmptyTaskNote`)
-- [ ] Edit and save task note (`sendUpdatedTaskNote`)
-- [ ] Delete task note (`ModalDeleteTaskNote`)
-- [ ] `TaskNoteHeader` renders with task info
-- [ ] `TaskPreviewPanel` in notes — opens task details side panel
-- [ ] Task meta loads (`loadTaskMeta`)
+- [x] Task notes list loads (`loadAllTaskNotes`)
+- [x] Load notes for specific task (`loadTaskNotes`)
+- [x] Task note metadata loads (`loadTaskNoteMeta`)
+- [x] Create a new task note (`createEmptyTaskNote`)
+- [x] Edit and save task note (`sendUpdatedTaskNote`)
+- [x] Delete task note (`ModalDeleteTaskNote`)
+- [x] `TaskNoteHeader` renders with task info
+- [x] `TaskPreviewPanel` in notes — opens task details side panel
+- [x] Task meta loads (`loadTaskMeta`)
 
 ### 9-5. Favorite Notes
-- [ ] `FavoriteNoteSection` shows favorite notes
-- [ ] Toggle favorite on a note (`toggleNoteFavorite`)
-- [ ] Check favorite status (`checkNoteFavorite`)
-- [ ] Favorite notes metadata loads (`loadFavoriteNotesMeta`)
-- [ ] Unfavorite a note → removed from favorites section
+- [x] `FavoriteNoteSection` shows favorite notes
+- [x] Toggle favorite on a note (`toggleNoteFavorite`)
+- [x] Check favorite status (`checkNoteFavorite`)
+- [x] Favorite notes metadata loads (`loadFavoriteNotesMeta`)
+- [x] Unfavorite a note → removed from favorites section
 
 ### 9-6. Common Note Operations
-- [ ] Check if note exists (`checkNoteExists`)
-- [ ] Add note via common service (`addNote`)
-- [ ] Note renders in both dark and light themes
+- [x] Check if note exists (`checkNoteExists`)
+- [x] Add note via common service (`addNote`)
+- [x] Note renders in both dark and light themes
 
 ### 9-7. Note Routing (`useNoteRouting`)
-- [ ] URL reflects current note type and note ID
-- [ ] Direct URL navigation opens correct note
+- [x] URL reflects current note type and note ID
+- [x] Direct URL navigation opens correct note
 
 ---
 
 ## 10. User Profile (`ModalUserProfile`)
 
 ### 10-1. UI Rendering
-- [ ] Modal opens with "My Profile" for own profile
-- [ ] Modal shows "{username}'s Profile" for other users
-- [ ] Avatar displays correctly (image or initial letter)
-- [ ] Email, phone, team name, team ID, user ID are displayed
-- [ ] Joined date shows correctly (or "N/A")
+- [x] Modal opens with "My Profile" for own profile
+- [x] Modal shows "{username}'s Profile" for other users
+- [x] Avatar displays correctly (image or initial letter)
+- [x] Email, phone, team name, team ID, user ID are displayed
+- [x] Joined date shows correctly (or "N/A")
 
 ### 10-2. Profile Image Upload
-- [ ] Click edit icon on avatar → file picker opens
-- [ ] Select a `.jpg` or `.png` → uploads → avatar updates
-- [ ] Image is renamed to `profile.jpg` before upload
-- [ ] `localStorage.avatarImgPath` updates after upload
+- [x] Click edit icon on avatar → file picker opens
+- [x] Select a `.jpg` or `.png` → uploads → avatar updates
+- [x] Image is renamed to `profile.jpg` before upload
+- [x] `localStorage.avatarImgPath` updates after upload
 
 ### 10-3. Profile Fields
-- [ ] `UserProfileRole` — role is displayed/editable (for own profile)
-- [ ] `UserProfileBaseCountry` — country is displayed/editable
-- [ ] `UserProfileStatus` — custom status with emoji picker works
-- [ ] Emoji picker opens and allows selecting emoji
+- [x] `UserProfileRole` — role is displayed/editable (for own profile)
+- [x] `UserProfileBaseCountry` — country is displayed/editable
+- [x] `UserProfileStatus` — custom status with emoji picker works
+- [x] Emoji picker opens and allows selecting emoji
 
 ### 10-4. Send DM Button
-- [ ] Click "Send DM" → loads DM ID (`loadDMIdByUserId`) → navigates to chat
-- [ ] For own profile, DM goes to self-chat
+-[x] Click "Send DM" → loads DM ID (`loadDMIdByUserId`) → navigates to chat
+-[x] For own profile, DM goes to self-chat
 
 ---
 
