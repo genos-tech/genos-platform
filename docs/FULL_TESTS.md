@@ -346,28 +346,28 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] `DynamicURLManager` — manages URLs attached to tasks
 
 ### 8-10. Task Comments
-- [ ] `TaskCommentEditorBlock` — type and submit a comment
-- [ ] `TaskCommentBubble` — comments render with author, timestamp, content
-- [ ] Load comments (`loadTaskComments`)
-- [ ] Comment notifications trigger (`taskCommentHooks`)
+- [x] `TaskCommentEditorBlock` — type and submit a comment
+- [x] `TaskCommentBubble` — comments render with author, timestamp, content
+- [x] Load comments (`loadTaskComments`)
+- [x] Comment notifications trigger (`taskCommentHooks`)
 
 ### 8-11. Task Update
-- [ ] Edit task inline (`updateTaskFromTable`)
-- [ ] Update specific task (`sendUpdatedSpecificTask`)
-- [ ] Autocomplete options update (`updateTaskAutoCompleteOptions`)
-- [ ] Task update by another user (WebSocket) → UI refreshes (`setIsTaskUpdatedBySomeone`)
+- [x] Edit task inline (`updateTaskFromTable`)
+- [x] Update specific task (`sendUpdatedSpecificTask`)
+- [x] Autocomplete options update (`updateTaskAutoCompleteOptions`)
+- [x] Task update by another user (WebSocket) → UI refreshes (`setIsTaskUpdatedBySomeone`)
 
 ### 8-12. Task Deletion
-- [ ] Delete task (`ModalDeleteTask`) — confirm → task removed from list
-- [ ] Delete empty/draft task (`deleteEmptyTask`)
-- [ ] Delete task attachment (`deleteTaskAttachment`)
+- [x] Delete task (`ModalDeleteTask`) — confirm → task removed from list
+- [x] Delete empty/draft task (`deleteEmptyTask`)
+- [x] Delete task attachment (`deleteTaskAttachment`)
 
 ### 8-13. Task Search
-- [ ] Search tasks (`loadTaskSearchList`) — type keyword → results appear
+- [x] Search tasks (`loadTaskSearchList`) — type keyword → results appear
 
 ### 8-14. Task Routing (`useTaskRouting`)
-- [ ] URL reflects current project and task
-- [ ] Direct URL navigation opens correct project/task
+- [x] URL reflects current project and task
+- [x] Direct URL navigation opens correct project/task
 
 ---
 
