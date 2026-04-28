@@ -324,26 +324,26 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] `TaskHomeContent` renders dashboard metrics/summary
 
 ### 8-8. Task Creation
-- [ ] `CreateTaskForm` renders with fields: title, body, assignee, due date, priority, tags, project, attachments
-- [ ] `TaskTitleBlock` — enter task title
-- [ ] `TaskCreateBodyBlock` — enter task description (rich text)
-- [ ] `TaskCreateAttachmentBlock` — attach files
-- [ ] `TaskCreateFooter` — submit button, cancel button
-- [ ] `TaskCustomBarBlock` — set priority, assignee, due date, tags
-- [ ] `TaskDueDateInput` — date picker works
-- [ ] `ACTeamUsers` autocomplete — select assignee from team members
-- [ ] Submit → task created, appears in table/board
-- [ ] Create task with minimum fields (title only) → works
-- [ ] Create task with all fields → works
-- [ ] Cancel → form closes without saving
+- [x] `CreateTaskForm` renders with fields: title, body, assignee, due date, priority, tags, project, attachments
+- [x] `TaskTitleBlock` — enter task title
+- [x] `TaskCreateBodyBlock` — enter task description (rich text)
+- [x] `TaskCreateAttachmentBlock` — attach files
+- [x] `TaskCreateFooter` — submit button, cancel button
+- [x] `TaskCustomBarBlock` — set priority, assignee, due date, tags
+- [x] `TaskDueDateInput` — date picker works
+- [x] `ACTeamUsers` autocomplete — select assignee from team members
+- [x] Submit → task created, appears in table/board
+- [x] Create task with minimum fields (title only) → works
+- [x] Create task with all fields → works
+- [x] Cancel → form closes without saving
 
 ### 8-9. Task Preview / Detail
-- [ ] `TaskPreview` loads task details (`loadSpecificTask`)
-- [ ] `TaskMainBlock` shows title, body, status, assignee, priority
-- [ ] `TaskBodyBlock` renders rich-text task body
-- [ ] `TaskTabBlock` shows tabs (Comments, Sub-tasks, etc.)
-- [ ] `TaskSubTasksBlock` — lists child tasks (`loadSpecificChildTasks`)
-- [ ] `DynamicURLManager` — manages URLs attached to tasks
+- [x] `TaskPreview` loads task details (`loadSpecificTask`)
+- [x] `TaskMainBlock` shows title, body, status, assignee, priority
+- [x] `TaskBodyBlock` renders rich-text task body
+- [x] `TaskTabBlock` shows tabs (Comments, Sub-tasks, etc.)
+- [x] `TaskSubTasksBlock` — lists child tasks (`loadSpecificChildTasks`)
+- [x] `DynamicURLManager` — manages URLs attached to tasks
 
 ### 8-10. Task Comments
 - [ ] `TaskCommentEditorBlock` — type and submit a comment
@@ -570,6 +570,16 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Minimum window width — sidebar collapses gracefully
 
 ---
+
+## 19. Additianals
+
+- [ ] Switchig teams: data must be freshed after switching team
+- [ ] Chat notitioncation: Activity, Mention, etc... all expected
+- [ ] Recents Notes: show recently opnened notes in the note sidebar
+- [ ] Emoji picker: Emoji picker places proper position
+
+---
+
 
 ## Execution Order (Recommended)
 
