@@ -456,34 +456,34 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 ## 11. Team Profile (`ModalTeamProfile`)
 
 ### 11-1. UI Rendering
-- [ ] Modal opens with "Team Profile - {teamName}"
-- [ ] Team avatar displays correctly
-- [ ] Team name, team ID, owner name, owner email, created date are shown
-- [ ] Member list renders with avatars and status
+- [x] Modal opens with "Team Profile - {teamName}"
+- [x] Team avatar displays correctly
+- [x] Team name, team ID, owner name, owner email, created date are shown
+- [x] Member list renders with avatars and status
 
 ### 11-2. Team Image Upload (Owner Only)
-- [ ] Team owner sees edit icon on team avatar
-- [ ] Non-owners do not see the edit icon
-- [ ] Upload new team image → team avatar updates
+- [x] Team owner sees edit icon on team avatar
+- [x] Non-owners do not see the edit icon
+- [x] Upload new team image → team avatar updates
 
 ### 11-3. Member Search
-- [ ] Type in member search box → list filters by name/email
-- [ ] Clear search → full list restored
-- [ ] "No members found" message shows for non-matching queries
+- [x] Type in member search box → list filters by name/email
+- [x] Clear search → full list restored
+- [x] "No members found" message shows for non-matching queries
 
 ### 11-4. Member Interaction
-- [ ] Click a member → opens their user profile modal
-- [ ] `AvatarWithStatus` shows online/offline status
+- [x] Click a member → opens their user profile modal
+- [x] `AvatarWithStatus` shows online/offline status
 
 ---
 
 ## 12. Team Dropdown (`teamDropdown`)
 
-- [ ] Team dropdown renders in sidebar/header
-- [ ] Shows current team name
-- [ ] Lists all joined teams
-- [ ] Switching team → reloads data for new team
-- [ ] Create team option opens `ModalCreateTeam`
+- [x] Team dropdown renders in sidebar/header
+- [x] Shows current team name
+- [x] Lists all joined teams
+- [x] Switching team → reloads data for new team
+- [x] Create team option opens `ModalCreateTeam`
 
 ---
 
@@ -501,47 +501,47 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 
 ## 14. Project Profile (`ModalProjectProfile`)
 
-- [ ] Modal opens with project details
-- [ ] Project name and metadata display correctly
-- [ ] Project members are listed
+- [x] Modal opens with project details
+- [x] Project name and metadata display correctly
+- [x] Project members are listed
 
 ---
 
 ## 15. WebSocket & Real-Time
 
-- [ ] WebSocket connects on app initialization
-- [ ] Heartbeat (`heartbeat` event) keeps connection alive
-- [ ] `connect` event fires successfully
-- [ ] `disconnect` event → reconnection attempts (up to 5)
-- [ ] New DM message from another user → appears in real-time
-- [ ] New GM/MDM message → appears in real-time
-- [ ] Task updated by another user → `setIsTaskUpdatedBySomeone` triggers refresh
-- [ ] Task comment added by another user → `setIsTaskCommentUpdated` triggers refresh
-- [ ] Inbox item created → appears in inbox in real-time
-- [ ] Team join request received → appears in requests tab
+- [x] WebSocket connects on app initialization
+- [x] Heartbeat (`heartbeat` event) keeps connection alive
+- [x] `connect` event fires successfully
+- [x] `disconnect` event → reconnection attempts (up to 5)
+- [x] New DM message from another user → appears in real-time
+- [x] New GM/MDM message → appears in real-time
+- [x] Task updated by another user → `setIsTaskUpdatedBySomeone` triggers refresh
+- [x] Task comment added by another user → `setIsTaskCommentUpdated` triggers refresh
+- [x] Inbox item created → appears in inbox in real-time
+- [x] Team join request received → appears in requests tab
 
 ---
 
 ## 16. Cross-Feature Interactions
 
 ### 16-1. Chat → Task
-- [ ] Create task from chat message → task created with chat context
-- [ ] Open task preview from chat bubble → task details panel opens
-- [ ] Thread by task ID loads correctly
+- [x] Create task from chat message → task created with chat context
+- [x] Open task preview from chat bubble → task details panel opens
+- [x] Thread by task ID loads correctly
 
 ### 16-2. Chat → Notes
-- [ ] Open chat note from chat → note panel opens
-- [ ] Chat note references the correct chat
+- [x] Open chat note from chat → note panel opens
+- [x] Chat note references the correct chat
 
 ### 16-3. Tasks → Notes
-- [ ] Open task note from task detail → note opens
-- [ ] Task preview in notes panel shows task details
+- [x] Open task note from task detail → note opens
+- [x] Task preview in notes panel shows task details
 
 ### 16-4. Inbox → Chat
 - [n/a] Click an inbox activity → navigates to relevant chat/task
 
 ### 16-5. Profile → Chat
-- [ ] "Send DM" from user profile → opens DM chat with that user
+- [x] "Send DM" from user profile → opens DM chat with that user
 
 ---
 
@@ -551,11 +551,11 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [ ] Large number of tasks (500+) — table/board performance is acceptable
 - [x] Rapid tab switching (Inbox → Chat → Tasks → Notes) — no crashes or stale data
 - [x] Multiple browser tabs open — no WebSocket conflicts
-- [ ] Session expiry (token expired) — redirects to sign-in, shows meaningful message
-- [ ] API 500 errors — error snackbar/alert displayed, app does not crash
+- [x] Session expiry (token expired) — redirects to sign-in, shows meaningful message
+- [x] API 500 errors — error snackbar/alert displayed, app does not crash
 - [ ] API network timeout — handled gracefully
 - [ ] Empty states render correctly for all lists (chats, tasks, notes, inbox)
-- [ ] Very long text in messages/task titles — text wraps or truncates properly
+- [x] Very long text in messages/task titles — text wraps or truncates properly
 - [ ] Special characters in team names, usernames, messages — no XSS or display issues
 - [ ] Concurrent edits (two users editing same task) — last-write-wins or conflict shown
 
@@ -566,7 +566,7 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 - [x] Dark mode: all pages render without broken styles or invisible text
 - [x] Light mode: all pages render correctly
 - [x] Panel resizing (chat sidebar, sub-chat, thread, notes sidebar) persists after page reload
-- [ ] Window resize — layout adapts without overflow or collapse
+- [x] Window resize — layout adapts without overflow or collapse
 - [x] Minimum window width — sidebar collapses gracefully
 
 ---
