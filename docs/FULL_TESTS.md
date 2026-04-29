@@ -573,7 +573,7 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 
 ## 19. Additianals
 
-- [ ] Switchig teams: data must be freshed after switching team
+- [x] Switchig teams: data must be freshed after switching team
 - [ ] Chat notitioncation: Activity, Mention, etc... all expected
 - [ ] Recents Notes: show recently opnened notes in the note sidebar
 - [ ] Emoji picker: Emoji picker places proper position
