@@ -104,12 +104,8 @@ Each service is created from the same GitHub repo. We use `railway add` with a s
 ```bash
 railway add --service backend-django
 
-# Tell Railway where to build from and which config file to use
 railway variables \
   --service backend-django \
-  --set "RAILWAY_RUN_UID=0" \
-  --set "NIXPACKS_CONFIG_FILE=backend_django/railway.toml" \
-  --set "RAILWAY_DOCKERFILE_PATH=" \
   --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
   --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
   --set "DJANGO_DEBUG=false" \
@@ -135,7 +131,6 @@ railway add --service backend-flask
 
 railway variables \
   --service backend-flask \
-  --set "NIXPACKS_CONFIG_FILE=backend/railway.toml" \
   --set "FLASK_SECRET_KEY=$FLASK_SECRET" \
   --set "JWT_SECRET_KEY=$JWT_SECRET" \
   --set "DJANGO_BASEURL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
@@ -151,7 +146,6 @@ railway add --service backend-collab
 
 railway variables \
   --service backend-collab \
-  --set "NIXPACKS_CONFIG_FILE=backend_collab/railway.toml" \
   --set "JWT_SECRET=$JWT_SECRET" \
   --set "PG_HOST=\${{Postgres.PGHOST}}" \
   --set "PG_PORT=\${{Postgres.PGPORT}}" \
@@ -171,7 +165,6 @@ railway add --service frontend
 
 railway variables \
   --service frontend \
-  --set "NIXPACKS_CONFIG_FILE=frontend/weikiy/railway.toml" \
   --set "VITE_API_BASE_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
   --set "VITE_API_DJANGO_BASE_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
   --set "VITE_DJANGO_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}" \
