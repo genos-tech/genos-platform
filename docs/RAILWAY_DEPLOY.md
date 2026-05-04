@@ -340,6 +340,19 @@ If you set Root Directory to `backend/` or `backend_django/`, Railway won't see 
 
 `VITE_*` variables are baked at **build time**. After changing one, redeploy: `railway redeploy --service frontend`.
 
+### Frontend build fails with `EBUSY: resource busy or locked, rmdir '/app/node_modules/.vite'`
+
+Railway/Railpack caches `node_modules` between builds. When `npm ci` tries to wipe the cached folder it can't unlink `.vite/` because of an overlay-FS busy mount. Two-part fix already applied in this repo:
+
+1. `frontend/weikiy/.gitignore` excludes `.vite/`, and the previously-committed `.vite/deps/*` files were removed from git tracking.
+2. `frontend/weikiy/railway.toml` build command pre-wipes the caches:
+
+   ```toml
+   buildCommand = "rm -rf node_modules .vite && npm ci --no-audit --no-fund && npm run build"
+   ```
+
+If you still see this error, force a fresh deploy with cache disabled by adding service variable `RAILWAY_DOCKERFILE_PATH=` and `NIXPACKS_NO_CACHE=1`, then redeploy once and remove them.
+
 ### `npm ci` fails with "Missing: <pkg> from lock file" / "package.json and package-lock.json are not in sync"
 
 You added a dependency to `package.json` without running `npm install` to refresh `package-lock.json`. `npm ci` (used by Nixpacks/Railpack) is strict — it refuses to install if the two files disagree.
