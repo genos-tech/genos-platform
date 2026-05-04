@@ -1,0 +1,365 @@
+# Railway Deploy (CLI)
+
+End-to-end instructions for deploying every app in this repo to Railway from the command line.
+
+## Topology
+
+One Railway project, 5 services, all built from this repo:
+
+| Service          | Root Directory     | Config Path                      | Builder            |
+| ---------------- | ------------------ | -------------------------------- | ------------------ |
+| `frontend`       | `frontend/weikiy`  | `frontend/weikiy/railway.toml`   | Nixpacks (Node)    |
+| `backend-flask`  | `/` (repo root)    | `backend/railway.toml`           | Nixpacks (Pipenv)  |
+| `backend-django` | `/` (repo root)    | `backend_django/railway.toml`    | Nixpacks (Pipenv)  |
+| `backend-collab` | `backend_collab`   | `backend_collab/railway.toml`    | Nixpacks (Node)    |
+| `Postgres`       | n/a (DB plugin)    | n/a                              | Railway template   |
+
+The two Python services share the root `Pipfile` / `Pipfile.lock`, so they both build from repo root and select the right `railway.toml` via "Config-as-code Path".
+
+---
+
+## 0. One-time setup
+
+```bash
+# Install the Railway CLI (macOS)
+brew install railway
+
+# Login (opens browser)
+railway login
+
+# (Optional) verify
+railway whoami
+```
+
+If you prefer not to use Homebrew:
+
+```bash
+npm i -g @railway/cli
+# or
+curl -fsSL https://railway.com/install.sh | sh
+```
+
+---
+
+## 1. Create the project & link the repo
+
+From the repo root:
+
+```bash
+cd /Users/ken.kamiya/Personal/chat-app-prototype
+
+# Create an empty project and link this directory to it
+railway init -n chat-app-prototype
+
+# Link this directory to the freshly-created project for subsequent commands
+railway link
+```
+
+`railway link` will prompt you to pick the project, environment (`production`), and—when relevant—the service to operate on.
+
+---
+
+## 2. Add the Postgres database
+
+```bash
+railway add --database postgres
+```
+
+This provisions a Postgres service named `Postgres` and exposes:
+
+- `DATABASE_URL`
+- `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`
+
+Confirm:
+
+```bash
+railway status
+railway variables --service Postgres
+```
+
+---
+
+## 3. Generate shared secrets once
+
+We'll reuse these in the variable commands below.
+
+```bash
+export JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+export FLASK_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+export DJANGO_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+```
+
+> **Important:** `JWT_SECRET` MUST be identical across `backend-flask`, `backend-django`, and `backend-collab` or auth between the three will fail.
+
+---
+
+## 4. Create each app service
+
+Each service is created from the same GitHub repo. We use `railway add` with a service name, then immediately set its source config (Root Directory + Config Path) and variables.
+
+> **Note:** if `railway add --service` doesn't accept the `--source` flag in your CLI version, create the service with `railway add --service <name>`, then go to the dashboard once to point the service at this GitHub repo. Everything else below is fully scriptable from the CLI.
+
+### 4.1 backend-django
+
+```bash
+railway add --service backend-django
+
+# Tell Railway where to build from and which config file to use
+railway variables \
+  --service backend-django \
+  --set "RAILWAY_RUN_UID=0" \
+  --set "NIXPACKS_CONFIG_FILE=backend_django/railway.toml" \
+  --set "RAILWAY_DOCKERFILE_PATH=" \
+  --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
+  --set "DJANGO_DEBUG=false" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "ALLOWED_HOSTS=\${{RAILWAY_PUBLIC_DOMAIN}}"
+
+# Generate a public domain so we can reference it from other services
+railway domain --service backend-django
+```
+
+After this command prints the domain (e.g. `backend-django-production.up.railway.app`), set the CSRF allowlist:
+
+```bash
+railway variables \
+  --service backend-django \
+  --set "CSRF_TRUSTED_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
+```
+
+### 4.2 backend-flask
+
+```bash
+railway add --service backend-flask
+
+railway variables \
+  --service backend-flask \
+  --set "NIXPACKS_CONFIG_FILE=backend/railway.toml" \
+  --set "FLASK_SECRET_KEY=$FLASK_SECRET" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "DJANGO_BASEURL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
+  --set "CORS_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
+
+railway domain --service backend-flask
+```
+
+### 4.3 backend-collab
+
+```bash
+railway add --service backend-collab
+
+railway variables \
+  --service backend-collab \
+  --set "NIXPACKS_CONFIG_FILE=backend_collab/railway.toml" \
+  --set "JWT_SECRET=$JWT_SECRET" \
+  --set "PG_HOST=\${{Postgres.PGHOST}}" \
+  --set "PG_PORT=\${{Postgres.PGPORT}}" \
+  --set "PG_DATABASE=\${{Postgres.PGDATABASE}}" \
+  --set "PG_USER=\${{Postgres.PGUSER}}" \
+  --set "PG_PASSWORD=\${{Postgres.PGPASSWORD}}"
+
+railway domain --service backend-collab
+```
+
+### 4.4 frontend
+
+The frontend's `VITE_*` variables are baked into the bundle at **build time**, so set them before triggering the first deploy. They reference the three backend domains we just generated.
+
+```bash
+railway add --service frontend
+
+railway variables \
+  --service frontend \
+  --set "NIXPACKS_CONFIG_FILE=frontend/weikiy/railway.toml" \
+  --set "VITE_API_BASE_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
+  --set "VITE_API_DJANGO_BASE_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
+  --set "VITE_DJANGO_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}" \
+  --set "VITE_MEDIA_ROOT_DJANGO=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/media" \
+  --set "VITE_WS_BASE_URL=wss://\${{backend-flask.RAILWAY_PUBLIC_DOMAIN}}" \
+  --set "VITE_COLLAB_URL=wss://\${{backend-collab.RAILWAY_PUBLIC_DOMAIN}}" \
+  --set "VITE_VAPID_PUBLIC_KEY=BAw9moJxvztZmoIil3wuNr-q52xaUcwOlKfKc3F1WMvfjF_bi_Xf7HCIT3w2Td7BOTSw3zJvyUplp-coule3vAM"
+
+railway domain --service frontend
+```
+
+> The `${{service.VAR}}` syntax is Railway's reference-variable interpolation. The `\` in front escapes it so your shell doesn't try to expand it before sending it to Railway.
+
+---
+
+## 5. Point each service at its `Root Directory` (one-time, dashboard)
+
+The CLI doesn't currently expose a per-service "Root Directory" / "Watch Paths" setter, so do this once in the dashboard:
+
+1. Open the project: `railway open`
+2. For each service → **Settings → Source**:
+
+   | Service          | Root Directory     | Config-as-code Path              |
+   | ---------------- | ------------------ | -------------------------------- |
+   | `frontend`       | `frontend/weikiy`  | `frontend/weikiy/railway.toml`   |
+   | `backend-flask`  | `/`                | `backend/railway.toml`           |
+   | `backend-django` | `/`                | `backend_django/railway.toml`    |
+   | `backend-collab` | `backend_collab`   | `backend_collab/railway.toml`    |
+
+   Also connect each service to the GitHub repo (`Settings → Source → Connect Repo`) if you skipped that during `railway add`.
+
+(If you'd rather skip this dashboard step, use `railway up` from each subdirectory instead; see **Alternative: deploy local code** below.)
+
+---
+
+## 6. First deploy
+
+After the GitHub repo is connected, Railway auto-deploys on every push to your default branch. To trigger an immediate deploy without pushing:
+
+```bash
+railway up --service backend-django --detach
+railway up --service backend-flask  --detach
+railway up --service backend-collab --detach
+railway up --service frontend       --detach
+```
+
+`railway up` uploads the current working directory and deploys. Run each from the repo root (the per-service `railway.toml` defines what to build).
+
+Tail logs:
+
+```bash
+railway logs --service backend-django
+railway logs --service frontend
+```
+
+---
+
+## 7. Verify
+
+```bash
+# Public URLs
+railway domain --service frontend
+railway domain --service backend-django
+railway domain --service backend-flask
+railway domain --service backend-collab
+
+# All variables for a service
+railway variables --service backend-django
+
+# Open the project canvas in a browser
+railway open
+```
+
+Smoke test:
+
+- `curl https://<backend-django-domain>/admin/login/` should return Django's login HTML.
+- `curl -I https://<frontend-domain>` should return `200`.
+- Browser DevTools → Network on the frontend should show successful `wss://` connects to flask + collab.
+
+---
+
+## Alternative: deploy local code (no GitHub)
+
+If you skip the GitHub integration entirely and want to push the working tree directly:
+
+```bash
+# from repo root, target a specific service
+railway up --service backend-django
+
+# from each subdir for the others
+cd frontend/weikiy   && railway up --service frontend       && cd -
+cd backend_collab    && railway up --service backend-collab && cd -
+```
+
+For the Python services, always run `railway up --service backend-flask` / `backend-django` from the **repo root** so the shared `Pipfile` is included.
+
+---
+
+## Common operations
+
+```bash
+railway status                                  # current project + linked service
+railway logs --service <name> --lines 200       # last 200 log lines
+railway logs --service <name> --deployment      # build/deploy logs
+railway redeploy --service <name>               # redeploy current deployment
+railway down --service <name>                   # remove the latest deployment
+
+# Run a one-off command against a deployed service (uses its env vars)
+railway run --service backend-django -- pipenv run python backend_django/manage.py createsuperuser
+
+# Connect to the database
+railway connect Postgres
+```
+
+---
+
+## Caveats
+
+- **Ephemeral disk**: Django writes uploads to `backend_django/uploads/` on local disk. Railway containers reset on every deploy. Attach a **Volume** at `backend_django/uploads` (Settings → Volumes) or migrate to S3 before relying on uploads in production.
+- **Flask-SocketIO uses Werkzeug** (`allow_unsafe_werkzeug=True`). OK for a prototype; swap to `eventlet` + `gunicorn -k eventlet` for real load.
+- **JWT secret**: must be identical across `backend-flask`, `backend-django`, `backend-collab`. The `$JWT_SECRET` shell variable in the steps above keeps them in sync. If you rotate it, redeploy all three.
+- **Python pin**: `Pipfile` requires `python_full_version = 3.9.6`. Nixpacks honors this. Bump to `3.11` if you want Django 5.x.
+- **CORS / CSRF**: `CSRF_TRUSTED_ORIGINS` (Django) and `CORS_ORIGINS` (Flask) reference `${{frontend.RAILWAY_PUBLIC_DOMAIN}}`. After the very first deploy of `frontend`, redeploy Django + Flask once so they pick up the resolved domain.
+- **Frontend env vars are build-time**: changing a `VITE_*` variable requires a new build (`railway redeploy --service frontend`).
+
+---
+
+## Cheat sheet (entire flow in ~20 commands)
+
+```bash
+brew install railway
+railway login
+cd /Users/ken.kamiya/Personal/chat-app-prototype
+railway init -n chat-app-prototype
+railway link
+
+railway add --database postgres
+
+export JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+export FLASK_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+export DJANGO_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+
+railway add --service backend-django
+railway variables --service backend-django \
+  --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
+  --set "DJANGO_DEBUG=false" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "ALLOWED_HOSTS=\${{RAILWAY_PUBLIC_DOMAIN}}" \
+  --set "CSRF_TRUSTED_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
+railway domain --service backend-django
+
+railway add --service backend-flask
+railway variables --service backend-flask \
+  --set "FLASK_SECRET_KEY=$FLASK_SECRET" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "DJANGO_BASEURL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
+  --set "CORS_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
+railway domain --service backend-flask
+
+railway add --service backend-collab
+railway variables --service backend-collab \
+  --set "JWT_SECRET=$JWT_SECRET" \
+  --set "PG_HOST=\${{Postgres.PGHOST}}" \
+  --set "PG_PORT=\${{Postgres.PGPORT}}" \
+  --set "PG_DATABASE=\${{Postgres.PGDATABASE}}" \
+  --set "PG_USER=\${{Postgres.PGUSER}}" \
+  --set "PG_PASSWORD=\${{Postgres.PGPASSWORD}}"
+railway domain --service backend-collab
+
+railway add --service frontend
+railway variables --service frontend \
+  --set "VITE_API_BASE_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
+  --set "VITE_API_DJANGO_BASE_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
+  --set "VITE_DJANGO_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}" \
+  --set "VITE_MEDIA_ROOT_DJANGO=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/media" \
+  --set "VITE_WS_BASE_URL=wss://\${{backend-flask.RAILWAY_PUBLIC_DOMAIN}}" \
+  --set "VITE_COLLAB_URL=wss://\${{backend-collab.RAILWAY_PUBLIC_DOMAIN}}" \
+  --set "VITE_VAPID_PUBLIC_KEY=BAw9moJxvztZmoIil3wuNr-q52xaUcwOlKfKc3F1WMvfjF_bi_Xf7HCIT3w2Td7BOTSw3zJvyUplp-coule3vAM"
+railway domain --service frontend
+
+# One-time: open dashboard and set Root Directory + Config Path per service (table above)
+railway open
+
+# Trigger first deploy of all four
+for svc in backend-django backend-flask backend-collab frontend; do
+  railway up --service "$svc" --detach
+done
+```
+
+That's it — your project should now be live on `*.up.railway.app`.
