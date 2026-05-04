@@ -248,6 +248,81 @@ Smoke test:
 
 ---
 
+## Stopping and restarting services to save cost
+
+Railway charges by **active CPU/memory + egress**, so any container that isn't running costs $0. There are three ways to pause this project, ordered from simplest to most granular.
+
+### Option A — Pause the entire project (recommended for full-day breaks)
+
+Dashboard: **Project Settings → Danger Zone → Pause Project**.
+
+- All 5 services (frontend, flask, django, collab, Postgres) stop simultaneously.
+- All env vars, deployments, domains, and Postgres data are retained.
+- To restart: same screen → **Resume Project**. Each service redeploys its last known build (no rebuild from source).
+
+This is one click stop / one click resume. Ideal if you only use the project on weekdays / during dev sessions.
+
+### Option B — Stop only the app services, keep Postgres running
+
+Useful when you want the database reachable (e.g., to inspect data via `railway connect Postgres`) but not pay for the four app services.
+
+```bash
+# Stop (removes the running deployment for each app service; service config + env vars retained)
+railway down --service frontend       --yes
+railway down --service backend-flask   --yes
+railway down --service backend-django  --yes
+railway down --service backend-collab  --yes
+
+# Restart (redeploys each service's last successful build, no GitHub push needed)
+railway redeploy --service frontend       --yes
+railway redeploy --service backend-flask   --yes
+railway redeploy --service backend-django  --yes
+railway redeploy --service backend-collab  --yes
+```
+
+Postgres keeps running (a few cents/day on Hobby). If you also want Postgres off, pause the whole project (Option A) — `railway down` on a database service is not supported.
+
+### Option C — Auto-sleep on inactivity (Pro plan)
+
+If you're on the Pro plan, enable **App Sleeping** per service: Service → **Settings → Deploy → Serverless / App Sleeping**. Replicas scale to 0 after a configurable idle period and cold-start on the next request. Not available on Hobby.
+
+### Convenience aliases
+
+Drop these into your `~/.zshrc` (or wherever) so you don't have to remember the four service names:
+
+```bash
+chat_stop() {
+  railway link  # ensure linked to this project
+  for svc in frontend backend-flask backend-django backend-collab; do
+    railway down --service "$svc" --yes
+  done
+  echo "Stopped 4 app services. Postgres still running. Use 'railway open' to pause the whole project including DB."
+}
+
+chat_start() {
+  railway link
+  for svc in backend-django backend-flask backend-collab frontend; do
+    railway redeploy --service "$svc" --yes
+  done
+  echo "Restarted 4 app services."
+}
+```
+
+Order matters slightly: bring `backend-django` back first so `frontend`'s VITE_* references resolve correctly, and `frontend` last.
+
+### Verifying things are off
+
+```bash
+railway status
+# Or check the dashboard — every service card should show "Removed" / "Sleeping" / no active deployment.
+```
+
+### One thing that does NOT save cost
+
+Generated domains stay attached even when the service is stopped — but **domains alone are free**. You don't need to delete or unbind them.
+
+---
+
 ## Alternative: deploy local code (no GitHub)
 
 If you skip the GitHub integration entirely and want to push the working tree directly:
