@@ -336,22 +336,38 @@ These dashboard values override `railway.toml`.
 
 If you set Root Directory to `backend/` or `backend_django/`, Railway won't see the root `Pipfile`. Set Root Directory back to `/` and use the Config-as-code Path column above.
 
+### Flask healthcheck fails with "service unavailable" forever
+
+The Flask app in this repo is a pure Socket.IO server with no HTTP routes, so any healthcheck path returns 404 → Railway marks the service unhealthy. Fixed by adding `/health` and `/` routes in `backend/app.py` and pointing `healthcheckPath` at `/health` in `backend/railway.toml`.
+
+If you're seeing the same on a different service, either add a 200-returning route or remove `healthcheckPath` from the toml entirely.
+
+### Django build "fails" but log shows no error
+
+Railway truncates the build-log preview. Get the full log from the deployment page (**Deployments → failed deployment → Build Logs**) or run `railway logs --service backend-django --deployment`. Common culprits once you can see the rest:
+
+- `pipenv install --deploy --ignore-pipfile` aborts because Railway's pipenv version is older than the one that wrote `Pipfile.lock`. Workaround: use `pipenv install --skip-lock` (in `backend_django/railway.toml` already).
+- `Pipfile` pins `python_full_version = "3.9.6"` — Python 3.9 is EOL since Oct 2025 and Railway's runtime image doesn't ship that exact patch. Symptom is the runtime log spamming `Python 3.9.6 was not found on your system. Neither 'pyenv' nor 'asdf' could be found to install Python.` Fix: replace the `[requires]` block in `Pipfile` with just `python_version = "3.11"` and re-lock (`docker cp Pipfile python:/tmp/work/ && docker exec -w /tmp/work python pipenv lock --python /usr/local/bin/python && docker cp python:/tmp/work/Pipfile.lock ./`). One change fixes both Flask and Django since they share the lockfile.
+- A successful build can still fail at startup. Check **Deploy Logs** (separate tab from Build Logs) — that's where missing env vars, failed migrations, and `gunicorn` import errors show up.
+
 ### Frontend builds but page is blank / API calls 404
 
 `VITE_*` variables are baked at **build time**. After changing one, redeploy: `railway redeploy --service frontend`.
 
-### Frontend build fails with `EBUSY: resource busy or locked, rmdir '/app/node_modules/.vite'`
+### Frontend build fails with `EBUSY: resource busy or locked` on `node_modules/.vite`
 
-Railway/Railpack caches `node_modules` between builds. When `npm ci` tries to wipe the cached folder it can't unlink `.vite/` because of an overlay-FS busy mount. Two-part fix already applied in this repo:
+Railpack mounts `node_modules` (and its sub-dirs like `.vite`) as **buildkit cache mounts** between builds. You can't `rm -rf` a mount point, so `npm ci` (which always wipes `node_modules` first) fails with EBUSY. `rm -rf node_modules` from a custom build command fails for the same reason.
 
-1. `frontend/weikiy/.gitignore` excludes `.vite/`, and the previously-committed `.vite/deps/*` files were removed from git tracking.
-2. `frontend/weikiy/railway.toml` build command pre-wipes the caches:
+The fix is to **not delete the mount**. Use `npm install` instead of `npm ci`:
 
-   ```toml
-   buildCommand = "rm -rf node_modules .vite && npm ci --no-audit --no-fund && npm run build"
-   ```
+```toml
+[build]
+buildCommand = "npm install --no-audit --no-fund && npm run build"
+```
 
-If you still see this error, force a fresh deploy with cache disabled by adding service variable `RAILWAY_DOCKERFILE_PATH=` and `NIXPACKS_NO_CACHE=1`, then redeploy once and remove them.
+`npm install` reconciles `node_modules` in place. As long as your `package-lock.json` is committed and in sync (see next entry), it installs the exact same tree `npm ci` would have.
+
+Side fix already applied: `.vite/` is now in `frontend/weikiy/.gitignore` and the previously-committed `.vite/deps/*` files were untracked, so future clones don't ship a vite cache.
 
 ### `npm ci` fails with "Missing: <pkg> from lock file" / "package.json and package-lock.json are not in sync"
 
