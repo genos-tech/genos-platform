@@ -242,7 +242,8 @@ railway open
 
 Smoke test:
 
-- `curl https://<backend-django-domain>/admin/login/` should return Django's login HTML.
+- `curl -i -X POST https://<backend-django-domain>/api/v2/user/signup/ -H "Content-Type: application/json" -d '{}'` should return a DRF JSON `400` ("This field is required…"). That proves gunicorn + Django + DRF are all wired up. (`/admin/` is intentionally disabled in this project, so don't use it as a smoke test.)
+- `curl -i https://<backend-flask-domain>/health` should return `{"status":"ok"}`.
 - `curl -I https://<frontend-domain>` should return `200`.
 - Browser DevTools → Network on the frontend should show successful `wss://` connects to flask + collab.
 
@@ -421,6 +422,38 @@ Railway truncates the build-log preview. Get the full log from the deployment pa
 ### Frontend builds but page is blank / API calls 404
 
 `VITE_*` variables are baked at **build time**. After changing one, redeploy: `railway redeploy --service frontend`.
+
+### Frontend hits `https://api/v2/...` (no hostname) — reference variable resolved to empty
+
+If `VITE_API_BASE_URL` is set to `https://${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2` and the reference resolves to empty (e.g., service-name mismatch, or the Django domain wasn't generated when the build ran), the bundled URL becomes `https:///api/v2`. Browsers/axios then parse that as host=`api`, path=`/v2`, hence requests go to `https://api/v2/...` and DNS-fail.
+
+Diagnose:
+
+```bash
+railway variables --service frontend | grep VITE_
+railway status                             # confirm exact service names
+railway domain --service backend-django    # confirm domain exists
+```
+
+Most reliable fix is to bake the **literal** domains into the variables (references are great for runtime env vars, but VITE_* are build-time and should be deterministic):
+
+```bash
+DJANGO_DOMAIN="$(railway domain --service backend-django | tail -1)"
+FLASK_DOMAIN="$(railway domain --service backend-flask | tail -1)"
+COLLAB_DOMAIN="$(railway domain --service backend-collab | tail -1)"
+
+railway variables --service frontend \
+  --set "VITE_API_BASE_URL=https://$DJANGO_DOMAIN/api/v2" \
+  --set "VITE_API_DJANGO_BASE_URL=https://$DJANGO_DOMAIN/api/v2" \
+  --set "VITE_DJANGO_URL=https://$DJANGO_DOMAIN" \
+  --set "VITE_MEDIA_ROOT_DJANGO=https://$DJANGO_DOMAIN/media" \
+  --set "VITE_WS_BASE_URL=wss://$FLASK_DOMAIN" \
+  --set "VITE_COLLAB_URL=wss://$COLLAB_DOMAIN"
+
+railway redeploy --service frontend --yes
+```
+
+After redeploy, hard-reload the browser (the old bundle is cached) and confirm in DevTools → Network that requests now go to `https://<DJANGO_DOMAIN>/api/v2/...`.
 
 ### Frontend build fails with `EBUSY: resource busy or locked` on `node_modules/.vite`
 
