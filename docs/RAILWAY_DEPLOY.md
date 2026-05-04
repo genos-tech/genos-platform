@@ -194,12 +194,14 @@ The CLI doesn't currently expose a per-service "Root Directory" / "Watch Paths" 
 1. Open the project: `railway open`
 2. For each service → **Settings → Source**:
 
-   | Service          | Root Directory     | Config-as-code Path              |
-   | ---------------- | ------------------ | -------------------------------- |
-   | `frontend`       | `frontend/weikiy`  | `frontend/weikiy/railway.toml`   |
-   | `backend-flask`  | `/`                | `backend/railway.toml`           |
-   | `backend-django` | `/`                | `backend_django/railway.toml`    |
-   | `backend-collab` | `backend_collab`   | `backend_collab/railway.toml`    |
+   | Service          | Root Directory     | Config-as-code Path                     |
+   | ---------------- | ------------------ | --------------------------------------- |
+   | `frontend`       | `frontend/weikiy`  | _(blank — auto-detects `railway.toml`)_ |
+   | `backend-collab` | `backend_collab`   | _(blank — auto-detects `railway.toml`)_ |
+   | `backend-flask`  | `/`                | `backend/railway.toml`                  |
+   | `backend-django` | `/`                | `backend_django/railway.toml`           |
+
+   > **Important rule:** Config-as-code Path is interpreted **relative to Root Directory**, not relative to the repo. If Root Directory already points at the folder that contains `railway.toml`, leave Config Path **blank**. Setting both produces an error like `config file frontend/weikiy/railway.toml does not exist` (Railway looks for `frontend/weikiy/frontend/weikiy/railway.toml`).
 
    Also connect each service to the GitHub repo (`Settings → Source → Connect Repo`) if you skipped that during `railway add`.
 
@@ -285,6 +287,58 @@ railway run --service backend-django -- pipenv run python backend_django/manage.
 # Connect to the database
 railway connect Postgres
 ```
+
+---
+
+## Troubleshooting
+
+### "No start command detected" on every service
+
+Railway's default builder is **Railpack** (the successor to Nixpacks). Railpack autodetects a start command only when it can read your `railway.toml`. If you see this error on all four services, your services aren't pointing at their toml file. Fix:
+
+1. Open each service → **Settings → Source** and set Root Directory + Config-as-code Path:
+
+   | Service          | Root Directory     | Config-as-code Path                 |
+   | ---------------- | ------------------ | ----------------------------------- |
+   | `frontend`       | `frontend/weikiy`  | _(leave blank — auto-detected)_     |
+   | `backend-collab` | `backend_collab`   | _(leave blank — auto-detected)_     |
+   | `backend-flask`  | `/`                | `backend/railway.toml`              |
+   | `backend-django` | `/`                | `backend_django/railway.toml`       |
+
+2. Redeploy each service. The build log should show `Using config from <path>/railway.toml` near the top.
+
+### `Error: config file frontend/weikiy/railway.toml does not exist`
+
+Path-doubling. The **Config-as-code Path** field is **relative to Root Directory**, not to the repo root. If you've already set Root Directory to `frontend/weikiy`, Config Path must be blank or just `railway.toml` — otherwise Railway looks for `frontend/weikiy/frontend/weikiy/railway.toml`.
+
+Same rule for `backend-collab`: if Root Directory = `backend_collab`, leave Config Path blank.
+
+Only services with Root Directory = `/` (the two Python ones) need a Config Path that includes a sub-folder (e.g. `backend/railway.toml`).
+
+### Config-as-code field is missing from the UI
+
+Some Railpack-only accounts hide the Config Path field. As a fallback, set the start/build commands directly in **Settings → Deploy** and **Settings → Build**:
+
+| Service          | Custom Build Command                                                                                              | Custom Start Command                                                                                                                                                |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend`       | `npm ci && npm run build`                                                                                         | `npx serve -s dist -l $PORT`                                                                                                                                        |
+| `backend-flask`  | _(default)_                                                                                                       | `pipenv run python backend/app.py`                                                                                                                                  |
+| `backend-django` | `pipenv install --deploy --ignore-pipfile && pipenv run python backend_django/manage.py collectstatic --noinput`  | `pipenv run python backend_django/manage.py migrate --noinput && pipenv run gunicorn apis.wsgi:application --chdir backend_django --bind 0.0.0.0:$PORT --workers 3` |
+| `backend-collab` | `npm ci --omit=dev`                                                                                               | `node server.js`                                                                                                                                                    |
+
+These dashboard values override `railway.toml`.
+
+### Build picks Railpack but you want Nixpacks (or vice-versa)
+
+`Settings → Build → Builder` lets you flip between **Nixpacks**, **Railpack**, **Dockerfile**, and **Buildpacks**. Both Nixpacks and Railpack read `[deploy].startCommand` from `railway.toml`, so either works for this repo.
+
+### Python service can't find `Pipfile`
+
+If you set Root Directory to `backend/` or `backend_django/`, Railway won't see the root `Pipfile`. Set Root Directory back to `/` and use the Config-as-code Path column above.
+
+### Frontend builds but page is blank / API calls 404
+
+`VITE_*` variables are baked at **build time**. After changing one, redeploy: `railway redeploy --service frontend`.
 
 ---
 
