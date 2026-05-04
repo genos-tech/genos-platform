@@ -455,6 +455,41 @@ railway redeploy --service frontend --yes
 
 After redeploy, hard-reload the browser (the old bundle is cached) and confirm in DevTools → Network that requests now go to `https://<DJANGO_DOMAIN>/api/v2/...`.
 
+### Socket.IO / WebSocket blocked by CORS: `No 'Access-Control-Allow-Origin' header is present`
+
+Same root cause as the previous entry: the `CORS_ORIGINS` env var on `backend-flask` was set with a Railway reference like `${{frontend.RAILWAY_PUBLIC_DOMAIN}}` that didn't resolve (e.g., your frontend service is actually named `genos`, not `frontend`). Result: Flask's CORS allow-list is empty → no origin header on the preflight → browser blocks. Same applies to Django's `CSRF_TRUSTED_ORIGINS`.
+
+Bake the literal frontend domain into the variables and redeploy:
+
+```bash
+FRONTEND_DOMAIN="$(railway domain --service genos | tail -1)"   # use your actual frontend service name
+# Or just: FRONTEND_DOMAIN="genos.up.railway.app"
+
+# Flask: Socket.IO + REST CORS
+railway variables --service backend-flask \
+  --set "CORS_ORIGINS=https://$FRONTEND_DOMAIN"
+railway redeploy --service backend-flask --yes
+
+# Django: CSRF allow-list
+railway variables --service backend-django \
+  --set "CSRF_TRUSTED_ORIGINS=https://$FRONTEND_DOMAIN"
+railway redeploy --service backend-django --yes
+```
+
+Multiple origins are supported — comma-separated, no spaces:
+
+```bash
+railway variables --service backend-flask \
+  --set "CORS_ORIGINS=https://genos.up.railway.app,http://localhost:3000"
+```
+
+Code-side fixes that go with this (already applied in the repo, mentioned for completeness):
+
+- `backend/app.py` was using `CORS(app, responses={...})` — typo, should be `resources`. Plus `*` is invalid with `supports_credentials=True`. Fixed to use `Config.CORS_ORIGINS` as the explicit origin list.
+- `backend/config/config.py` now parses `CORS_ORIGINS` as a comma-separated list (with `"*"` still supported as the only string value).
+
+Verify it's working: in the browser DevTools → Network tab → click on the failing `/socket.io/?...` polling request → response headers should now show `Access-Control-Allow-Origin: https://<your-frontend-domain>`.
+
 ### Frontend build fails with `EBUSY: resource busy or locked` on `node_modules/.vite`
 
 Railpack mounts `node_modules` (and its sub-dirs like `.vite`) as **buildkit cache mounts** between builds. You can't `rm -rf` a mount point, so `npm ci` (which always wipes `node_modules` first) fails with EBUSY. `rm -rf node_modules` from a custom build command fails for the same reason.
