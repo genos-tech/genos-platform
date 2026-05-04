@@ -340,6 +340,29 @@ If you set Root Directory to `backend/` or `backend_django/`, Railway won't see 
 
 `VITE_*` variables are baked at **build time**. After changing one, redeploy: `railway redeploy --service frontend`.
 
+### `npm ci` fails with "Missing: <pkg> from lock file" / "package.json and package-lock.json are not in sync"
+
+You added a dependency to `package.json` without running `npm install` to refresh `package-lock.json`. `npm ci` (used by Nixpacks/Railpack) is strict — it refuses to install if the two files disagree.
+
+Fix:
+
+```bash
+# from frontend/weikiy (or via the running react container)
+npm install --package-lock-only --no-audit --no-fund
+
+git add package-lock.json
+git commit -m "Sync package-lock.json"
+git push
+```
+
+If you don't have a local node toolchain, use the dev container:
+
+```bash
+docker exec -w /app/weikiy react npm install --package-lock-only --no-audit --no-fund
+```
+
+The same rule applies to the root `Pipfile` / `Pipfile.lock` — adding a Python dep without `pipenv lock` will break the Django service's `pipenv install --deploy --ignore-pipfile`.
+
 ---
 
 ## Caveats
