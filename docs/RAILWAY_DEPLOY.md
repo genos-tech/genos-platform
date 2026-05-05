@@ -549,9 +549,92 @@ The same rule applies to the root `Pipfile` / `Pipfile.lock` — adding a Python
 
 ---
 
+## Persistent media (user uploads) on `backend-django`
+
+User-uploaded files (avatars, chat attachments, note attachments, task attachments) are written to `MEDIA_ROOT`, which defaults to `/app/backend_django/uploads` inside the container. Two prod-only details that aren't true in local dev:
+
+1. Railway containers have an **ephemeral filesystem**. Without a volume, every deploy / container recycle wipes everything that was uploaded.
+2. The `/media/<path>` URL is now wired in `apis/urls.py` for both dev and prod. Before that fix it was DEBUG-only, so prod requests for `/media/...` 404'd even when files were on disk.
+
+For MVP we attach a Railway **Volume** so `MEDIA_ROOT` is a persistent disk; Django serves the files directly. When the app outgrows a single replica or needs CDN-quality delivery, swap to object storage — see the upgrade path at the bottom of this section.
+
+### Attach the volume (one-time, dashboard)
+
+1. Open the project: `railway open`
+2. Select `backend-django` → **Settings → Volumes → New Volume**
+3. **Mount path**: `/app/backend_django/uploads`
+   - This matches `MEDIA_ROOT`'s default value, so the code change needs *no* env override. If you'd rather mount somewhere conventional like `/data/uploads`, also set `DJANGO_MEDIA_ROOT=/data/uploads` on the service (step 4).
+4. **Size**: 1 GB is plenty for an MVP. You can resize up later without losing data.
+5. Save. Railway will restart the service with the volume attached.
+
+If you used a non-default mount path, point Django at it:
+
+```bash
+railway variables \
+  --service backend-django \
+  --set "DJANGO_MEDIA_ROOT=/data/uploads"
+railway redeploy --service backend-django --yes
+```
+
+### Verify
+
+After redeploy:
+
+```bash
+# Upload a profile image from the running app, then:
+railway logs --service backend-django --lines 50
+
+# Confirm the file is on the volume — open a shell into the container
+railway run --service backend-django -- ls -la /app/backend_django/uploads
+# (or your custom DJANGO_MEDIA_ROOT)
+```
+
+`curl -I https://<backend-django-domain>/media/<path-stored-in-DB>` should return `200`. If it returns `404`, double-check that `MEDIA_ROOT` matches the volume's mount path and that `apis/urls.py` includes the unconditional `static(MEDIA_URL, …)` line.
+
+### Caveats with the volume approach
+
+- **Single replica only.** Railway volumes don't sync between replicas. The moment you scale `backend-django` past 1 replica, half the requests will hit a container that doesn't have the file. That's the trigger to migrate to object storage.
+- **No CDN.** Every `/media/...` hit goes through gunicorn. Fine for MVP traffic, painful at scale.
+- **Public access.** `static()` serves the directory openly — anyone with a path can fetch the file. This matches how local dev works today, but if any of your attachments contain private data, gate them behind an authenticated view before going to real production.
+
+### Upgrade path: Cloudflare R2 (or AWS S3) when MVP starts to grow
+
+Cloudflare R2 is the cheapest realistic choice (10 GB free, **zero egress fees**). The migration is a config change, not a rewrite:
+
+1. Add `django-storages[s3]` and `boto3` to `Pipfile`, `pipenv lock`.
+2. In `settings.py`, set:
+
+   ```python
+   STORAGES = {
+       "default": {
+           "BACKEND": "storages.backends.s3.S3Storage",
+           "OPTIONS": {
+               "bucket_name": os.environ["R2_BUCKET"],
+               "endpoint_url": os.environ["R2_ENDPOINT"],   # e.g. https://<accountid>.r2.cloudflarestorage.com
+               "access_key": os.environ["R2_ACCESS_KEY"],
+               "secret_key": os.environ["R2_SECRET_KEY"],
+               "region_name": "auto",
+               "addressing_style": "path",
+               "default_acl": None,                          # R2 ignores ACLs
+           },
+       },
+       "staticfiles": {  # leave whitenoise as-is
+           "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+       },
+   }
+   ```
+
+3. Drop the `static(MEDIA_URL, …)` line from `apis/urls.py` — the bucket (or a CDN like a custom R2 domain) serves `/media/` instead.
+4. Frontend: change `VITE_MEDIA_ROOT_DJANGO` to your R2 public URL (e.g. `https://media.yourapp.com`).
+5. One-shot copy the contents of the Railway volume up to the bucket with `aws s3 cp --recursive` against the R2 endpoint, then delete the volume.
+
+Same shape for AWS S3 — just different endpoint/credentials and you'll want to budget for egress.
+
+---
+
 ## Caveats
 
-- **Ephemeral disk**: Django writes uploads to `backend_django/uploads/` on local disk. Railway containers reset on every deploy. Attach a **Volume** at `backend_django/uploads` (Settings → Volumes) or migrate to S3 before relying on uploads in production.
+- **Single-replica uploads**: see the persistent-media section above. The volume approach we ship by default works for one Django replica only.
 - **Flask-SocketIO uses Werkzeug** (`allow_unsafe_werkzeug=True`). OK for a prototype; swap to `eventlet` + `gunicorn -k eventlet` for real load.
 - **JWT secret**: must be identical across `backend-flask`, `backend-django`, `backend-collab`. The `$JWT_SECRET` shell variable in the steps above keeps them in sync. If you rotate it, redeploy all three.
 - **Python pin**: `Pipfile` requires `python_full_version = 3.9.6`. Nixpacks honors this. Bump to `3.11` if you want Django 5.x.
