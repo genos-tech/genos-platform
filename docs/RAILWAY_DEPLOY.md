@@ -173,7 +173,8 @@ railway domain --service frontend
 ```bash
 railway variables \
   --service backend-django \
-  --set "CSRF_TRUSTED_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
+  --set "CSRF_TRUSTED_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}" \
+  --set "CORS_ALLOWED_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
 
 railway variables \
   --service backend-flask \
