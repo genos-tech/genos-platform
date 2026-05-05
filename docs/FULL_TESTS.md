@@ -21,7 +21,7 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 ### 1-1. UI Rendering
 - [x] Page renders with "Create Account" title
 - [x] Name, Email, Password, Confirm Password fields are visible and required
-- [x] "Sign in" link navigates to `/SignIn`
+- [x] "Sign in" link navigates to `/signin`
 - [x] Footer shows copyright text
 
 ### 1-2. Validation
@@ -40,7 +40,7 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 
 ---
 
-## 2. Sign In (`/SignIn` or `/`)
+## 2. Sign In (`/signin` or `/`)
 
 ### 2-1. UI Rendering
 - [x] Page renders with "Welcome Back" title
@@ -60,7 +60,7 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 
 ### 2-4. Remember Me
 - [x] Check "Remember me", sign in → `signInEmail` is stored in `localStorage`
-- [x] Revisiting `/SignIn` pre-fills the email field from `localStorage`
+- [x] Revisiting `/signin` pre-fills the email field from `localStorage`
 
 ### 2-5. Error Handling
 - [x] Wrong password shows error alert
@@ -71,10 +71,10 @@ Work through each section top-to-bottom. Mark items `[x]` as you verify them.
 
 ## 3. Auth Guard (Protected Routes)
 
-- [x] Visiting `/Home/*` without signing in → redirects to `/SignIn`
-- [x] Visiting `/JoinTeam` without signing in → redirects to `/SignIn`
+- [x] Visiting `/Home/*` without signing in → redirects to `/signin`
+- [x] Visiting `/JoinTeam` without signing in → redirects to `/signin`
 - [x] After sign-in, `localStorage.isSigningIn === "yes"` → protected routes accessible
-- [x] After clearing `localStorage.isSigningIn` → redirected to `/SignIn`
+- [x] After clearing `localStorage.isSigningIn` → redirected to `/signin`
 
 ---
 
