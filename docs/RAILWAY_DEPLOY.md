@@ -116,14 +116,6 @@ railway variables \
 railway domain --service backend-django
 ```
 
-After this command prints the domain (e.g. `backend-django-production.up.railway.app`), set the CSRF allowlist:
-
-```bash
-railway variables \
-  --service backend-django \
-  --set "CSRF_TRUSTED_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
-```
-
 ### 4.2 backend-flask
 
 ```bash
@@ -133,8 +125,7 @@ railway variables \
   --service backend-flask \
   --set "FLASK_SECRET_KEY=$FLASK_SECRET" \
   --set "JWT_SECRET_KEY=$JWT_SECRET" \
-  --set "DJANGO_BASEURL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
-  --set "CORS_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
+  --set "DJANGO_BASEURL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2"
 
 railway domain --service backend-flask
 ```
@@ -178,6 +169,17 @@ railway domain --service frontend
 
 > The `${{service.VAR}}` syntax is Railway's reference-variable interpolation. The `\` in front escapes it so your shell doesn't try to expand it before sending it to Railway.
 
+
+```bash
+railway variables \
+  --service backend-django \
+  --set "CSRF_TRUSTED_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
+
+railway variables \
+  --service backend-flask \
+  --set "CORS_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
+```
+
 ---
 
 ## 5. Point each service at its `Root Directory` (one-time, dashboard)
@@ -205,6 +207,9 @@ The CLI doesn't currently expose a per-service "Root Directory" / "Watch Paths" 
 ## 6. First deploy
 
 After the GitHub repo is connected, Railway auto-deploys on every push to your default branch. To trigger an immediate deploy without pushing:
+
+> Better to deploy via UI!!
+> The `railway up` commands below got failed.
 
 ```bash
 railway up --service backend-django --detach
@@ -438,9 +443,22 @@ railway domain --service backend-django    # confirm domain exists
 Most reliable fix is to bake the **literal** domains into the variables (references are great for runtime env vars, but VITE_* are build-time and should be deterministic):
 
 ```bash
-DJANGO_DOMAIN="$(railway domain --service backend-django | tail -1)"
+DJANGO_DOMAIN="$(railway domain --service backend-django | tail -1 )"
+DJANGO_DOMAIN="${DJANGO_DOMAIN#🚀 }"
+DJANGO_DOMAIN="${DJANGO_DOMAIN#https://}"
+DJANGO_DOMAIN="${DJANGO_DOMAIN#http://}"
 FLASK_DOMAIN="$(railway domain --service backend-flask | tail -1)"
+FLASK_DOMAIN="${FLASK_DOMAIN#🚀 }"
+FLASK_DOMAIN="${FLASK_DOMAIN#https://}"
+FLASK_DOMAIN="${FLASK_DOMAIN#http://}"
 COLLAB_DOMAIN="$(railway domain --service backend-collab | tail -1)"
+COLLAB_DOMAIN="${COLLAB_DOMAIN#🚀 }"
+COLLAB_DOMAIN="${COLLAB_DOMAIN#https://}"
+COLLAB_DOMAIN="${COLLAB_DOMAIN#http://}"
+
+echo $DJANGO_DOMAIN
+echo $FLASK_DOMAIN
+echo $COLLAB_DOMAIN
 
 railway variables --service frontend \
   --set "VITE_API_BASE_URL=https://$DJANGO_DOMAIN/api/v2" \
@@ -462,8 +480,8 @@ Same root cause as the previous entry: the `CORS_ORIGINS` env var on `backend-fl
 Bake the literal frontend domain into the variables and redeploy:
 
 ```bash
-FRONTEND_DOMAIN="$(railway domain --service genos | tail -1)"   # use your actual frontend service name
-# Or just: FRONTEND_DOMAIN="genos.up.railway.app"
+# FRONTEND_DOMAIN="$(railway domain --service genos | tail -1)"   # use your actual frontend service name
+FRONTEND_DOMAIN="genos.up.railway.app"
 
 # Flask: Socket.IO + REST CORS
 railway variables --service backend-flask \
