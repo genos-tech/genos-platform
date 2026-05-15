@@ -19,6 +19,9 @@ RUN pip install djangorestframework-simplejwt==5.4.0
 RUN pip install django-cors-headers==4.7.0
 RUN pip install opensearch-py==3.0.0
 RUN pip install openai==2.5.0
+RUN pip install google-genai==2.3.0
+RUN pip install whitenoise==6.12.0
+RUN pip install dj_database_url==3.1.2
 
 WORKDIR /home
 
