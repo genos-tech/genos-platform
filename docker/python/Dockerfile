@@ -17,6 +17,14 @@ RUN pip install django==5.1.5
 RUN pip install djangorestframework==3.15.2
 RUN pip install djangorestframework-simplejwt==5.4.0
 RUN pip install django-cors-headers==4.7.0
+RUN pip install opensearch-py==3.0.0
+RUN pip install openai==2.5.0
+RUN pip install google-genai==2.3.0
+RUN pip install anthropic==0.102.0
+RUN pip install PyYAML==6.0.2
+RUN pip install whitenoise==6.12.0
+RUN pip install dj_database_url==3.1.2
+RUN pip install tavily-python
 
 WORKDIR /home
 
