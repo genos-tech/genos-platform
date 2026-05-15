@@ -4,7 +4,7 @@ End-to-end instructions for deploying every app in this repo to Railway from the
 
 ## Topology
 
-One Railway project, 5 services, all built from this repo:
+One Railway project, 6 services, all built from this repo (plus Postgres):
 
 | Service          | Root Directory     | Config Path                      | Builder            |
 | ---------------- | ------------------ | -------------------------------- | ------------------ |
@@ -12,9 +12,10 @@ One Railway project, 5 services, all built from this repo:
 | `backend-flask`  | `/` (repo root)    | `backend/railway.toml`           | Nixpacks (Pipenv)  |
 | `backend-django` | `/` (repo root)    | `backend_django/railway.toml`    | Nixpacks (Pipenv)  |
 | `backend-collab` | `backend_collab`   | `backend_collab/railway.toml`    | Nixpacks (Node)    |
+| `opensearch`     | n/a (Docker image) | n/a                              | Docker image       |
 | `Postgres`       | n/a (DB plugin)    | n/a                              | Railway template   |
 
-The two Python services share the root `Pipfile` / `Pipfile.lock`, so they both build from repo root and select the right `railway.toml` via "Config-as-code Path".
+The two Python services share the root `Pipfile` / `Pipfile.lock`, so they both build from repo root and select the right `railway.toml` via "Config-as-code Path". `opensearch` runs the upstream `opensearchproject/opensearch` image with a persistent Volume — see §4.5 below.
 
 ---
 
@@ -147,7 +148,38 @@ railway variables \
 railway domain --service backend-collab
 ```
 
-### 4.4 frontend
+### 4.4 opensearch (search engine backing store for the agent)
+
+The `backend-django` agent feature talks to OpenSearch on every `search_knowledge_base` tool call. Without this service the agent loop crashes when it tries to retrieve. We run the upstream Docker image as its own Railway service with a Volume for the data directory.
+
+```bash
+railway add --service opensearch --image opensearchproject/opensearch:3.6.0
+
+railway variables \
+  --service opensearch \
+  --set "cluster.name=semantic-search-cluster" \
+  --set "node.name=opensearch" \
+  --set "discovery.type=single-node" \
+  --set "bootstrap.memory_lock=true" \
+  --set "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m" \
+  --set "DISABLE_INSTALL_DEMO_CONFIG=true" \
+  --set "DISABLE_SECURITY_PLUGIN=true"
+```
+
+> Heap sized at 512m for a Hobby-plan single replica. Bump to 1024m if the Railway service runs out of memory under load (Railway shows the OOM in the deploy log as `Killed`).
+
+> `DISABLE_SECURITY_PLUGIN=true` mirrors local-dev: the cluster speaks plain HTTP with no auth. **Acceptable only because the service is on a private Railway network**, never exposed publicly. If you ever generate a public domain for this service, immediately turn the security plugin back on and provision creds — otherwise the cluster is open-world readable/writable.
+
+**One-time dashboard config** (CLI doesn't expose volumes or private networking):
+
+1. `railway open` → `opensearch` service → **Settings → Volumes → New Volume**
+   - **Mount path**: `/usr/share/opensearch/data`
+   - **Size**: 1 GB (resize later if needed)
+2. Same service → **Settings → Networking** → make sure the public domain is **disabled**. Only the private Railway DNS name (`opensearch.railway.internal:9200`) should be reachable.
+
+After the volume is attached and the container restarts, the service exposes itself on the private network as `opensearch.railway.internal:9200`. We point `backend-django` at it in §4.6.
+
+### 4.5 frontend
 
 The frontend's `VITE_*` variables are baked into the bundle at **build time**, so set them before triggering the first deploy. They reference the three backend domains we just generated.
 
@@ -181,6 +213,199 @@ railway variables \
   --set "CORS_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
 ```
 
+### 4.6 Search engine + agent env vars on `backend-django`
+
+The agent stack (Spotlight + `search_knowledge_base` tool + the four write tools) needs three sets of variables on `backend-django`. None of the per-phase tuning knobs are required — they all have safe defaults — but the three credentials and the OpenSearch host pointer are non-negotiable.
+
+#### 4.6.1 OpenSearch pointer
+
+```bash
+railway variables \
+  --service backend-django \
+  --set "OPENSEARCH_HOST=opensearch.railway.internal" \
+  --set "OPENSEARCH_PORT=9200" \
+  --set "OPENSEARCH_USE_SSL=false"
+```
+
+`opensearch.railway.internal` is the Railway private-DNS name for the service we created in §4.4. Plain HTTP is fine because the traffic never leaves the private network.
+
+#### 4.6.2 OpenAI embeddings
+
+Used by the chunker (writes embeddings into OpenSearch during reindex) and the search lane (embeds the user query for vector search). Without this var, the vector lane silently degrades to keyword-only.
+
+```bash
+railway variables \
+  --service backend-django \
+  --set "OPENAI_API_KEY=sk-..."
+```
+
+#### 4.6.3 Gemini via Vertex AI
+
+The agent loop (Phase 3+) uses the Gemini SDK in Vertex mode. Railway has no host-volume mounts, so the service-account JSON has to be delivered as an env var. The Dockerfile decodes it on container start (see `backend_django/Dockerfile`).
+
+Encode the SA key:
+
+```bash
+# On your laptop, with the gemini-sa.json downloaded from GCP:
+SA_B64=$(base64 -i /path/to/gemini-sa.json | tr -d '\n')
+```
+
+Then set the variables:
+
+```bash
+railway variables \
+  --service backend-django \
+  --set "GEMINI_USE_VERTEX=true" \
+  --set "GEMINI_PROJECT=your-gcp-project-id" \
+  --set "GEMINI_LOCATION=us-central1" \
+  --set "GEMINI_MODEL=gemini-2.5-flash" \
+  --set "GEMINI_SERVICE_ACCOUNT_FILE=/tmp/gemini-sa.json" \
+  --set "GEMINI_SA_BASE64=$SA_B64"
+```
+
+`/tmp/gemini-sa.json` is the path the Dockerfile's `CMD` writes to when `GEMINI_SA_BASE64` is set. The SA needs `roles/aiplatform.user` in the GCP project; everything else is read at request time.
+
+> **Don't commit the SA JSON or its base64.** Both forms are credentials. `GEMINI_SA_BASE64` lives in Railway's encrypted variable store only.
+
+> **Alternative (simpler) — Gemini AI Studio API key:** drop the four `GEMINI_USE_VERTEX/PROJECT/LOCATION/SA_BASE64` vars and instead set `GEMINI_API_KEY=AIza...` from `https://aistudio.google.com/apikey`. No service account, no Vertex billing. The code picks whichever mode is configured; setting both is fine — Vertex wins.
+
+#### 4.6.4 Optional — Claude as a fallback / alternate provider
+
+If you want the option to flip `LLM_PROVIDER=claude` at runtime:
+
+```bash
+railway variables \
+  --service backend-django \
+  --set "CLAUDE_API_KEY=sk-ant-..." \
+  --set "CLAUDE_MODEL=claude-sonnet-4-6"
+```
+
+Leave `LLM_PROVIDER` unset to default to Gemini; set `LLM_PROVIDER=claude` to switch.
+
+#### 4.6.5 Optional — RAG quality knobs
+
+All have defaults that match local dev. Only set on Railway if you want to override.
+
+| Env var | Default | When to set |
+|---|---|---|
+| `RAG_FRESHNESS_HALF_LIFE_DAYS` | `90` | Tighten recency boost (`30`) or disable (`0`) |
+| `RAG_DEDUP_BY_HASH` | `true` | Set `false` only to compare |
+| `RAG_USE_RERANKER` | `false` | Set `true` to enable LLM-as-judge reranking (adds ~500ms per search) |
+| `RAG_RERANK_INPUT_K` | `20` | Top-K candidates sent to the reranker |
+| `RAG_RERANK_OUTPUT_K` | `10` | Top-K returned from the reranker |
+| `RAG_CHAT_CONTEXT_WINDOW` | `2` | Preceding messages folded into each chat-message chunk's `search_text`. Change requires a reindex. |
+| `RAG_USE_QUERY_REWRITE` | `false` | Set `true` to expand agent queries into N LLM-generated variants before retrieval |
+| `RAG_REWRITE_NUM_VARIANTS` | `3` | Variants per query when rewrite is on |
+| `SESSION_MAX_PRIOR_TURNS` | `3` | How many prior Q&A pairs to thread into multi-turn Spotlight |
+| `SESSION_TTL_MINUTES` | `30` | Idle minutes before a Spotlight session is considered expired |
+| `AGENT_MAX_STEPS` | `5` | Tool-call cap per agent run |
+
+#### 4.6.6 First reindex (one-time, after the first deploy)
+
+The OpenSearch index is empty after the service starts. Run two commands once to bootstrap it from Postgres:
+
+```bash
+# 1. Create the physical index + alias. Idempotent — safe to re-run.
+railway run --service backend-django \
+  -- pipenv run python backend_django/manage.py opensearch_setup
+
+# 2. Full reindex: walks every chat / task / note in Postgres, chunks
+# them, embeds the chunks via OpenAI, and writes them to OpenSearch.
+# Takes 30 sec – a few minutes depending on workspace size.
+railway run --service backend-django \
+  -- pipenv run python backend_django/manage.py opensearch_reindex
+```
+
+After this you can run incremental passes manually:
+
+```bash
+railway run --service backend-django \
+  -- pipenv run python backend_django/manage.py opensearch_reindex --since-minutes 10
+```
+
+The `RagChunk` tracking table makes the reindex idempotent: chunks whose `text_hash` hasn't changed are skipped (zero embedding cost, zero OpenSearch write). Re-running is cheap.
+
+You don't want to run this by hand forever. See §4.7 for the scheduled-cron service that does it automatically.
+
+### 4.7 opensearch-reindexer (cron job, ongoing incremental indexing)
+
+The `backend-django` service writes to Postgres at write time but does NOT push into OpenSearch synchronously — that would put OpenAI embedding latency on every user request. Instead, a separate Railway cron service runs `manage.py opensearch_reindex --since-minutes 11` every 10 minutes, picking up everything that changed since the last pass.
+
+Source-of-truth for the schedule lives in [`backend_django/railway-reindexer.toml`](../backend_django/railway-reindexer.toml):
+
+```toml
+[deploy]
+cronSchedule = "*/10 * * * *"
+startCommand = "python backend_django/manage.py opensearch_reindex --since-minutes 11"
+restartPolicyType = "NEVER"
+```
+
+The 1-minute overlap (`--since-minutes 11` vs `*/10 *`) covers the gap between cron ticks — a row updated 0.5 sec before the previous run kicked off is still inside the window the next run scans. Idempotency in `ingestion.py` makes the overlap harmless.
+
+#### Create the service
+
+```bash
+railway add --service opensearch-reindexer
+
+# Same env vars as backend-django — the reindexer queries Postgres,
+# calls OpenAI for embeddings, and writes to OpenSearch. Reuse the
+# `$GEMINI_SA_B64` value from §4.6.3 (no Vertex calls happen during
+# reindex, but the settings module still parses the config).
+railway variables --service opensearch-reindexer \
+  --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
+  --set "DJANGO_DEBUG=false" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "ALLOWED_HOSTS=*" \
+  --set "OPENSEARCH_HOST=opensearch.railway.internal" \
+  --set "OPENSEARCH_PORT=9200" \
+  --set "OPENSEARCH_USE_SSL=false" \
+  --set "OPENAI_API_KEY=sk-..."
+```
+
+> **Why the same secrets**: `manage.py opensearch_reindex` imports the same `apis.settings` module the web service does. Anything that module reads at startup must be defined. The JWT / Django secret keys aren't *used* by the reindex command but their absence at import time raises.
+
+#### One-time dashboard config
+
+```text
+Service → Settings → Source:
+  Root Directory:        /
+  Config-as-code Path:   backend_django/railway-reindexer.toml
+  GitHub repo:           (connect this repo, same as backend-django)
+```
+
+After save, Railway picks up the `cronSchedule` from the toml and will run the service on the schedule. The first run fires immediately on save; subsequent runs follow the cron expression.
+
+#### Verify
+
+```bash
+# Check deploy log of the most recent cron run
+railway logs --service opensearch-reindexer --lines 200
+```
+
+Expected tail: `Ingestion done: {"entities_processed": N, "chunks_total": M, "chunks_new": ..., "chunks_changed": ..., "chunks_unchanged": ..., "chunks_deleted": ...}`. Most ticks on a quiet workspace will show all-zeros — that's correct; nothing changed.
+
+#### Tuning the cadence
+
+| Workload | Recommended schedule | `--since-minutes` |
+|---|---|---|
+| Personal / low-write | `*/30 * * * *` (every 30 min) | `31` |
+| Team / steady-write | `*/10 * * * *` (every 10 min, default) | `11` |
+| Aggressive freshness | `*/2 * * * *` (every 2 min) | `3` |
+
+Tighter cadence costs more (each tick spins up a container) but shortens the gap between "user saves a task" and "agent can find it". The Phase 6 freshness multiplier already biases the ranker toward recent edits, so 10-minute cadence is usually enough.
+
+#### Triggering a full reindex (rare)
+
+After a chunker change (Phase 9 is the canonical example), the incremental path won't re-process rows whose `ts_updated_at` hasn't moved. Force a full pass by-passing the cron service:
+
+```bash
+railway run --service opensearch-reindexer \
+  -- pipenv run python backend_django/manage.py opensearch_reindex
+```
+
+This runs once in the same Railway environment as the cron, then exits. The next scheduled tick resumes the incremental cadence.
+
 ---
 
 ## 5. Point each service at its `Root Directory` (one-time, dashboard)
@@ -190,12 +415,13 @@ The CLI doesn't currently expose a per-service "Root Directory" / "Watch Paths" 
 1. Open the project: `railway open`
 2. For each service → **Settings → Source**:
 
-   | Service          | Root Directory     | Config-as-code Path                     |
-   | ---------------- | ------------------ | --------------------------------------- |
-   | `frontend`       | `frontend/weikiy`  | _(blank — auto-detects `railway.toml`)_ |
-   | `backend-collab` | `backend_collab`   | _(blank — auto-detects `railway.toml`)_ |
-   | `backend-flask`  | `/`                | `backend/railway.toml`                  |
-   | `backend-django` | `/`                | `backend_django/railway.toml`           |
+   | Service                | Root Directory     | Config-as-code Path                     |
+   | ---------------------- | ------------------ | --------------------------------------- |
+   | `frontend`             | `frontend/weikiy`  | _(blank — auto-detects `railway.toml`)_ |
+   | `backend-collab`       | `backend_collab`   | _(blank — auto-detects `railway.toml`)_ |
+   | `backend-flask`        | `/`                | `backend/railway.toml`                  |
+   | `backend-django`       | `/`                | `backend_django/railway.toml`           |
+   | `opensearch-reindexer` | `/`                | `backend_django/railway-reindexer.toml` |
 
    > **Important rule:** Config-as-code Path is interpreted **relative to Root Directory**, not relative to the repo. If Root Directory already points at the folder that contains `railway.toml`, leave Config Path **blank**. Setting both produces an error like `config file frontend/weikiy/railway.toml does not exist` (Railway looks for `frontend/weikiy/frontend/weikiy/railway.toml`).
 
@@ -658,6 +884,10 @@ export JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 export FLASK_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 export DJANGO_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 
+# Encode the Vertex AI service-account JSON for delivery via env var
+# (Railway has no host volumes). See §4.6.3.
+export GEMINI_SA_B64=$(base64 -i /path/to/gemini-sa.json | tr -d '\n')
+
 railway add --service backend-django
 railway variables --service backend-django \
   --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
@@ -665,7 +895,17 @@ railway variables --service backend-django \
   --set "DJANGO_DEBUG=false" \
   --set "JWT_SECRET_KEY=$JWT_SECRET" \
   --set "ALLOWED_HOSTS=\${{RAILWAY_PUBLIC_DOMAIN}}" \
-  --set "CSRF_TRUSTED_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
+  --set "CSRF_TRUSTED_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}" \
+  --set "OPENSEARCH_HOST=opensearch.railway.internal" \
+  --set "OPENSEARCH_PORT=9200" \
+  --set "OPENSEARCH_USE_SSL=false" \
+  --set "OPENAI_API_KEY=sk-..." \
+  --set "GEMINI_USE_VERTEX=true" \
+  --set "GEMINI_PROJECT=your-gcp-project-id" \
+  --set "GEMINI_LOCATION=us-central1" \
+  --set "GEMINI_MODEL=gemini-2.5-flash" \
+  --set "GEMINI_SERVICE_ACCOUNT_FILE=/tmp/gemini-sa.json" \
+  --set "GEMINI_SA_BASE64=$GEMINI_SA_B64"
 railway domain --service backend-django
 
 railway add --service backend-flask
@@ -686,6 +926,32 @@ railway variables --service backend-collab \
   --set "PG_PASSWORD=\${{Postgres.PGPASSWORD}}"
 railway domain --service backend-collab
 
+# OpenSearch (for the agent's search_knowledge_base tool — see §4.4).
+# Volume + private-network toggle are dashboard-only, do them after this.
+railway add --service opensearch --image opensearchproject/opensearch:3.6.0
+railway variables --service opensearch \
+  --set "cluster.name=semantic-search-cluster" \
+  --set "node.name=opensearch" \
+  --set "discovery.type=single-node" \
+  --set "bootstrap.memory_lock=true" \
+  --set "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m" \
+  --set "DISABLE_INSTALL_DEMO_CONFIG=true" \
+  --set "DISABLE_SECURITY_PLUGIN=true"
+
+# Cron-only reindexer (incremental opensearch_reindex every 10 min — see §4.7).
+# Config-as-code Path is set in the dashboard (Settings → Source).
+railway add --service opensearch-reindexer
+railway variables --service opensearch-reindexer \
+  --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
+  --set "DJANGO_DEBUG=false" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "ALLOWED_HOSTS=*" \
+  --set "OPENSEARCH_HOST=opensearch.railway.internal" \
+  --set "OPENSEARCH_PORT=9200" \
+  --set "OPENSEARCH_USE_SSL=false" \
+  --set "OPENAI_API_KEY=sk-..."
+
 railway add --service frontend
 railway variables --service frontend \
   --set "VITE_API_BASE_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
@@ -697,13 +963,20 @@ railway variables --service frontend \
   --set "VITE_VAPID_PUBLIC_KEY=BAw9moJxvztZmoIil3wuNr-q52xaUcwOlKfKc3F1WMvfjF_bi_Xf7HCIT3w2Td7BOTSw3zJvyUplp-coule3vAM"
 railway domain --service frontend
 
-# One-time: open dashboard and set Root Directory + Config Path per service (table above)
+# One-time dashboard work:
+#   * Root Directory + Config Path per Python service (§5)
+#   * opensearch: attach a 1 GB Volume at /usr/share/opensearch/data,
+#     keep its public domain disabled (§4.4)
 railway open
 
 # Trigger first deploy of all four
 for svc in backend-django backend-flask backend-collab frontend; do
   railway up --service "$svc" --detach
 done
+
+# Once backend-django is up: populate the OpenSearch index.
+railway run --service backend-django -- pipenv run python backend_django/manage.py opensearch_setup
+railway run --service backend-django -- pipenv run python backend_django/manage.py opensearch_reindex
 ```
 
 That's it — your project should now be live on `*.up.railway.app`.
