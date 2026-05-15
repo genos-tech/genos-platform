@@ -17,6 +17,8 @@ RUN pip install django==5.1.5
 RUN pip install djangorestframework==3.15.2
 RUN pip install djangorestframework-simplejwt==5.4.0
 RUN pip install django-cors-headers==4.7.0
+RUN pip install opensearch-py==3.0.0
+RUN pip install openai==2.5.0
 
 WORKDIR /home
 

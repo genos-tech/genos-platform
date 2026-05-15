@@ -30,11 +30,17 @@ services:
     volumes:
       - ${GIT_HOME}/backend:/home/flask
       - ${GIT_HOME}/backend_django:/home/django
+    environment:
+      # Search engine — picked up by origin/search_engine.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENSEARCH_HOST: opensearch
+      OPENSEARCH_PORT: "9200"
     networks:
       shared-network:
         ipv4_address: ${IP_BACKEND}
     depends_on:
       - pg
+      - opensearch
 
   collab:
     build:
