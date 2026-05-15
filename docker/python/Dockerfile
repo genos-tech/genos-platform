@@ -24,6 +24,7 @@ RUN pip install anthropic==0.102.0
 RUN pip install PyYAML==6.0.2
 RUN pip install whitenoise==6.12.0
 RUN pip install dj_database_url==3.1.2
+RUN pip install tavily-python
 
 WORKDIR /home
 

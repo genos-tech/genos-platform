@@ -43,6 +43,7 @@ services:
       GEMINI_SERVICE_ACCOUNT_FILE: "/run/secrets/gemini-sa.json"
       GEMINI_MODEL: ${GEMINI_MODEL}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY}
+      TAVILY_API_KEY: ${TAVILY_API_KEY}
     networks:
       shared-network:
         ipv4_address: ${IP_BACKEND}
