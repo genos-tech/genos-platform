@@ -148,7 +148,38 @@ railway variables --service opensearch \
 
 `railway open` → `opensearch` → **Networking** — disable the public domain. OpenSearch must only be reachable on the private Railway network (`opensearch.railway.internal:9200`).
 
-> **No volume needed.** OpenSearch data is a derived cache of Postgres — the `opensearch-reindexer` cron rebuilds it from Postgres every 10 minutes. Railway volumes are mounted with root ownership, which the `opensearch` user (uid 1000) cannot write to. Using the container's ephemeral filesystem avoids the permission issue entirely. The only trade-off is a short cold-start window (≤10 min) after a redeploy while the first cron pass repopulates the index.
+> **No volume needed for MVP.** OpenSearch data is a derived cache of Postgres — the `opensearch-reindexer` cron rebuilds it from Postgres every 10 minutes. Using the container's ephemeral filesystem avoids Railway's volume permission issue entirely. The only trade-off is a short cold-start window (≤10 min) after a redeploy while the first reindex pass completes.
+
+#### Post-MVP: adding a persistent volume
+
+Add a volume when **any** of these become true:
+
+| Trigger | Why it matters |
+|---|---|
+| Full reindex takes >10 minutes | Cold-start window after every deploy exceeds one cron cycle |
+| Workspace has >10 000 entities | Full reindex cost (OpenAI embedding calls) becomes significant |
+| Search must work instantly after deploy | No tolerance for a cold-start window |
+
+**How to add it:**
+
+1. `railway open` → `opensearch` → **Settings → Volumes → New Volume**
+   - Mount path: `/usr/share/opensearch/data`
+   - Size: start at 5 GB, resize later if needed
+
+2. The `UID=0` / `GID=0` env vars already set in §4.4 should allow the process to write to the root-owned volume. Redeploy and check the logs — if you still see `AccessDeniedException: /usr/share/opensearch/data/nodes`, add this as a custom start command in **Settings → Deploy → Custom Start Command**:
+   ```
+   bash -c "chmod -R 777 /usr/share/opensearch/data && /usr/share/opensearch/opensearch-docker-entrypoint.sh"
+   ```
+
+3. The `RagChunk` sync problem (stale tracking records after a container restart) is now handled automatically by `opensearch_setup` — it detects a fresh index and clears stale records so the first reindex after any restart pushes everything correctly.
+
+4. Run a full reindex once after attaching the volume:
+   ```bash
+   # From the Railway dashboard shell on backend-django
+   python manage.py opensearch_reindex
+   ```
+
+After the volume is attached, deploys no longer wipe the index — incremental reindex picks up only what changed.
 
 ### 4.5 frontend
 
