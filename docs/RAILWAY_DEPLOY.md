@@ -133,17 +133,22 @@ railway variables --service opensearch \
   --set "node.name=opensearch" \
   --set "discovery.type=single-node" \
   --set "bootstrap.memory_lock=true" \
-  --set "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m" \
+  --set "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m -Dperformance_analyzer.enabled=false -Dperformance_analyzer.rca.enabled=false" \
   --set "DISABLE_INSTALL_DEMO_CONFIG=true" \
-  --set "DISABLE_SECURITY_PLUGIN=true"
+  --set "DISABLE_SECURITY_PLUGIN=true" \
+  --set "UID=0" \
+  --set "GID=0"
 ```
 
-**One-time dashboard steps** (not scriptable via CLI):
+> **Volume permissions:** Railway mounts volumes owned by root, but the OpenSearch image runs as user `opensearch` (uid 1000). `UID=0`/`GID=0` tells the entrypoint to run as root so it can write to the volume. This is safe because the service is private-network only.
+>
+> The `-Dperformance_analyzer.*=false` flags disable the PerformanceAnalyzer plugin, which also tries to write to the data directory and floods the logs with `AccessDeniedException` errors on startup.
 
-1. `railway open` → `opensearch` → **Settings → Volumes → New Volume**
-   - Mount path: `/usr/share/opensearch/data`
-   - Size: 1 GB
-2. Same service → **Networking** — disable the public domain. OpenSearch must only be reachable on the private Railway network (`opensearch.railway.internal:9200`).
+**One-time dashboard step** (not scriptable via CLI):
+
+`railway open` → `opensearch` → **Networking** — disable the public domain. OpenSearch must only be reachable on the private Railway network (`opensearch.railway.internal:9200`).
+
+> **No volume needed.** OpenSearch data is a derived cache of Postgres — the `opensearch-reindexer` cron rebuilds it from Postgres every 10 minutes. Railway volumes are mounted with root ownership, which the `opensearch` user (uid 1000) cannot write to. Using the container's ephemeral filesystem avoids the permission issue entirely. The only trade-off is a short cold-start window (≤10 min) after a redeploy while the first cron pass repopulates the index.
 
 ### 4.5 frontend
 
@@ -591,16 +596,18 @@ railway variables --service backend-collab \
   --set "PG_PASSWORD=\${{Postgres.PGPASSWORD}}"
 railway domain --service backend-collab
 
-# opensearch (finish volume + private-network setup in dashboard after this)
+# opensearch (disable public domain in dashboard after this — no volume needed)
 railway add --service opensearch --image opensearchproject/opensearch:3.6.0
 railway variables --service opensearch \
   --set "cluster.name=semantic-search-cluster" \
   --set "node.name=opensearch" \
   --set "discovery.type=single-node" \
   --set "bootstrap.memory_lock=true" \
-  --set "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m" \
+  --set "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m -Dperformance_analyzer.enabled=false -Dperformance_analyzer.rca.enabled=false" \
   --set "DISABLE_INSTALL_DEMO_CONFIG=true" \
-  --set "DISABLE_SECURITY_PLUGIN=true"
+  --set "DISABLE_SECURITY_PLUGIN=true" \
+  --set "UID=0" \
+  --set "GID=0"
 
 # opensearch-reindexer (set Source config in dashboard after this)
 railway add --service opensearch-reindexer
@@ -636,7 +643,7 @@ railway variables --service backend-flask \
 
 # Dashboard one-time steps (§5):
 #   - Set Root Directory + Config Path per service
-#   - opensearch: attach 1 GB volume at /usr/share/opensearch/data, disable public domain
+#   - opensearch: disable public domain (no volume needed — ephemeral storage is fine)
 #   - opensearch-reindexer: set Root Directory=/ and Config Path=backend_django/railway-reindexer.toml
 railway open
 
