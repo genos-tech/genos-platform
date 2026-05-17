@@ -62,7 +62,7 @@ This pattern emerged from a design dialog with the reviewer: a save-then-restore
 | Path | Role |
 |---|---|
 | [`src/utils/parseInternalUrl.ts`](../frontend/weikiy/src/utils/parseInternalUrl.ts) | Pure URL classifier. `new URL(href, window.location.href)` → discriminated `ModalTarget \| { kind: "route" } \| { kind: "external" }`. Parsing logic mirrors `useChatRouting` / `useTaskRouting` / `useNoteRouting` so URL shape changes only need to be re-applied in one place. **Phase 4:** note-URL branches switched to positional indexing (the `parts.indexOf("task")` collision was returning the wrong segment for task-note URLs); chat-note threadId now accepts `0` via a `toIntAllowZero` helper because non-threaded chat notes use `/thread/0/` as a sentinel. |
-| [`src/utils/interceptAnchorClick.ts`](../frontend/weikiy/src/utils/interceptAnchorClick.ts) | **Phase 4.** Shared anchor-click interceptor used by every BlockNote-based editor / viewer. Returns `true` when the click was intercepted (so callers should not run their own click handling); `false` for modifier-clicks, non-anchor targets, or when the modal provider isn't mounted. Decouples the "what counts as an interceptable click" decision from each editor's bespoke onClick. |
+| [`src/utils/interceptAnchorClick.ts`](../frontend/weikiy/src/utils/interceptAnchorClick.ts) | **Phase 4.** Shared anchor-click interceptor used by every BlockNote-based editor / viewer. Returns `true` when the click was intercepted (so callers should not run their own click handling); `false` for modifier-clicks, non-anchor targets, or when the modal provider isn't mounted. Calls `preventDefault()` + `stopPropagation()` + `nativeEvent.stopImmediatePropagation()` — the last one is required to suppress BlockNote's own native click handler, which would otherwise call `window.open(href, "_blank")` for links in edit mode in parallel with the modal opening. **All editor call sites use `onClickCapture` (not `onClick`)** so this interceptor wins the phase race against BlockNote's listener on a deeper DOM element. |
 | [`src/hooks/common/useUrlLinkModalState.ts`](../frontend/weikiy/src/hooks/common/useUrlLinkModalState.ts) | Owns `{ target, openModalByHref, closeModal }`. `openModalByHref` calls `parseInternalUrl` and dispatches: `external → window.open`, `route → navigate`, supported kinds → `setTarget`. Single-modal — a second `openModalByHref` replaces the active target. |
 | [`src/hooks/common/UrlLinkModalContext.tsx`](../frontend/weikiy/src/hooks/common/UrlLinkModalContext.tsx) | Thin React context that exposes only `openModalByHref` to deep consumers (BnChatPreview). Returns `null` outside the provider so signin / signup pages no-op gracefully. |
 | [`src/components/modals/UrlLinkModal.tsx`](../frontend/weikiy/src/components/modals/UrlLinkModal.tsx) | Joy `<Modal>` + `<ModalDialog>` shell. Switches on `target.kind` to render the right inner view. Backdrop blur + 20px corner radius + soft shadow so the dialog reads as floating over the chat. |
@@ -170,6 +170,18 @@ The global Cmd-K spotlight overlay is mounted at App level, sibling to the modal
 ### 2.7 SubChatPane links
 
 `parseInternalUrl` currently doesn't have a target shape for sub-chat. There's no URL pattern in the app's routing that maps to sub-chat specifically — the sub-chat is a host-page-level split pane, not a separately-addressable resource. If a future URL pattern surfaces for it, both the parser and a new view would need to be added.
+
+### 2.13 BlockNote's native link-click handler (Phase 4 follow-up)
+
+In edit mode, BlockNote attaches a **native DOM** click listener on link elements that calls `window.open(href, "_blank")` — independent of the browser's default `<a>` action. React's `preventDefault()` only suppresses the browser default, not the parallel `window.open()` call.
+
+**Symptom seen during browser testing:** clicking a link in `bnChatNoteEditor` / `bnTaskNoteEditor` / `bnMyNoteEditor` / `bnTaskPreview` / `bn*Editor` (any editable editor) opened **both** the modal and a new browser tab, and the new tab stole focus.
+
+**Fix.** Two-part:
+1. The helper now also calls `e.nativeEvent.stopImmediatePropagation()`, which prevents other native listeners on the same element from firing.
+2. **All editor call sites use `onClickCapture` instead of `onClick`** so the interceptor runs in React's capture phase, *before* the click reaches BlockNote's deeper-DOM listener. Combined with `stopPropagation()` in the helper, the click never reaches BlockNote's `window.open()` path.
+
+If you add a new BlockNote-based editor in the future, remember to use `onClickCapture` (not `onClick`) for the wrapper's anchor interceptor — using bubble-phase `onClick` will resurface the new-tab bug.
 
 ### 2.12 Edit-mode anchor click is now an "open preview" gesture (Phase 4)
 
