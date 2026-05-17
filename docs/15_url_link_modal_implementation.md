@@ -171,15 +171,31 @@ The global Cmd-K spotlight overlay is mounted at App level, sibling to the modal
 
 `parseInternalUrl` currently doesn't have a target shape for sub-chat. There's no URL pattern in the app's routing that maps to sub-chat specifically — the sub-chat is a host-page-level split pane, not a separately-addressable resource. If a future URL pattern surfaces for it, both the parser and a new view would need to be added.
 
-### 2.13 BlockNote's native link-click handler (Phase 4, two iterations)
+### 2.13 BlockNote's native link-click handler (Phase 4, three iterations)
 
-In edit mode, BlockNote registers a TipTap/ProseMirror plugin (`handleClickLink` in [`@blocknote/core`](../frontend/weikiy/node_modules/@blocknote/core/dist/src-DQfz4zLM.js) ≈ line 906) that calls `window.open(href, "_blank")` for links via the editor's view event system. This is a **separate JavaScript action** from the browser's default `<a>` navigation — `preventDefault()` doesn't stop it, only stopping the underlying click event from reaching ProseMirror's listener does.
+In edit mode, BlockNote registers a TipTap/ProseMirror plugin (`handleClickLink` in [`@blocknote/core`](../frontend/weikiy/node_modules/@blocknote/core/dist/src-DQfz4zLM.js) ≈ line 906) that calls `window.open(href, "_blank")` for links. This is a **separate JavaScript action** from the browser's default `<a>` navigation — `preventDefault()` doesn't stop it, only stopping the event from reaching ProseMirror's listener does.
 
 **Symptom:** clicking a link inside any editable BlockNote editor opened **both** the modal and a new browser tab, and the new tab stole focus.
 
-**First attempt that didn't work.** React's `onClickCapture` + `stopImmediatePropagation()`. In theory, React's synthetic capture-phase dispatch runs before descendant native listeners, and calling `stopPropagation()` from the synthetic event should also stop the underlying native event. In practice there's a seam between React 17+'s event delegation and ProseMirror's `EditorView` event subscription where this stop didn't propagate — the modal opened *and* the new tab opened.
+**Iteration 1 — React's `onClickCapture` + `stopImmediatePropagation()`.** Didn't work. There's a seam between React 17+'s event delegation and ProseMirror's `EditorView` subscription where `stopPropagation()` on the synthetic event didn't actually stop the underlying native event from continuing to ProseMirror.
 
-**What worked.** [`useAnchorClickIntercept`](../frontend/weikiy/src/hooks/common/useAnchorClickIntercept.ts) — a hook that attaches a **native** capture-phase listener directly on the editor's wrapper element via `useLayoutEffect`. This runs in the actual DOM capture phase, before the event reaches ProseMirror's contentDOM listener (a descendant of the wrapper). Calling all three of `preventDefault()` + `stopPropagation()` + `stopImmediatePropagation()` definitively stops both the browser default and ProseMirror's plugin from running.
+**Iteration 2 — native `click`-phase capture listener via `useLayoutEffect`.** Also didn't work, and this is the interesting one. Reading `prosemirror-view/dist/index.js` around line 3260+ revealed the real flow:
+
+1. User **mousedown** on `<a>` → ProseMirror's `mousedown` handler fires (attached to `view.dom`).
+2. That handler instantiates a `MouseDown` class which **registers its own `mouseup` listener on `view.root` (the document)**.
+3. User **mouseup** → `MouseDown.up()` fires, calls `handleSingleClick()`, which calls the `handleClick` plugin chain — including BlockNote's `handleClickLink`, which calls `window.open(href, target)`.
+4. New tab opens **and steals focus**.
+5. Native `click` event fires (after `mouseup`).
+6. Our `click`-capture listener finally runs — but it's already lost. The tab is open.
+
+So a `click`-phase interceptor is structurally too late.
+
+**Iteration 3 — what actually works.** [`useAnchorClickIntercept`](../frontend/weikiy/src/hooks/common/useAnchorClickIntercept.ts) now attaches **two** native capture-phase listeners on the editor's wrapper element:
+
+- `mousedown` — this is the heavy lifter. It runs before ProseMirror's `mousedown` handler on `view.dom` (descendant of our wrapper), and `stopImmediatePropagation()` prevents ProseMirror from ever creating the `MouseDown` instance. No `MouseDown` instance means no `mouseup` listener at `view.root`, which means no `handleClick` dispatch, which means no `window.open()`.
+- `click` — this is where we actually open the modal. Both `preventDefault()` (for the browser default) and `stopImmediatePropagation()` (for any fallback paths) run here too.
+
+Modifier-click (Cmd/Ctrl/Shift) and non-left-button clicks bail in both handlers, so "open in new tab via Cmd-click" still works as the user expects.
 
 **Maintenance note:** if you add a new BlockNote-based editor in the future:
 
@@ -187,7 +203,9 @@ In edit mode, BlockNote registers a TipTap/ProseMirror plugin (`handleClickLink`
 2. Call `useAnchorClickIntercept(ref, urlLinkModal)`.
 3. Attach the ref to the editor's wrapping `<Box>`.
 
-Do **not** rely on React's `onClickCapture` for this — the seam described above will resurface the new-tab bug.
+Do **not** rely on React's `onClickCapture` or a `click`-only interceptor for this — both will resurface the new-tab bug, because ProseMirror's link-click logic runs on `mouseup`, before `click` is dispatched.
+
+**Editing UX side note:** the `mousedown` intercept on anchors also prevents BlockNote's "place cursor inside the link" affordance from working when the user clicks directly on a link. To edit link text, hover the link and use BlockNote's edit affordance, or use keyboard navigation from adjacent text. This is the price of "everywhere in the app, clicking a link opens the preview." Worth it.
 
 ### 2.12 Edit-mode anchor click is now an "open preview" gesture (Phase 4)
 
