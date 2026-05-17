@@ -62,7 +62,7 @@ This pattern emerged from a design dialog with the reviewer: a save-then-restore
 | Path | Role |
 |---|---|
 | [`src/utils/parseInternalUrl.ts`](../frontend/weikiy/src/utils/parseInternalUrl.ts) | Pure URL classifier. `new URL(href, window.location.href)` → discriminated `ModalTarget \| { kind: "route" } \| { kind: "external" }`. Parsing logic mirrors `useChatRouting` / `useTaskRouting` / `useNoteRouting` so URL shape changes only need to be re-applied in one place. **Phase 4:** note-URL branches switched to positional indexing (the `parts.indexOf("task")` collision was returning the wrong segment for task-note URLs); chat-note threadId now accepts `0` via a `toIntAllowZero` helper because non-threaded chat notes use `/thread/0/` as a sentinel. |
-| [`src/utils/interceptAnchorClick.ts`](../frontend/weikiy/src/utils/interceptAnchorClick.ts) | **Phase 4.** Shared anchor-click interceptor used by every BlockNote-based editor / viewer. Returns `true` when the click was intercepted (so callers should not run their own click handling); `false` for modifier-clicks, non-anchor targets, or when the modal provider isn't mounted. Calls `preventDefault()` + `stopPropagation()` + `nativeEvent.stopImmediatePropagation()` — the last one is required to suppress BlockNote's own native click handler, which would otherwise call `window.open(href, "_blank")` for links in edit mode in parallel with the modal opening. **All editor call sites use `onClickCapture` (not `onClick`)** so this interceptor wins the phase race against BlockNote's listener on a deeper DOM element. |
+| [`src/hooks/common/useAnchorClickIntercept.ts`](../frontend/weikiy/src/hooks/common/useAnchorClickIntercept.ts) | **Phase 4 (revised).** A hook that attaches a **native** capture-phase click listener (`addEventListener("click", handler, { capture: true })`) on the editor's wrapper element via `useLayoutEffect`. Calls `preventDefault()` + `stopPropagation()` + `stopImmediatePropagation()` on anchor clicks so neither the browser default nor BlockNote's plugin gets a chance to run. **Replaces** the earlier `interceptAnchorClick` helper + React `onClickCapture` pattern, which didn't reliably stop BlockNote's TipTap/ProseMirror `handleClick` plugin — see §2.13 below for why. |
 | [`src/hooks/common/useUrlLinkModalState.ts`](../frontend/weikiy/src/hooks/common/useUrlLinkModalState.ts) | Owns `{ target, openModalByHref, closeModal }`. `openModalByHref` calls `parseInternalUrl` and dispatches: `external → window.open`, `route → navigate`, supported kinds → `setTarget`. Single-modal — a second `openModalByHref` replaces the active target. |
 | [`src/hooks/common/UrlLinkModalContext.tsx`](../frontend/weikiy/src/hooks/common/UrlLinkModalContext.tsx) | Thin React context that exposes only `openModalByHref` to deep consumers (BnChatPreview). Returns `null` outside the provider so signin / signup pages no-op gracefully. |
 | [`src/components/modals/UrlLinkModal.tsx`](../frontend/weikiy/src/components/modals/UrlLinkModal.tsx) | Joy `<Modal>` + `<ModalDialog>` shell. Switches on `target.kind` to render the right inner view. Backdrop blur + 20px corner radius + soft shadow so the dialog reads as floating over the chat. |
@@ -171,17 +171,23 @@ The global Cmd-K spotlight overlay is mounted at App level, sibling to the modal
 
 `parseInternalUrl` currently doesn't have a target shape for sub-chat. There's no URL pattern in the app's routing that maps to sub-chat specifically — the sub-chat is a host-page-level split pane, not a separately-addressable resource. If a future URL pattern surfaces for it, both the parser and a new view would need to be added.
 
-### 2.13 BlockNote's native link-click handler (Phase 4 follow-up)
+### 2.13 BlockNote's native link-click handler (Phase 4, two iterations)
 
-In edit mode, BlockNote attaches a **native DOM** click listener on link elements that calls `window.open(href, "_blank")` — independent of the browser's default `<a>` action. React's `preventDefault()` only suppresses the browser default, not the parallel `window.open()` call.
+In edit mode, BlockNote registers a TipTap/ProseMirror plugin (`handleClickLink` in [`@blocknote/core`](../frontend/weikiy/node_modules/@blocknote/core/dist/src-DQfz4zLM.js) ≈ line 906) that calls `window.open(href, "_blank")` for links via the editor's view event system. This is a **separate JavaScript action** from the browser's default `<a>` navigation — `preventDefault()` doesn't stop it, only stopping the underlying click event from reaching ProseMirror's listener does.
 
-**Symptom seen during browser testing:** clicking a link in `bnChatNoteEditor` / `bnTaskNoteEditor` / `bnMyNoteEditor` / `bnTaskPreview` / `bn*Editor` (any editable editor) opened **both** the modal and a new browser tab, and the new tab stole focus.
+**Symptom:** clicking a link inside any editable BlockNote editor opened **both** the modal and a new browser tab, and the new tab stole focus.
 
-**Fix.** Two-part:
-1. The helper now also calls `e.nativeEvent.stopImmediatePropagation()`, which prevents other native listeners on the same element from firing.
-2. **All editor call sites use `onClickCapture` instead of `onClick`** so the interceptor runs in React's capture phase, *before* the click reaches BlockNote's deeper-DOM listener. Combined with `stopPropagation()` in the helper, the click never reaches BlockNote's `window.open()` path.
+**First attempt that didn't work.** React's `onClickCapture` + `stopImmediatePropagation()`. In theory, React's synthetic capture-phase dispatch runs before descendant native listeners, and calling `stopPropagation()` from the synthetic event should also stop the underlying native event. In practice there's a seam between React 17+'s event delegation and ProseMirror's `EditorView` event subscription where this stop didn't propagate — the modal opened *and* the new tab opened.
 
-If you add a new BlockNote-based editor in the future, remember to use `onClickCapture` (not `onClick`) for the wrapper's anchor interceptor — using bubble-phase `onClick` will resurface the new-tab bug.
+**What worked.** [`useAnchorClickIntercept`](../frontend/weikiy/src/hooks/common/useAnchorClickIntercept.ts) — a hook that attaches a **native** capture-phase listener directly on the editor's wrapper element via `useLayoutEffect`. This runs in the actual DOM capture phase, before the event reaches ProseMirror's contentDOM listener (a descendant of the wrapper). Calling all three of `preventDefault()` + `stopPropagation()` + `stopImmediatePropagation()` definitively stops both the browser default and ProseMirror's plugin from running.
+
+**Maintenance note:** if you add a new BlockNote-based editor in the future:
+
+1. Add a `useRef<HTMLDivElement>(null)` for the wrapper element.
+2. Call `useAnchorClickIntercept(ref, urlLinkModal)`.
+3. Attach the ref to the editor's wrapping `<Box>`.
+
+Do **not** rely on React's `onClickCapture` for this — the seam described above will resurface the new-tab bug.
 
 ### 2.12 Edit-mode anchor click is now an "open preview" gesture (Phase 4)
 
