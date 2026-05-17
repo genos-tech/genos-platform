@@ -7,6 +7,7 @@ Shipped in three phases against the plan at [`.claude/plans/i-have-a-huge-glimme
 - **Phase 1** — chat URLs (`/workspace/chat/{dm,gm,pm,mdm}/N[/thread/M]`)
 - **Phase 2** — task URLs (`/workspace/tasks/project/N/task/M`)
 - **Phase 3** — note URLs (`/workspace/notes/{my,shared,task,chat}/...`)
+- **Phase 4** — parser bug fixes + interceptor broadened to every BlockNote-using editor (not just the chat-message viewer)
 
 Plus a side-quest flex-layout refactor of the chat panes (Phase 1.5) to fix an editor-disappears-on-resize bug exposed by the modal.
 
@@ -30,7 +31,13 @@ BnChatPreview.handleEditorClick(e)
   └─ UrlLinkModal switches on target.kind, mounts the right inner view
 ```
 
-[`bnChatPreview.tsx`](../frontend/weikiy/src/components/editors/bnChatPreview.tsx) is the single interception site. Because it's the shared BlockNote read-only viewer for **MessageBubble**, **ThreadMessageBubble**, **TaskCommentBubble**, and **InboxBubble**, the one click-handler change covers every place internal links are clickable inside a chat surface.
+After Phase 4, every BlockNote-based editor and viewer in the app intercepts anchor clicks via the shared [`interceptAnchorClick`](../frontend/weikiy/src/utils/interceptAnchorClick.ts) helper. That covers:
+
+- **[`bnChatPreview.tsx`](../frontend/weikiy/src/components/editors/bnChatPreview.tsx)** — read-only viewer for MessageBubble, ThreadMessageBubble, TaskCommentBubble, InboxBubble (so chat messages, thread replies, task comments, and inbox bubbles all work via the single viewer).
+- **Note body editors** — [`bnMyNoteEditor.tsx`](../frontend/weikiy/src/components/editors/bnMyNoteEditor.tsx), [`bnChatNoteEditor.tsx`](../frontend/weikiy/src/components/editors/bnChatNoteEditor.tsx), [`bnTaskNoteEditor.tsx`](../frontend/weikiy/src/components/editors/bnTaskNoteEditor.tsx).
+- **Task body editor** — [`bnTaskPreview.tsx`](../frontend/weikiy/src/components/editors/bnTaskPreview.tsx).
+- **Composers** — [`bnChatEditor.tsx`](../frontend/weikiy/src/components/editors/bnChatEditor.tsx), [`bnThreadEditor.tsx`](../frontend/weikiy/src/components/editors/bnThreadEditor.tsx), [`bnTaskCommentEditor.tsx`](../frontend/weikiy/src/components/editors/bnTaskCommentEditor.tsx).
+- **Edit-mode editors** — [`bnUpdateEditor.tsx`](../frontend/weikiy/src/components/editors/bnUpdateEditor.tsx), [`bnUpdateThreadEditor.tsx`](../frontend/weikiy/src/components/editors/bnUpdateThreadEditor.tsx), [`bnUpdateTaskCommentEditor.tsx`](../frontend/weikiy/src/components/editors/bnUpdateTaskCommentEditor.tsx).
 
 ### 1.2 The "spread + override" pattern
 
@@ -54,7 +61,8 @@ This pattern emerged from a design dialog with the reviewer: a save-then-restore
 #### New
 | Path | Role |
 |---|---|
-| [`src/utils/parseInternalUrl.ts`](../frontend/weikiy/src/utils/parseInternalUrl.ts) | Pure URL classifier. `new URL(href, window.location.href)` → discriminated `ModalTarget \| { kind: "route" } \| { kind: "external" }`. Parsing logic mirrors `useChatRouting` / `useTaskRouting` / `useNoteRouting` so URL shape changes only need to be re-applied in one place. |
+| [`src/utils/parseInternalUrl.ts`](../frontend/weikiy/src/utils/parseInternalUrl.ts) | Pure URL classifier. `new URL(href, window.location.href)` → discriminated `ModalTarget \| { kind: "route" } \| { kind: "external" }`. Parsing logic mirrors `useChatRouting` / `useTaskRouting` / `useNoteRouting` so URL shape changes only need to be re-applied in one place. **Phase 4:** note-URL branches switched to positional indexing (the `parts.indexOf("task")` collision was returning the wrong segment for task-note URLs); chat-note threadId now accepts `0` via a `toIntAllowZero` helper because non-threaded chat notes use `/thread/0/` as a sentinel. |
+| [`src/utils/interceptAnchorClick.ts`](../frontend/weikiy/src/utils/interceptAnchorClick.ts) | **Phase 4.** Shared anchor-click interceptor used by every BlockNote-based editor / viewer. Returns `true` when the click was intercepted (so callers should not run their own click handling); `false` for modifier-clicks, non-anchor targets, or when the modal provider isn't mounted. Decouples the "what counts as an interceptable click" decision from each editor's bespoke onClick. |
 | [`src/hooks/common/useUrlLinkModalState.ts`](../frontend/weikiy/src/hooks/common/useUrlLinkModalState.ts) | Owns `{ target, openModalByHref, closeModal }`. `openModalByHref` calls `parseInternalUrl` and dispatches: `external → window.open`, `route → navigate`, supported kinds → `setTarget`. Single-modal — a second `openModalByHref` replaces the active target. |
 | [`src/hooks/common/UrlLinkModalContext.tsx`](../frontend/weikiy/src/hooks/common/UrlLinkModalContext.tsx) | Thin React context that exposes only `openModalByHref` to deep consumers (BnChatPreview). Returns `null` outside the provider so signin / signup pages no-op gracefully. |
 | [`src/components/modals/UrlLinkModal.tsx`](../frontend/weikiy/src/components/modals/UrlLinkModal.tsx) | Joy `<Modal>` + `<ModalDialog>` shell. Switches on `target.kind` to render the right inner view. Backdrop blur + 20px corner radius + soft shadow so the dialog reads as floating over the chat. |
@@ -65,7 +73,10 @@ This pattern emerged from a design dialog with the reviewer: a save-then-restore
 #### Modified (small)
 | Path | Change |
 |---|---|
-| [`src/components/editors/bnChatPreview.tsx`](../frontend/weikiy/src/components/editors/bnChatPreview.tsx) | Extended `handleEditorClick` with an anchor branch. Modifier-click (Cmd/Ctrl/Shift/middle) and non-left-button bail to the browser default; otherwise `preventDefault()` + `stopPropagation()` + `urlLinkModal.openModalByHref(anchor.href)`. |
+| [`src/components/editors/bnChatPreview.tsx`](../frontend/weikiy/src/components/editors/bnChatPreview.tsx) | Phase 1: extended `handleEditorClick` with an anchor branch. Modifier-click (Cmd/Ctrl/Shift/middle) and non-left-button bail to the browser default; otherwise `preventDefault()` + `stopPropagation()` + `urlLinkModal.openModalByHref(anchor.href)`. **Phase 4:** the inline anchor branch is now a single `interceptAnchorClick(e, urlLinkModal)` call against the shared helper. |
+| [`src/components/editors/bnMyNoteEditor.tsx`](../frontend/weikiy/src/components/editors/bnMyNoteEditor.tsx), [`bnChatNoteEditor.tsx`](../frontend/weikiy/src/components/editors/bnChatNoteEditor.tsx), [`bnTaskNoteEditor.tsx`](../frontend/weikiy/src/components/editors/bnTaskNoteEditor.tsx) | **Phase 4.** Added `useUrlLinkModal()` + `interceptAnchorClick` to the existing `onClick` on the `bn-editor-with-sidebar` wrapper div. Image-click handling remains as a fallback when the click wasn't an anchor. |
+| [`src/components/editors/bnTaskPreview.tsx`](../frontend/weikiy/src/components/editors/bnTaskPreview.tsx) | **Phase 4.** Added `interceptAnchorClick` to the existing `BlockNoteView` onClick. |
+| [`src/components/editors/bnChatEditor.tsx`](../frontend/weikiy/src/components/editors/bnChatEditor.tsx), [`bnThreadEditor.tsx`](../frontend/weikiy/src/components/editors/bnThreadEditor.tsx), [`bnTaskCommentEditor.tsx`](../frontend/weikiy/src/components/editors/bnTaskCommentEditor.tsx), [`bnUpdateEditor.tsx`](../frontend/weikiy/src/components/editors/bnUpdateEditor.tsx), [`bnUpdateThreadEditor.tsx`](../frontend/weikiy/src/components/editors/bnUpdateThreadEditor.tsx), [`bnUpdateTaskCommentEditor.tsx`](../frontend/weikiy/src/components/editors/bnUpdateTaskCommentEditor.tsx) | **Phase 4.** None of these editors previously had a click handler on their wrapping Box. Added an `onClick={(e) => interceptAnchorClick(e, urlLinkModal)}` so anchor-clicks inside the composer / update editors also open the modal. Trade-off: in edit mode, plain-clicking an anchor now opens the preview rather than placing the text cursor inside the link — link text can still be edited via BlockNote's hover-edit affordance or via keyboard navigation. |
 | [`src/App.tsx`](../frontend/weikiy/src/App.tsx) | Calls `useUrlLinkModalState({ navigate })`. Wraps the authenticated shell in `<UrlLinkModalProvider>` and mounts `<UrlLinkModal />` once. Inside auth gating so `useCM.allChats` is populated when chat lookups run. |
 
 #### Side-effect refactor (Phase 1.5)
@@ -160,6 +171,17 @@ The global Cmd-K spotlight overlay is mounted at App level, sibling to the modal
 
 `parseInternalUrl` currently doesn't have a target shape for sub-chat. There's no URL pattern in the app's routing that maps to sub-chat specifically — the sub-chat is a host-page-level split pane, not a separately-addressable resource. If a future URL pattern surfaces for it, both the parser and a new view would need to be added.
 
+### 2.12 Edit-mode anchor click is now an "open preview" gesture (Phase 4)
+
+After Phase 4 the interceptor runs in every BlockNote editor — including the composers (`bnChatEditor`, `bnThreadEditor`, etc.) and the in-place edit editors (`bnUpdateEditor`, etc.). The trade-off is that plain-clicking on a link in **edit mode** no longer places the text cursor inside the link — it opens the preview modal instead.
+
+Users editing a long document with multiple links may find this surprising. Workarounds:
+- BlockNote's hover-edit affordance (hovering a link shows a pencil icon) still lets you change the URL or anchor text.
+- Keyboard navigation (arrow keys from adjacent text) lets you position the cursor inside the link.
+- Modifier-click (Cmd / Ctrl / Shift) on a link opens a new browser tab as a normal HTML link (the interceptor explicitly bails for modifier-clicks).
+
+If this becomes annoying, the right fix is probably to gate the interceptor on `editable === false` in those editors (only intercept in view-only mode). Phase 4 took the broader stance because the user explicitly requested "everywhere" — keep this in mind if you revisit.
+
 ### 2.8 The synthesized `tabItems` placeholder for note views can show "Untitled"
 
 When a note is loaded but its `title` field is empty (or pending hydration), the synthetic tab in the strip shows blank / "Untitled". Cosmetic only.
@@ -212,8 +234,10 @@ End-to-end smoke test (browser):
 | `/workspace/tasks/project/1/task/42` | TaskPreview in modal; close → main page's `currentPreviewTask` untouched |
 | `/workspace/notes/my/123` | MyNoteMain in modal |
 | `/workspace/notes/shared/123` | MyNoteMain in modal with "Shared Notes" header |
-| `/workspace/notes/task/project/5/task/42/note/9` | TaskNoteMain in modal |
+| `/workspace/notes/task/project/5/task/42/note/9` | TaskNoteMain in modal (Phase 4 fix: parser used `indexOf("task")` which returned the wrong segment) |
 | `/workspace/notes/chat/dm/3/thread/22/note/7` | ChatNoteMain in modal |
+| `/workspace/notes/chat/gm/18/thread/0/note/18` | ChatNoteMain in modal (Phase 4 fix: `threadId=0` is the "not in a thread" sentinel — parser now accepts it) |
+| Paste a workspace link into a **note body** / **task body** / **chat composer** and click | Modal opens (Phase 4: interceptor now lives on every BlockNote editor, not just the chat-message viewer) |
 | `/workspace/inbox` (any unsupported internal URL) | `navigate()` — no modal, no reload |
 | `https://example.com` | New tab via `window.open` |
 | Cmd-click on any of the above | New browser tab — modifier-click always bypasses the modal |
