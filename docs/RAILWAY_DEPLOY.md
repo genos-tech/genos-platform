@@ -6,17 +6,18 @@ End-to-end instructions for deploying every service in this repo to Railway.
 
 ## Topology
 
-One Railway project, 7 services:
+One Railway project, 8 services:
 
-| Service                | Root Directory     | Config Path                           | Builder          |
-| ---------------------- | ------------------ | ------------------------------------- | ---------------- |
-| `frontend`             | `frontend/weikiy`  | _(auto-detected)_                     | Nixpacks (Node)  |
-| `backend-flask`        | `/`                | `backend/railway.toml`                | Nixpacks (Pipenv)|
-| `backend-django`       | `/`                | `backend_django/railway.toml`         | Nixpacks (Pipenv)|
-| `backend-collab`       | `backend_collab`   | _(auto-detected)_                     | Nixpacks (Node)  |
-| `opensearch`           | n/a                | n/a (Docker image)                    | Docker image     |
-| `opensearch-reindexer` | `/`                | `backend_django/railway-reindexer.toml` | Nixpacks (Pipenv)|
-| `Postgres`             | n/a                | n/a                                   | Railway plugin   |
+| Service                | Root Directory     | Config Path                              | Builder          |
+| ---------------------- | ------------------ | ---------------------------------------- | ---------------- |
+| `frontend`             | `frontend/weikiy`  | _(auto-detected)_                        | Nixpacks (Node)  |
+| `backend-flask`        | `/`                | `backend/railway.toml`                   | Nixpacks (Pipenv)|
+| `backend-django`       | `/`                | `backend_django/railway.toml`            | Nixpacks (Pipenv)|
+| `backend-collab`       | `backend_collab`   | _(auto-detected)_                        | Nixpacks (Node)  |
+| `opensearch`           | n/a                | n/a (Docker image)                       | Docker image     |
+| `opensearch-reindexer` | `/`                | `backend_django/railway-reindexer.toml`  | Nixpacks (Pipenv)|
+| `demo-user-cleanup`    | `/`                | `backend_django/railway-demo-cleanup.toml` | Dockerfile     |
+| `Postgres`             | n/a                | n/a                                      | Railway plugin   |
 
 The two Python services (`backend-django`, `backend-flask`) share the root `Pipfile` / `Pipfile.lock`, so both build from the repo root and use "Config-as-code Path" to select the right `railway.toml`.
 
@@ -339,19 +340,58 @@ railway variables --service opensearch-reindexer \
 
 The cron schedule (`*/10 * * * *`) and start command are defined in that toml file. After saving, Railway triggers the first run immediately and follows the schedule thereafter.
 
+### 4.8 demo-user-cleanup (cron service)
+
+The sign-in page exposes a "Try with Demo User" button that provisions an isolated, fully-seeded throwaway account. `LogoutView` deletes the demo account when the user explicitly signs out, but users who close the tab without signing out leak rows. This cron sweeps any `is_demo=True` user older than 24 hours along with their team, bot peer users, all team-scoped data, and the matching OpenSearch chunks + `RagChunk` tracking rows.
+
+```bash
+railway add --service demo-user-cleanup
+
+railway variables --service demo-user-cleanup \
+  --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
+  --set "DJANGO_DEBUG=false" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "ALLOWED_HOSTS=*" \
+  --set "OPENSEARCH_HOST=\${{opensearch.RAILWAY_PRIVATE_DOMAIN}}" \
+  --set "OPENSEARCH_PORT=9200" \
+  --set "OPENSEARCH_USE_SSL=false"
+```
+
+**One-time dashboard step:** `railway open` → `demo-user-cleanup` → **Settings → Source**:
+- Root Directory: `/`
+- Config-as-code Path: `backend_django/railway-demo-cleanup.toml`
+
+The cron schedule (`0 3 * * *` — daily at 03:00 UTC) and start command are defined in that toml file. 03:00 UTC was chosen as a low-traffic window because the delete sweep enumerates every team-scoped table explicitly (most FKs use `SET_NULL`, several chat tables reference rows via bare `UUIDField` with no FK at all), so you don't want it competing with peak-hour queries.
+
+To dry-run from a Railway shell first (no DB or OpenSearch changes):
+
+```bash
+python manage.py cleanup_demo_users --dry-run
+```
+
+To force an immediate purge of stale demos (e.g. before a planned demo session, or after an abandoned-tab spike):
+
+```bash
+python manage.py cleanup_demo_users --hours 1
+```
+
+> `OPENAI_API_KEY` is intentionally omitted — the cleanup command only deletes rows and OpenSearch chunks; it never embeds. If OpenSearch is unreachable when the cron fires, the Postgres side still cleans up; the leftover chunks will be filtered out at retrieval (Spotlight filters by `team_id`, so deleted-team chunks are never returned to a different demo).
+
 ---
 
 ## 5. Point each service at its Root Directory (one-time, dashboard)
 
 `railway open` → each service → **Settings → Source**:
 
-| Service                | Root Directory     | Config-as-code Path                     |
-| ---------------------- | ------------------ | --------------------------------------- |
-| `frontend`             | `frontend/weikiy`  | _(leave blank — auto-detected)_         |
-| `backend-collab`       | `backend_collab`   | _(leave blank — auto-detected)_         |
-| `backend-flask`        | `/`                | `backend/railway.toml`                  |
-| `backend-django`       | `/`                | `backend_django/railway.toml`           |
-| `opensearch-reindexer` | `/`                | `backend_django/railway-reindexer.toml` |
+| Service                | Root Directory     | Config-as-code Path                        |
+| ---------------------- | ------------------ | ------------------------------------------ |
+| `frontend`             | `frontend/weikiy`  | _(leave blank — auto-detected)_            |
+| `backend-collab`       | `backend_collab`   | _(leave blank — auto-detected)_            |
+| `backend-flask`        | `/`                | `backend/railway.toml`                     |
+| `backend-django`       | `/`                | `backend_django/railway.toml`              |
+| `opensearch-reindexer` | `/`                | `backend_django/railway-reindexer.toml`    |
+| `demo-user-cleanup`    | `/`                | `backend_django/railway-demo-cleanup.toml` |
 
 > Config-as-code Path is relative to Root Directory. If Root Directory already points at the folder containing `railway.toml`, leave Config Path **blank** — setting both causes Railway to look for a doubled path.
 
@@ -655,6 +695,19 @@ railway variables --service opensearch-reindexer \
   --set "OPENSEARCH_USE_SSL=false" \
   --set "OPENAI_API_KEY=sk-..."
 
+# demo-user-cleanup (set Source config in dashboard after this)
+# Cron: 0 3 * * *  — sweeps is_demo=True users older than 24h.
+railway add --service demo-user-cleanup
+railway variables --service demo-user-cleanup \
+  --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
+  --set "DJANGO_DEBUG=false" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "ALLOWED_HOSTS=*" \
+  --set "OPENSEARCH_HOST=\${{opensearch.RAILWAY_PRIVATE_DOMAIN}}" \
+  --set "OPENSEARCH_PORT=9200" \
+  --set "OPENSEARCH_USE_SSL=false"
+
 # frontend
 railway add --service frontend
 railway variables --service frontend \
@@ -680,6 +733,7 @@ railway variables --service backend-flask \
 #   - Set Root Directory + Config Path per service
 #   - opensearch: disable public domain (no volume needed — ephemeral storage is fine)
 #   - opensearch-reindexer: set Root Directory=/ and Config Path=backend_django/railway-reindexer.toml
+#   - demo-user-cleanup: set Root Directory=/ and Config Path=backend_django/railway-demo-cleanup.toml
 railway open
 
 # Deploy (or just push to GitHub — Railway auto-deploys on push)
