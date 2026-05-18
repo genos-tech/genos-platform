@@ -6,7 +6,7 @@ End-to-end instructions for deploying every service in this repo to Railway.
 
 ## Topology
 
-One Railway project, 8 services:
+One Railway project, 9 services:
 
 | Service                | Root Directory     | Config Path                              | Builder          |
 | ---------------------- | ------------------ | ---------------------------------------- | ---------------- |
@@ -18,6 +18,7 @@ One Railway project, 8 services:
 | `opensearch-reindexer` | `/`                | `backend_django/railway-reindexer.toml`  | Nixpacks (Pipenv)|
 | `demo-user-cleanup`    | `/`                | `backend_django/railway-demo-cleanup.toml` | Dockerfile     |
 | `Postgres`             | n/a                | n/a                                      | Railway plugin   |
+| `Redis`                | n/a                | n/a                                      | Railway plugin   |
 
 The two Python services (`backend-django`, `backend-flask`) share the root `Pipfile` / `Pipfile.lock`, so both build from the repo root and use "Config-as-code Path" to select the right `railway.toml`.
 
@@ -52,17 +53,28 @@ railway link   # pick: project=chat-app-prototype, environment=production
 
 ---
 
-## 2. Add Postgres
+## 2. Add Postgres + Redis
 
 ```bash
 railway add --database postgres
+railway add --database redis
 ```
 
 Confirm:
 
 ```bash
 railway variables --service Postgres
+railway variables --service Redis
 ```
+
+> **Redis is required.** Django uses Redis as its cache backend for the
+> read-mostly endpoints hit on every chat event (`team/getMyTeams/`,
+> `team/getTeamMemberInfo/`, `mdm/members/`, `dm/ids/`, `gm/ids/`,
+> `mdm/ids/`, `project/projects/`). The view layer is wrapped with
+> `django_redis` and configured with `IGNORE_EXCEPTIONS=True`, so a Redis
+> outage degrades to "cold reads" instead of 500-ing — but production
+> latency and Django CPU both balloon without it. Use the Railway-managed
+> Redis plugin (above) so the URL is auto-wired into the service canvas.
 
 ---
 
@@ -87,6 +99,7 @@ railway add --service backend-django
 
 railway variables --service backend-django \
   --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "REDIS_URL=\${{Redis.REDIS_URL}}" \
   --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
   --set "DJANGO_DEBUG=false" \
   --set "JWT_SECRET_KEY=$JWT_SECRET" \
@@ -94,6 +107,13 @@ railway variables --service backend-django \
 
 railway domain --service backend-django
 ```
+
+> `REDIS_URL` is read by `apis/settings.py:CACHES`. Use the
+> `\${{Redis.REDIS_URL}}` reference (not a hardcoded string) so the
+> connection arrow appears in the canvas and Railway resolves it via the
+> private network. `django_redis` is configured with `IGNORE_EXCEPTIONS=True`
+> — if Redis is paused or briefly unreachable the API stays up; only cache
+> hits stop working.
 
 ### 4.2 backend-flask
 
@@ -349,6 +369,7 @@ railway add --service demo-user-cleanup
 
 railway variables --service demo-user-cleanup \
   --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "REDIS_URL=\${{Redis.REDIS_URL}}" \
   --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
   --set "DJANGO_DEBUG=false" \
   --set "JWT_SECRET_KEY=$JWT_SECRET" \
@@ -357,6 +378,14 @@ railway variables --service demo-user-cleanup \
   --set "OPENSEARCH_PORT=9200" \
   --set "OPENSEARCH_USE_SSL=false"
 ```
+
+> `REDIS_URL` must point at the **same** Redis instance backend-django uses.
+> When this cron deletes a demo user it triggers `post_delete` signals on
+> TeamMembers / MDMMembers / GMMembers / ProjectMembers in
+> `origin/signals/cache_invalidation.py`, which `cache.delete(...)` the
+> matching keys. Without a shared Redis connection here, backend-django
+> would keep serving stale `team:my_teams:*` etc. for up to 60s after a
+> sweep.
 
 **One-time dashboard step:** `railway open` → `demo-user-cleanup` → **Settings → Source**:
 - Root Directory: `/`
@@ -543,6 +572,9 @@ railway run --service backend-django \
 # Connect to Postgres
 railway connect Postgres
 
+# Connect to Redis (opens redis-cli)
+railway connect Redis
+
 # Open project canvas in browser
 railway open
 ```
@@ -604,6 +636,26 @@ Railpack caches `node_modules` as a build-kit mount. Use `npm install` instead o
 buildCommand = "npm install --no-audit --no-fund && npm run build"
 ```
 
+### Django responses are slow but no errors (Redis unreachable)
+
+`django_redis` is configured with `IGNORE_EXCEPTIONS=True`, so a paused or
+misconfigured Redis silently degrades to "cache miss everything" instead
+of 500-ing. Symptoms: heartbeat-driven endpoints (`team/getMyTeams/`,
+`team/getTeamMemberInfo/`) get slow under load, Postgres CPU climbs,
+cache-hit logging disappears.
+
+Verify from the backend-django shell:
+
+```bash
+python manage.py shell -c "from django.core.cache import cache; cache.set('ping', 1); print(cache.get('ping'))"
+```
+
+If this prints `None` (instead of `1`), Redis isn't reachable. Check:
+
+1. `railway variables --service backend-django | grep REDIS_URL` — must be set and use `\${{Redis.REDIS_URL}}`.
+2. `railway status` — confirm the `Redis` service is running, not paused.
+3. The two services share a project (Railway Redis plugins are project-private).
+
 ### Frontend shows blank page / API calls go to `https://api/v2/...`
 
 A `VITE_*` reference variable resolved to empty (service-name mismatch, or domain wasn't generated when the build ran). Bake in the literal domain and redeploy:
@@ -630,6 +682,7 @@ cd /path/to/chat-app-prototype
 railway init -n chat-app-prototype && railway link
 
 railway add --database postgres
+railway add --database redis
 
 export JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 export FLASK_SECRET=$(openssl rand -base64 48 | tr -d '\n')
@@ -639,6 +692,7 @@ export DJANGO_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 railway add --service backend-django
 railway variables --service backend-django \
   --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "REDIS_URL=\${{Redis.REDIS_URL}}" \
   --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
   --set "DJANGO_DEBUG=false" \
   --set "JWT_SECRET_KEY=$JWT_SECRET" \
@@ -697,9 +751,13 @@ railway variables --service opensearch-reindexer \
 
 # demo-user-cleanup (set Source config in dashboard after this)
 # Cron: 0 3 * * *  — sweeps is_demo=True users older than 24h.
+# REDIS_URL is required so post_delete signals can invalidate the cache
+# keys backend-django serves (otherwise users see stale team/DM lists
+# for up to 60s after a sweep).
 railway add --service demo-user-cleanup
 railway variables --service demo-user-cleanup \
   --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "REDIS_URL=\${{Redis.REDIS_URL}}" \
   --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
   --set "DJANGO_DEBUG=false" \
   --set "JWT_SECRET_KEY=$JWT_SECRET" \

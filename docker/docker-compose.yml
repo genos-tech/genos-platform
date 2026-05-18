@@ -44,12 +44,14 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY}
       TAVILY_API_KEY: ${TAVILY_API_KEY}
+      REDIS_URL: "redis://redis:6379/1"
     networks:
       shared-network:
         ipv4_address: ${IP_BACKEND}
     depends_on:
       - pg
       - opensearch
+      - redis
 
   collab:
     build:
@@ -119,6 +121,16 @@ services:
     networks:
       shared-network:
         ipv4_address: ${IP_OPENSEARCH}
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - "16379:6379"
+    networks:
+      - shared-network
+    restart: unless-stopped
 
   opensearch-dashboards:
     image: opensearchproject/opensearch-dashboards:3.6.0
