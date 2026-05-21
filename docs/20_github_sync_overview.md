@@ -171,23 +171,37 @@ On every `pull_request` event, `_invalidate_pr_caches` deletes the four PR-relev
 
 This means the server-side staleness ceiling is **~0 seconds** after a GitHub state change (limited only by webhook delivery latency).
 
-### 5.3 Frontend (module-scoped, no event listener)
+### 5.3 Frontend
 
-`prStatusCache` in [`frontend/weikiy/src/features/integrations/services/prStatusCache.ts`](../frontend/weikiy/src/features/integrations/services/prStatusCache.ts) — 60s TTL per PR URL. Used by both the PR column badge and the LinkedPrCard.
+Two layers:
 
-There's no push channel from backend → frontend for invalidation. End-to-end staleness for the PR badge is therefore **0–60 seconds** after the webhook fires (server cache: 0s, frontend cache: up to 60s).
+- **`prStatusCache`** — module-scoped 60s TTL keyed by PR URL ([`frontend/weikiy/src/features/integrations/services/prStatusCache.ts`](../frontend/weikiy/src/features/integrations/services/prStatusCache.ts)). Used by both the PR column badge and the LinkedPrCard.
+- **TaskMainBlock window-focus listeners** — added for the Branches and Links sections so a user who alt-tabs from GitHub back to the app gets a refetch without changing tasks. Listeners are server-cache-respecting (60s); the `?fresh=1` bypass only fires from the manual refresh icons.
+
+There's no push channel from backend → frontend for invalidation. End-to-end staleness for the PR badge is **0–60 seconds** after the webhook fires (server cache: 0s, frontend cache: up to 60s). The TaskMainBlock surfaces narrow that further via focus refetch + manual refresh.
 
 ### 5.4 Refresh behaviors (no real-time push)
 
 | Surface | When it re-fetches |
 |---|---|
-| Branch chips | Task open |
-| PR badge | Table mount / cell first paint (then 60s frontend cache) |
+| Branch chips (TaskMainBlock) | Task open · window focus · "Refresh branches" icon (server-cache bypass) |
+| Links / auto-linked PR cards (TaskMainBlock) | Task open · window focus · "Refresh linked PRs" icon (server-cache bypass) |
+| PR badge (task table column) | Table mount / cell first paint (then 60s frontend cache) |
 | PR-card hover details | Card mount (then 60s frontend cache) |
 | Activity feed (incl. PR comments) | Task open / Activity tab open |
 | Auto-closed task status | Next task list fetch / task open |
 
-Webhook events do not trigger a UI re-render — the UI relies on natural re-fetch cadence.
+Webhook events do not trigger a UI re-render — the UI relies on natural re-fetch cadence, focus events, and the manual refresh icons.
+
+### 5.5 Manual refresh icons & cache bypass
+
+Both refresh icons in TaskMainBlock send `?fresh=1` on their respective endpoint (`/github/branches/for-task/`, `/github/pulls/for-task/`). Server-side:
+
+- `_list_repo_branches(..., bypass_cache=True)`
+- `_find_pr_for_branch(..., bypass_cache=True)`
+- `_fetch_pr_by_number(..., bypass_cache=True)`
+
+`bypass_cache` skips the Redis read but still writes the fresh result, so subsequent natural fetches within the TTL benefit. A spinning icon indicates an in-flight refresh; a fetch-token ref guards against stale results from overlapping requests (fast task switches, focus + click overlap).
 
 ---
 
@@ -281,7 +295,7 @@ Both sources are deduped by `html_url`.
 
 ### Cache
 
-- **No real-time push**: see §5.4. Frontend has up to 60s staleness even after server cache is invalidated. A websocket push channel would close this gap.
+- **No real-time push**: see §5.4. Frontend has up to 60s staleness even after server cache is invalidated. The TaskMainBlock window-focus listener and the two refresh icons narrow this for branches and auto-linked PRs, but the task-table PR column and the LinkedPrCard hover details still rely on natural re-fetch cadence. A websocket push channel would close the remaining gap.
 - **Per-repo branch list is shared**: invalidating one PR's caches also drops the per-repo branch list (it's not partitioned per-PR inside that list). Minor extra cost on next fetch.
 
 ### Webhook
@@ -333,3 +347,12 @@ In order of likelihood:
 2. Webhook isn't subscribed to the comment events — check repo Settings → Webhooks → Edit → "Which events". Should include "Issue comments" and "Pull request review comments". `_sync_existing_hook_events_if_needed` auto-fixes this on next task save; manual fix is one click.
 3. Task has no project-scoped display ID (orphan task, or project has no `code`). The handler explicitly bails on `display_id` fallback to avoid aliasing.
 4. The comment was edited/deleted (out of scope — only `created` is recorded).
+
+### "I just created a branch / opened a PR — why don't I see it in TaskMainBlock?"
+
+The Branches and Links sections auto-refresh on (a) task open, (b) window focus, and (c) the per-section refresh icon. So normal flows are:
+
+- **Alt-tab back from GitHub** → focus listener fires a server-cache-respecting refetch. If the server cache is fresh (within 60s), you'll see the prior list. Click the refresh icon for an immediate `?fresh=1` bypass.
+- **`pull_request` webhook delivered** → server cache for that branch / PR / head_ref is invalidated immediately via `_invalidate_pr_caches`, so the next natural refetch (focus event or task re-open) returns fresh data without needing the icon.
+
+If nothing appears after a focus refetch + an icon click, double-check the branch name actually contains the task's display ID (case-insensitive, word-boundary; see §3.2).
