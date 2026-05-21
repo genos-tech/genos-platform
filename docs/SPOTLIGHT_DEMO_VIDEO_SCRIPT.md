@@ -32,7 +32,9 @@ Projects:
 
 ---
 
-## 2. Demo flow (target ~6 minutes total)
+## 2. Demo flow (~6 min core, ~9–10 min with all optional acts)
+
+> Acts I–IV run end-to-end on a freshly-seeded demo workspace. Acts V–VIII are optional and have prerequisites (Tavily key, GitHub OAuth, Google Calendar OAuth). Skip the ones whose setup isn't in place — the script flows fine without them.
 
 ### Act I — Pure search (typeahead, no AI) · ~45s
 
@@ -149,6 +151,63 @@ Click **Back to search** in the conversation header to demonstrate returning to 
 
 ---
 
+### Act VII — GitHub PR archaeology (optional, ~60s)
+
+> Requires the recording account to have GitHub connected via *Settings → Integrations* AND access to at least one PR you can show on camera. **The seeded demo user has no GitHub connection** — record this act on a real account.
+>
+> Pick a PR with at least one comment, one review, and 3+ changed files (a single-commit "fix typo" PR makes for a flat demo). Have the URL on the clipboard before recording.
+>
+> **Voice-over angle:** "Ask about any pull request by URL — the agent reads it directly from GitHub via your OAuth token, no leaving the app."
+
+**Prompt 14 — `Summarize PR https://github.com/<owner>/<repo>/pull/<number>`**
+- Tool fired: `fetch_pr`
+- Answer returns title, branches (head → base), state (open/draft/merged/closed), diff stats (+/-/changed-files), author, and a wrapped body excerpt. Citations link to the PR.
+- Why it shines: GitHub becomes another searchable surface; the agent treats it like any other content store.
+
+**Prompt 15 — `What's the review discussion on that PR?`**
+- Tools fired (chained): `list_pr_comments` + `list_pr_reviews`
+- Answer summarizes reviewer feedback, citing each comment by author. Issue-level comments and inline review threads live on different GitHub endpoints — the agent stitches them together transparently.
+- Why it shines: the activity strip shows two distinct tool calls — proof the agent picked the right combo without being told.
+
+**Prompt 16 — `Which files changed and what's the rough scope?`**
+- Tool fired: `list_pr_files`
+- Answer enumerates changed files with `+N/-M` stats and often groups them by directory to suggest scope ("most changes in `src/auth/...`").
+- Why it shines: structured tool path, no diff scraping required.
+
+**Prompt 17 — `When was each commit pushed, and by whom?`** *(skip on single-commit PRs)*
+- Tool fired: `list_pr_commits`
+- Answer lists commits with author + timestamp + truncated message. Useful for "when did this PR go off the rails?" reviews.
+
+---
+
+### Act VIII — Google Calendar operations (optional, ~90s)
+
+> Requires the recording account to have **Google Calendar connected with the calendar.events scope** (*Settings → Tasks → Grant Calendar access*, or the matching button under *Integrations*). **The seeded demo user has no Calendar connection** — record this act on a real account, ideally one with a test calendar so on-camera events aren't sensitive.
+>
+> **Voice-over angle:** "The same agent surface manages your calendar. Read upcoming events, create them, even attach Meet — and every write is approval-gated."
+
+**Prompt 18 — `What's on my calendar this week?`**
+- Tool fired: `list_calendar_events` (with `from`/`to` derived from the current week)
+- Answer enumerates events with start/end times and attendee counts. The agent surfaces hangout links and event URLs as citations.
+- Why it shines: no alt-tab to Google Calendar; the same conversation surface handles it.
+
+**Prompt 19 — `Schedule a 30-minute sync with alice@example.com tomorrow at 3 PM, add a Meet link.`** *(replace email with a real one — your own throwaway is fine)*
+- Tool fired: `create_calendar_event` (write — **REQUIRES APPROVAL**)
+- The stream PAUSES on an Approval card showing the proposed `summary`, `start_iso`, `end_iso`, `attendees`, `add_meet`. Approve → event is created; the response includes the Meet link.
+- Why it shines: same approval pattern as `create_task` / `add_comment` — write actions never fire silently across ANY tool. Reviewers see the exact event before it lands on Google.
+
+**Prompt 20 — `Move that meeting to 4 PM.`**
+- Tools fired (chained): `list_calendar_events` (if the agent dropped the event id from context) + `update_calendar_event` (**REQUIRES APPROVAL**)
+- Approval card shows the new `start_iso` / `end_iso`. Approve → event moves.
+- Why it shines: multi-turn context — "that meeting" resolves to the one from the prior turn.
+
+**Prompt 21 — `Actually, cancel it.`**
+- Tool fired: `delete_calendar_event` (**REQUIRES APPROVAL**)
+- Approval card shows the event id and calendar id. Approve → event is removed; reject → agent acknowledges and the event survives.
+- Why it shines: closes the loop on the schedule-and-then-bail flow. Optionally use **Reject** to demonstrate the no-op path.
+
+---
+
 ## 3. Prompt cheat-sheet (printable)
 
 ```
@@ -178,6 +237,18 @@ Hybrid web (if Tavily enabled):
 Write (approval-gated):
   Add a comment to the responsive nav task: "..."
   Create a task in Q2 Roadmap: "Send draft proposal to leadership"
+
+GitHub PR introspection (Act VII, requires GitHub connected):
+  Summarize PR https://github.com/<owner>/<repo>/pull/<n>
+  What's the review discussion on that PR?
+  Which files changed and what's the rough scope?
+  When was each commit pushed, and by whom?
+
+Google Calendar (Act VIII, requires Google Calendar connected):
+  What's on my calendar this week?
+  Schedule a 30-minute sync with <email> tomorrow at 3 PM, add a Meet link.
+  Move that meeting to 4 PM.
+  Actually, cancel it.
 ```
 
 ---
@@ -202,6 +273,9 @@ Write (approval-gated):
 | Cited source chip click goes to inbox instead of the right page | An older bug — should be fixed; if it recurs, the source dict is missing `task_id` / `chat_id` / `note_id` from the agent's `_ui_source_for_match` mapping | Check the agent's [controller.py](../backend_django/origin/search_engine/agent/controller.py) `_ui_source_for_match` |
 | Demo data is missing some entity (e.g. no DMs) | A seeder step failed silently | Open Django admin and check `CustomUser` count for `is_demo=True` (should be 5); if not, rerun signin |
 | Daily-ask limit hit mid-recording | `AGENT_FREE_DAILY_LIMIT=5` default for non-`unlimited_agent` users | Either set `AGENT_FREE_DAILY_LIMIT=0` for the recording session, or grant the demo user `unlimited_agent` via the `feature_access` management command |
+| Act VII prompts answer "GitHub is not connected" | Recording account hasn't connected GitHub | Connect via *Settings → Integrations*, or skip Act VII for this take |
+| Act VIII prompts answer "Google is not connected" or "Calendar access hasn't been granted" | Recording account hasn't connected Google (or signed in via Google-Login only — no `calendar.events` scope) | Connect via *Settings → Integrations*, then *Settings → Tasks → Grant Calendar access*. Or skip Act VIII. The graceful "not connected" answer is itself a nice agent demo if you want to keep it in |
+| `fetch_pr` returns "PR not found or not accessible" | PR is in a private repo the OAuth token can't see | Use a PR in a repo the connected GitHub account has read access to |
 
 ---
 
