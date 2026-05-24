@@ -14,6 +14,32 @@ Companion docs:
 
 ---
 
+## 0a. Progress log
+
+| # | Task | Status | Notes |
+|---|---|---|---|
+| 0.1 | Retrieval eval set + fixture | ✅ done | Deterministic eval fixture via demo-seeder + `manage.py agent_eval_setup`. New title-substring matchers in [runner.py](../backend_django/origin/search_engine/agent/evals/runner.py). 39 cases in [retrieval_cases.yaml](../backend_django/origin/search_engine/agent/evals/retrieval_cases.yaml). **Baseline 35/39 = 90%** at 1536-dim Vertex embeddings. |
+| 0.2 | Agent eval set | ⏳ partial | Legacy cases migrated to `fixture: true`; some are now content-dependent and need rewriting against the demo content. Not blocking; tracked. |
+| 0.3 | LLM-as-judge | ✅ done | `--judge` flag in [agent_eval.py](../backend_django/origin/search_engine/management/commands/agent_eval.py). Scores faithfulness / citation_precision / completeness; persists JSONL per run to `agent/evals/runs/`. **First behavior case scored faith=0.00** — agent invented status/project/due-date fields not present in `list_tasks` output. Direct signal for Phase 3.4 (richer tool results) and/or prompt tightening. |
+| 0.4 | Trace persistence | not yet | Out of scope for this session. |
+| 0.5 | A/B compare CLI | ✅ done | New [agent_eval_compare.py](../backend_django/origin/search_engine/management/commands/agent_eval_compare.py). Runs the same suite twice (A=baseline, B=overrides applied) and prints per-case verdict diff + pass-count delta + mean-latency delta + judge-score deltas. |
+| 1.2 | Per-entity-type representation floor | ✅ done | New `_apply_representation_floor` in [search.py](../backend_django/origin/search_engine/search.py), flag-gated by `RAG_REPRESENTATION_FLOOR`. A/B showed **no metric movement** on the current suite — the failing cases are recall-within-a-type, not cross-type displacement. **Kept as a safety net** for the bug class it addresses (the recent "agent missed the top DM" failure). |
+| 2.3 | Adaptive thresholding | ✅ done | `_apply_relevance_threshold` in [search.py](../backend_django/origin/search_engine/search.py) now keeps the top `RAG_THRESHOLD_MIN_SURVIVORS` (default 3) when the threshold would leave fewer. **Default-on** — pure correctness fix for the cliff-cutting bug we saw live. |
+| 2.1 | LLM reranker A/B | ✅ done — keep off | A/B at `INPUT_K=20, OUTPUT_K=10`: **+1 net pass (35→36)**, **+43× mean latency (276ms → 11.8s)**. Per-case: 3 paraphrase/precision wins, 2 keyword wins regressed. Cost is not worth the marginal gain on the current suite. **Recommendation**: keep flag off; revisit if (a) we switch to a cross-encoder (Phase 2.2) which is ~50× faster, or (b) we move the reranker to agent-path only with a smaller OUTPUT_K (3–5). |
+
+**Open quality gaps surfaced by the suite** (4 cases failing baseline, none of the above fixes them):
+
+- `plausible_analytics_task` — paraphrase recall miss
+- `paraphrase_blocked_homepage` — paraphrase recall miss
+- `paraphrase_user_research` — paraphrase recall miss (passes with reranker on)
+- `gibberish_returns_few_or_nothing` — precision (vector lane finds spurious matches) (passes with reranker on)
+
+These are the right next targets — likely solved by some combination of: Phase 1.1 (query rewriting), Phase 1.5 (chunk-boundary refinement), Phase 2.2 (cross-encoder reranker), or Phase 1.3 (chunk-type weighting).
+
+**Infrastructure note caught during the session**: the container env had `VERTEX_EMBEDDING_DIMENSIONS=3072` while the OpenSearch index was created at 1536. Vector search silently failed (the catch-and-fall-back logic in `search.py` masked it as warnings). User-confirmed direction: stay at **1536**. Container recreated to pick up `.env`, index recreated via `opensearch_setup --recreate`. Worth landing a startup-time consistency check so this doesn't drift silently again.
+
+---
+
 ## 0. Why this doc
 
 The current stack works end-to-end (Phase 1–14 shipped) but recent live

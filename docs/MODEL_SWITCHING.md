@@ -66,7 +66,7 @@ OPENAI_EMBEDDING_MODEL=text-embedding-3-large
 OPENAI_EMBEDDING_DIMENSIONS=3072
 
 # Bump the physical index so the new dim takes effect:
-OPENSEARCH_INDEX=knowledge_chunks_v2
+OPENSEARCH_INDEX=knowledge_chunks_v3
 
 # Recreate the index, then reindex:
 docker exec python bash -c "cd /home/django && python manage.py opensearch_setup --recreate"
