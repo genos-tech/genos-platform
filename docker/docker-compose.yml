@@ -33,22 +33,46 @@ services:
       - ${GCP_SA_KEY}:/run/secrets/gemini-sa.json:ro
     environment:
       # Search engine — picked up by origin/search_engine.
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENSEARCH_INDEX: ${OPENSEARCH_INDEX}
       OPENSEARCH_HOST: opensearch
       OPENSEARCH_PORT: "9200"
-      GEMINI_USE_VERTEX: "true"
+
+      # Embedding
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER}
+      # OpenAI
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_EMBEDDING_MODE: ${OPENAI_EMBEDDING_MODEL}
+      OPENAI_EMBEDDING_DIMENSION: ${OPENAI_EMBEDDING_DIMENSIONS}
+      # Google(Gemini)
+      GEMINI_SERVICE_ACCOUNT_FILE: "/run/secrets/gemini-sa.json"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_USE_VERTEX: ${GEMINI_USE_VERTEX}
+      GCP_SA_KEY: ${GCP_SA_KEY}
       GEMINI_PROJECT: ${GEMINI_PROJECT}
       GEMINI_LOCATION: ${GEMINI_LOCATION}
-      GEMINI_SERVICE_ACCOUNT_FILE: "/run/secrets/gemini-sa.json"
       GEMINI_MODEL: ${GEMINI_MODEL}
+      VERTEX_EMBEDDING_MODEL: ${VERTEX_EMBEDDING_MODEL}
+      VERTEX_EMBEDDING_DIMENSIONS: ${VERTEX_EMBEDDING_DIMENSIONS}
+
+      # LLM
+      LLM_PROVIDER: ${LLM_PROVIDER}
+      # Claude
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL}
+      CLAUDE_MAX_TOKENS: ${CLAUDE_MAX_TOKENS}
+
+      # Tavily for web search
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+
+      # Backend other
       REDIS_URL: "redis://redis:6379/1"
+
+      # Email
       EMAIL_BACKEND: ${EMAIL_BACKEND:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-}
+
       # OAuth (Google + GitHub). Empty defaults so dev still boots
       # without the credentials; the OAuth views return 503 with a
       # clear message if a flow is attempted while unset.
