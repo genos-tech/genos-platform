@@ -291,34 +291,42 @@ railway variables --service backend-django \
 
 Leave `LLM_PROVIDER` unset to default to Gemini; set `LLM_PROVIDER=claude` to switch.
 
-#### 4.6.5 AI agent — feature gating
+#### 4.6.5 AI agent — subscription tier
 
-Users who should have unlimited AI asks or web search access are managed via the Django admin or the management command:
+Three tiers control the daily quotas for every AI feature in one shot:
+
+| Tier | LLM asks / day | Web searches / day | Per-model / day |
+|---|---|---|---|
+| `free` | 10 | 5 | 5–10 |
+| `pro`  | 100 | 50 | 30–100 |
+| `max`  | 1000 | 500 | 500–1000 |
+
+Exact numbers live in `SEARCH_ENGINE["TIER_QUOTAS"]` in
+`backend_django/apis/settings.py`. New users land on `free` automatically.
+
+Set a user's tier with one command — this replaces the old
+`grant` recipes for `unlimited_agent`, `paid_tier`, and `web_search`:
 
 ```bash
-# Grant unlimited agent usage to a subscriber
 railway run --service backend-django \
-  python backend_django/manage.py feature_access grant \
-  --email user@example.com --feature unlimited_agent --note "paid plan"
-
-# Grant LLM paid tier
-railway run --service backend-django \
-  python backend_django/manage.py feature_access grant \
-  --email user@example.com --feature paid_tier
-
-# Grant web search (Tavily)
-railway run --service backend-django \
-  python backend_django/manage.py feature_access grant \
-  --email user@example.com --feature web_search
-
-# List all active grants
-railway run --service backend-django \
-  python backend_django/manage.py feature_access list --feature unlimited_agent
+  python backend_django/manage.py feature_access set-tier \
+  --email user@example.com --tier pro     # one of: free | pro | max
 ```
 
-> `railway run` is used here because these commands only access Postgres (via `DATABASE_URL`), which is reachable from your local machine. They do not touch OpenSearch or any `.railway.internal` hostname.
+`set-tier` is idempotent. Demoting is the same shape:
 
-For the Tavily API key (web search):
+```bash
+railway run --service backend-django \
+  python backend_django/manage.py feature_access set-tier \
+  --email user@example.com --tier free
+```
+
+> `railway run` is used here because the command only writes to Postgres
+> (via `DATABASE_URL`), which is reachable from your local machine. It
+> does not touch OpenSearch or any `.railway.internal` hostname.
+
+For the Tavily API key (required for the web search tool to work at all,
+regardless of tier):
 
 ```bash
 railway variables --service backend-django \
@@ -331,7 +339,6 @@ All have safe defaults. Only set if you want to override.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `AGENT_FREE_DAILY_LIMIT` | `5` | Max AI asks/day for free users (`0` = unlimited for everyone) |
 | `AGENT_MAX_STEPS` | `5` | Max tool calls per agent run |
 | `SESSION_MAX_PRIOR_TURNS` | `3` | Prior Q&A turns injected into multi-turn Spotlight context |
 | `SESSION_TTL_MINUTES` | `30` | Idle minutes before a Spotlight session expires |
