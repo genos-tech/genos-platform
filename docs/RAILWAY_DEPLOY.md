@@ -301,6 +301,11 @@ railway run --service backend-django \
   python backend_django/manage.py feature_access grant \
   --email user@example.com --feature unlimited_agent --note "paid plan"
 
+# Grant LLM paid tier
+railway run --service backend-django \
+  python backend_django/manage.py feature_access grant \
+  --email user@example.com --feature paid_tier
+
 # Grant web search (Tavily)
 railway run --service backend-django \
   python backend_django/manage.py feature_access grant \
