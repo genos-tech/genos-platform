@@ -199,7 +199,7 @@ Set via the `mode=` kwarg. Picks a hyperparameter set from `_MODE_CONFIG`:
 |---|---|---|---|---|---|
 | `typeahead` | Spotlight UI (default when `for_agent=False`) | 20 | 64 | on | **Precision-favoured** — raw messages/sections/task titles outrank LLM summaries |
 | `ai_search` | `search_knowledge_base` tool (default when `for_agent=True`) | 60 | 128 | on | **Recall-favoured** — `thread_summary` / `note_summary` ranked higher (LLM reads abstracts better) |
-| `eval` | `rag_evals` harness | 100 | 256 | off | **Flat** — retrieval-quality numbers reflect raw BM25 + vector + RRF |
+| `eval` | `agent_eval --retrieval` harness | 100 | 256 | off | **Flat** — retrieval-quality numbers reflect raw BM25 + vector + RRF |
 
 ### Reciprocal Rank Fusion (RRF)
 
@@ -423,7 +423,7 @@ search_engine/
 │   ├── thread_summary.py          LLM thread summarization
 │   ├── note_summary.py            LLM note summarization
 │   ├── citation_resolver.py       Resolve unresolved [type:id] citations in final answer
-│   └── evals/runner.py            rag_evals harness (uses mode="eval")
+│   └── evals/runner.py            agent_eval --retrieval harness (uses mode="eval")
 ├── management/commands/
 │   ├── opensearch_setup.py        Create / recreate the index
 │   └── opensearch_reindex.py      Run the ingestion pipeline
@@ -448,7 +448,7 @@ search_engine/
 1. Bump `INDEX_SCHEMA_VERSION` in `index_config.py`
 2. `python manage.py opensearch_setup --recreate`
 3. `python manage.py opensearch_reindex`
-4. (Optional) `python manage.py rag_evals` to confirm no regression
+4. (Optional) `python manage.py agent_eval --retrieval` to confirm no regression (fast, no LLM cost)
 
 ### "Search results look stale"
 
@@ -500,14 +500,19 @@ permission changes.
 
 The eval harness in
 [agent/evals/](../backend_django/origin/search_engine/agent/evals/)
-is the canonical regression suite. `cases.yaml` holds gold-standard
-queries with expected entity IDs. Run:
+is the canonical regression suite. Two suites share one CLI:
+
+- **Retrieval** (`--retrieval`) — direct `search(...)` calls, no LLM, asserts on the ranked entity list. Source: `agent/evals/retrieval_cases.yaml`. Fast.
+- **Behavior** (default) — full agent loop with real Gemini/Claude calls. Source: `agent/evals/cases.yaml`. Slower + costs LLM credits.
 
 ```bash
-python manage.py rag_evals
+python manage.py agent_eval --retrieval            # retrieval suite (no LLM)
+python manage.py agent_eval                        # behavior suite (full loop)
+python manage.py agent_eval --all                  # both
+python manage.py agent_eval --case <id>            # one case
 ```
 
-Acceptance: recall@10 and MRR don't regress.
+Acceptance for OpenSearch changes: the retrieval suite passes (recall@10 + MRR don't regress).
 
 ---
 
