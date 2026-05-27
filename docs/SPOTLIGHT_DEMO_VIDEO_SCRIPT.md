@@ -32,9 +32,9 @@ Projects:
 
 ---
 
-## 2. Demo flow (~6 min core, ~9–10 min with all optional acts)
+## 2. Demo flow (~7–8 min core, ~10–11 min with all optional acts)
 
-> Acts I–IV run end-to-end on a freshly-seeded demo workspace. Acts V–VIII are optional and have prerequisites (Tavily key, GitHub OAuth, Google Calendar OAuth). Skip the ones whose setup isn't in place — the script flows fine without them.
+> Acts I–V run end-to-end on a freshly-seeded demo workspace. Acts VI–IX are optional and have prerequisites (Tavily key, GitHub OAuth, Google Calendar OAuth). Skip the ones whose setup isn't in place — the script flows fine without them.
 
 ### Act I — Pure search (typeahead, no AI) · ~45s
 
@@ -125,33 +125,76 @@ Click **Back to search** in the conversation header to demonstrate returning to 
 
 ---
 
-### Act V — Hybrid internal + web (optional, ~30s)
+### Act V — Per-thread Q&A (Ask about this thread) · ~90s
+
+> **Voice-over angle:** "Long threads in chats can pile up dozens of replies and become impossible to catch up on. There's a sibling agent that lives in every thread header — click ✨ Ask, the agent generates a summary of the whole thread, then takes follow-up questions scoped strictly to that conversation. Summaries are cached per thread, so the second teammate to click pays nothing."
+
+**Prerequisite:** open a chat thread that already has substantive content. The threads cited during Acts II–IV are perfect — good seeded options:
+
+- **Bob's DM** → click the reply icon on his message about *framer-motion vs CSS animations* to enter the spike's discussion thread.
+- **Q2 Roadmap PM channel** → open the kickoff thread on the *customer interview synthesis* message — multi-speaker, a few decisions, a few open questions.
+- **Website Redesign PM channel** → open the perf-budget discussion thread (Lighthouse score / JS budget literals).
+
+In the thread header (right-side action bar) you'll see a new ✨ sparkle icon between *Open Note* and *Close*. Click it.
+
+**Behaviour 1 — auto-generated summary.** The modal opens with a "Summarising thread…" spinner for a few seconds, then renders a markdown summary with bulleted sections covering **Participants**, **Key topics**, **Decisions / blockers**, and **Open questions**. A timestamp badge reads "updated just now".
+
+**Prompt 11 — `What did Bob argue against?`** *(for the framer-motion thread — substitute a thread-relevant question if you opened a different thread)*
+
+- Tool fired (shown live in the conversation strip): `fetch_chat_thread` — and ONLY that one. The workspace search, write tools, and web tools are all hidden from the model on this code path; the activity strip proves it.
+- The answer quotes specific messages by speaker name and timestamp.
+- Why it shines: the agent's tool surface is locked. It cannot drift into "let me also search the wider workspace" — the whole conversation stays inside the thread the user opened.
+
+**Prompt 12 — `What were the suggested alternatives?`**
+
+- Follow-up that resolves "alternatives to what?" from the prior turn's context.
+- Why it shines: same multi-turn memory as Act IV, but scoped per-thread instead of per-Spotlight-session.
+
+**Prompt 13 — `Who needs to act next?`**
+
+- Surfaces the action items / next-step decisions baked into the seeded thread (e.g. Bob filing the spike, Carol delivering hero illustrations).
+
+**Behaviour 2 — Save the Q&A as a Chat Note.** Click **💾 Save as Chat Note** in the footer. A new chat note appears in the notes panel for this thread, titled `Thread summary — <chat name> (<today>)`. Open it: the summary and every Q&A turn are rendered as BlockNote blocks the user can edit, share, or re-search like any other note. The note is indexed by the next `opensearch_reindex` cycle, so future Spotlight searches surface it.
+
+**Behaviour 3 — Cache hit on re-open.** Close the modal. Click ✨ Ask again — the summary appears **instantly**, no spinner, no LLM cost. The composite fingerprint (max thread-message id : non-deleted count : max edit timestamp) hasn't drifted, so the cached row is served. Open the network tab in DevTools to show the `/agent/thread-summary/` response with `"generated": false`.
+
+**Behaviour 4 — Stale detection (optional, requires a second tab).** In a second browser session, post one reply in the same thread (or have another seeded user do it). Within 30 seconds, the modal in the first session shows a yellow banner: *"New messages have arrived in this thread."* with a **Refresh summary** button. Click it — the fingerprint diverges, the cache is invalidated, and a fresh summary regenerates.
+
+Why this whole act shines:
+
+- **Locked-down agent.** One read tool only (`fetch_chat_thread`). No writes possible, no workspace drift possible.
+- **Shared cache.** Multi-member teams pay the LLM once per thread-state, not once per click.
+- **Closes the loop.** Save-as-Note converts an ephemeral Q&A into a permanent, searchable note that Spotlight itself can later find.
+
+---
+
+### Act VI — Hybrid internal + web (optional, ~30s)
 
 > Only run if `TAVILY_API_KEY` is configured and `web_search` feature access is granted to the demo user (off by default).
 
-**Prompt 11 — `How can I unblock the framer-motion spike using web best practices?`**
+**Prompt 14 — `How can I unblock the framer-motion spike using web best practices?`**
 - Tools fired: `search_knowledge_base` (pulls the spike task internally) + `search_web` (Tavily) for external CSS-animation guidance.
 - Why it shines: the answer cites internal sources AND a real web URL in the same paragraph.
 
 ---
 
-### Act VI — Write tools with approval (optional, ~45s)
+### Act VII — Write tools with approval (optional, ~45s)
 
 > Demonstrates that write actions never fire silently — every one shows an Approval card with the proposed arguments.
 
-**Prompt 12 — `Add a comment to the responsive nav task: "Let's add a 320px Storybook story before merging."`**
+**Prompt 15 — `Add a comment to the responsive nav task: "Let's add a 320px Storybook story before merging."`**
 - Tool fired: `add_comment` (write, gated)
 - The agent's stream PAUSES on an `Approval required: add_comment` card showing the proposed `task_id` + `body_text`.
 - Click **Approve** → the comment lands on the task. Open the task to verify.
 - Click **Reject** → the agent acknowledges and moves on without writing.
 
-**Prompt 13 — `Create a task in Q2 Roadmap: "Send draft proposal to leadership"`**
+**Prompt 16 — `Create a task in Q2 Roadmap: "Send draft proposal to leadership"`**
 - Tool fired: `create_task` (write, gated)
 - Approval card shows `title`, `project_id`, etc. Approve → task appears in the project's task list.
 
 ---
 
-### Act VII — GitHub PR archaeology (optional, ~60s)
+### Act VIII — GitHub PR archaeology (optional, ~60s)
 
 > Requires the recording account to have GitHub connected via *Settings → Integrations* AND access to at least one PR you can show on camera. **The seeded demo user has no GitHub connection** — record this act on a real account.
 >
@@ -159,49 +202,49 @@ Click **Back to search** in the conversation header to demonstrate returning to 
 >
 > **Voice-over angle:** "Ask about any pull request by URL — the agent reads it directly from GitHub via your OAuth token, no leaving the app."
 
-**Prompt 14 — `Summarize PR https://github.com/<owner>/<repo>/pull/<number>`**
+**Prompt 17 — `Summarize PR https://github.com/<owner>/<repo>/pull/<number>`**
 - Tool fired: `fetch_pr`
 - Answer returns title, branches (head → base), state (open/draft/merged/closed), diff stats (+/-/changed-files), author, and a wrapped body excerpt. Citations link to the PR.
 - Why it shines: GitHub becomes another searchable surface; the agent treats it like any other content store.
 
-**Prompt 15 — `What's the review discussion on that PR?`**
+**Prompt 18 — `What's the review discussion on that PR?`**
 - Tools fired (chained): `list_pr_comments` + `list_pr_reviews`
 - Answer summarizes reviewer feedback, citing each comment by author. Issue-level comments and inline review threads live on different GitHub endpoints — the agent stitches them together transparently.
 - Why it shines: the activity strip shows two distinct tool calls — proof the agent picked the right combo without being told.
 
-**Prompt 16 — `Which files changed and what's the rough scope?`**
+**Prompt 19 — `Which files changed and what's the rough scope?`**
 - Tool fired: `list_pr_files`
 - Answer enumerates changed files with `+N/-M` stats and often groups them by directory to suggest scope ("most changes in `src/auth/...`").
 - Why it shines: structured tool path, no diff scraping required.
 
-**Prompt 17 — `When was each commit pushed, and by whom?`** *(skip on single-commit PRs)*
+**Prompt 20 — `When was each commit pushed, and by whom?`** *(skip on single-commit PRs)*
 - Tool fired: `list_pr_commits`
 - Answer lists commits with author + timestamp + truncated message. Useful for "when did this PR go off the rails?" reviews.
 
 ---
 
-### Act VIII — Google Calendar operations (optional, ~90s)
+### Act IX — Google Calendar operations (optional, ~90s)
 
 > Requires the recording account to have **Google Calendar connected with the calendar.events scope** (*Settings → Tasks → Grant Calendar access*, or the matching button under *Integrations*). **The seeded demo user has no Calendar connection** — record this act on a real account, ideally one with a test calendar so on-camera events aren't sensitive.
 >
 > **Voice-over angle:** "The same agent surface manages your calendar. Read upcoming events, create them, even attach Meet — and every write is approval-gated."
 
-**Prompt 18 — `What's on my calendar this week?`**
+**Prompt 21 — `What's on my calendar this week?`**
 - Tool fired: `list_calendar_events` (with `from`/`to` derived from the current week)
 - Answer enumerates events with start/end times and attendee counts. The agent surfaces hangout links and event URLs as citations.
 - Why it shines: no alt-tab to Google Calendar; the same conversation surface handles it.
 
-**Prompt 19 — `Schedule a 30-minute sync with alice@example.com tomorrow at 3 PM, add a Meet link.`** *(replace email with a real one — your own throwaway is fine)*
+**Prompt 22 — `Schedule a 30-minute sync with alice@example.com tomorrow at 3 PM, add a Meet link.`** *(replace email with a real one — your own throwaway is fine)*
 - Tool fired: `create_calendar_event` (write — **REQUIRES APPROVAL**)
 - The stream PAUSES on an Approval card showing the proposed `summary`, `start_iso`, `end_iso`, `attendees`, `add_meet`. Approve → event is created; the response includes the Meet link.
 - Why it shines: same approval pattern as `create_task` / `add_comment` — write actions never fire silently across ANY tool. Reviewers see the exact event before it lands on Google.
 
-**Prompt 20 — `Move that meeting to 4 PM.`**
+**Prompt 23 — `Move that meeting to 4 PM.`**
 - Tools fired (chained): `list_calendar_events` (if the agent dropped the event id from context) + `update_calendar_event` (**REQUIRES APPROVAL**)
 - Approval card shows the new `start_iso` / `end_iso`. Approve → event moves.
 - Why it shines: multi-turn context — "that meeting" resolves to the one from the prior turn.
 
-**Prompt 21 — `Actually, cancel it.`**
+**Prompt 24 — `Actually, cancel it.`**
 - Tool fired: `delete_calendar_event` (**REQUIRES APPROVAL**)
 - Approval card shows the event id and calendar id. Approve → event is removed; reject → agent acknowledges and the event survives.
 - Why it shines: closes the loop on the schedule-and-then-bail flow. Optionally use **Reject** to demonstrate the no-op path.
@@ -230,6 +273,15 @@ AI ask (Enter):
 Follow-ups (after framer-motion answer):
   And what's the in-app animation decision?
   Who owns it?
+
+Per-thread Ask (open a thread → click ✨ in header):
+  (auto-summary fires on open)
+  What did Bob argue against?           — or a thread-relevant equivalent
+  What were the suggested alternatives?
+  Who needs to act next?
+  → Save as Chat Note
+  → Reopen for cache-hit demo
+  → Post a reply in another tab for stale-banner demo
 
 Hybrid web (if Tavily enabled):
   How can I unblock the framer-motion spike using web best practices?
@@ -276,6 +328,10 @@ Google Calendar (Act VIII, requires Google Calendar connected):
 | Act VII prompts answer "GitHub is not connected" | Recording account hasn't connected GitHub | Connect via *Settings → Integrations*, or skip Act VII for this take |
 | Act VIII prompts answer "Google is not connected" or "Calendar access hasn't been granted" | Recording account hasn't connected Google (or signed in via Google-Login only — no `calendar.events` scope) | Connect via *Settings → Integrations*, then *Settings → Tasks → Grant Calendar access*. Or skip Act VIII. The graceful "not connected" answer is itself a nice agent demo if you want to keep it in |
 | `fetch_pr` returns "PR not found or not accessible" | PR is in a private repo the OAuth token can't see | Use a PR in a repo the connected GitHub account has read access to |
+| Thread Ask modal stuck on "Summarising thread…" | LLM provider unreachable (same as Spotlight failures) — `OPENAI_API_KEY` / `GEMINI_API_KEY` unset, or the configured model id is not enabled for the project | Check backend env vars and `SEARCH_ENGINE["MODEL_CATALOG"]`; the modal surfaces the underlying error in the red alert below the spinner |
+| Thread Ask answers "Not authorized to read this thread" | Recording user isn't a member of the underlying chat (DM/GM/PM/MDM) | Pick a thread in a chat the demo user is part of — Bob's DM, the GM channel, or either project channel all work |
+| Stale-summary banner never appears after a new reply | Either the parent message wasn't actually persisted (check Network tab), or you're hitting the cached row in the second tab before the poll fires | Wait at least 30 s between posting the reply and expecting the banner; the poll interval is `FINGERPRINT_POLL_MS` in [useThreadAsk.ts](../frontend/weikiy/src/features/threadAsk/useThreadAsk.ts) |
+| Save-as-Chat-Note button shows "Nothing to save yet" | Modal has only a summary so far, no Q&A turns | Ask at least one follow-up question before clicking Save — the saved note layout assumes Summary + Q&A |
 
 ---
 
