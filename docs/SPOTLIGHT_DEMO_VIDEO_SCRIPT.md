@@ -17,7 +17,7 @@ A repeatable script for recording a Spotlight (Cmd-K) demo video against a fresh
 
 ## 1. What's in the workspace (1-slide primer for the video)
 
-The seeded team contains **2 projects, 2 milestones, ~18 tasks (incl. subtasks), 3 DM conversations + 1 self-DM, 1 group channel, 2 project channels, threaded discussions on each, and 6 notes**. Cast:
+The seeded team contains **2 projects, 2 milestones, ~18 tasks (incl. subtasks), 3 DM conversations + 1 self-DM, 1 group channel, 2 project channels, threaded discussions on each, 6 notes, and 3 days of todos (15 items across 3 tags + 2 subitems)**. Cast:
 
 - **You** (the demo user)
 - **Alice Chen** — Product Lead
@@ -32,9 +32,9 @@ Projects:
 
 ---
 
-## 2. Demo flow (~7–8 min core, ~10–11 min with all optional acts)
+## 2. Demo flow (~8–10 min core, ~11–13 min with all optional acts)
 
-> Acts I–V run end-to-end on a freshly-seeded demo workspace. Acts VI–IX are optional and have prerequisites (Tavily key, GitHub OAuth, Google Calendar OAuth). Skip the ones whose setup isn't in place — the script flows fine without them.
+> Acts I–VI run end-to-end on a freshly-seeded demo workspace. Acts VII–X are optional and have prerequisites (Tavily key, GitHub OAuth, Google Calendar OAuth). Skip the ones whose setup isn't in place — the script flows fine without them.
 
 ### Act I — Pure search (typeahead, no AI) · ~45s
 
@@ -168,33 +168,73 @@ Why this whole act shines:
 
 ---
 
-### Act VI — Hybrid internal + web (optional, ~30s)
+### Act VI — Daily todos (read + write) · ~90s
+
+> **Voice-over angle:** "Spotlight also talks to your daily todo list. The same agent surface reads what's on for today, surfaces what slipped, and can add or check items off — every write goes through an approval card so nothing fires silently."
+>
+> **Setup:** the demo seeder writes 3 days of todos for the demo user (today, yesterday, 3 days ago). Today's group has 6 top-level items + 2 subitems across 3 tags (*Website Redesign*, *Q2 Roadmap*, *Personal*); yesterday has one carryover that's still open. The topics intentionally overlap with the rest of the seeded data so cross-entity searches in Acts I–III also light up matching todos.
+
+**Prompt 11 — `What's on my todo list today?`**
+
+- Tool fired: `list_today_todos` (read, no approval)
+- Answer enumerates today's items grouped by tag, with completion state. Source chips appear below — each one is a deep-link to that todo via the `todo:YYYY-MM-DD:item:<id>` entity id.
+- Why it shines: zero-cost structured tool — no semantic search, no LLM hallucination. The agent recognises "what's on for today?" as a list-lookup question.
+
+**Prompt 12 — `What's still open from earlier this week?`**
+
+- Tool fired: `list_uncompleted_todos` with a 14-day window
+- Answer surfaces yesterday's *"File spike ticket for in-app animation framework"* carryover (the one item that didn't get done). Today's open items follow.
+- Why it shines: closes the loop on todos that slipped — the kind of question that's annoying to answer by scrolling.
+
+**Prompt 13 — `Add a todo: review the Plausible dashboard before standup`**
+
+- Tool fired: `create_todo_item` (write, **REQUIRES APPROVAL**)
+- The stream PAUSES on an Approval card showing the proposed `title` and `target_date` (defaults to today). Approve → the item lands in today's *General* lane; the new item id is returned and a source chip rendered.
+- Why it shines: same approval pattern as `create_task` / `add_comment` — even small writes go through the gate.
+
+**Prompt 14 — `Mark the framer-motion review todo as done.`**
+
+- Tools fired (live in the activity strip): `list_today_todos` (so the agent resolves "framer-motion review" to the right item id) + `update_todo_item` (write, **REQUIRES APPROVAL**)
+- Approval card shows the proposed `item_id` + `is_completed: true`. Approve → the row checks off; the ratio chip on the group header increments.
+- Why it shines: pronoun-style resolution against the live list, then a gated write. The agent never blindly checks an item by title alone.
+
+**Prompt 15 — `Anything left for Website Redesign today?`** *(optional, ~15s)*
+
+- Tools fired: `list_today_todos`
+- Answer narrows to the *Website Redesign* tag and reports just the remaining open items (e.g. the hero handoff and its subitems).
+- Why it shines: the agent slices its own list response by tag without needing a new tool call.
+
+**Cross-entity payoff.** Switch back to pure-search mode (Esc → click *Search*) and type **`framer-motion`** again. The results now include the todo *"Review framer-motion vs CSS animations spike notes"* alongside Bob's DM and the spike task. Same icon system, same router — proves the todo entity is a first-class citizen of the search index.
+
+---
+
+### Act VII — Hybrid internal + web (optional, ~30s)
 
 > Only run if `TAVILY_API_KEY` is configured and `web_search` feature access is granted to the demo user (off by default).
 
-**Prompt 14 — `How can I unblock the framer-motion spike using web best practices?`**
+**Prompt 16 — `How can I unblock the framer-motion spike using web best practices?`**
 - Tools fired: `search_knowledge_base` (pulls the spike task internally) + `search_web` (Tavily) for external CSS-animation guidance.
 - Why it shines: the answer cites internal sources AND a real web URL in the same paragraph.
 
 ---
 
-### Act VII — Write tools with approval (optional, ~45s)
+### Act VIII — Write tools with approval (optional, ~45s)
 
 > Demonstrates that write actions never fire silently — every one shows an Approval card with the proposed arguments.
 
-**Prompt 15 — `Add a comment to the responsive nav task: "Let's add a 320px Storybook story before merging."`**
+**Prompt 17 — `Add a comment to the responsive nav task: "Let's add a 320px Storybook story before merging."`**
 - Tool fired: `add_comment` (write, gated)
 - The agent's stream PAUSES on an `Approval required: add_comment` card showing the proposed `task_id` + `body_text`.
 - Click **Approve** → the comment lands on the task. Open the task to verify.
 - Click **Reject** → the agent acknowledges and moves on without writing.
 
-**Prompt 16 — `Create a task in Q2 Roadmap: "Send draft proposal to leadership"`**
+**Prompt 18 — `Create a task in Q2 Roadmap: "Send draft proposal to leadership"`**
 - Tool fired: `create_task` (write, gated)
 - Approval card shows `title`, `project_id`, etc. Approve → task appears in the project's task list.
 
 ---
 
-### Act VIII — GitHub PR archaeology (optional, ~60s)
+### Act IX — GitHub PR archaeology (optional, ~60s)
 
 > Requires the recording account to have GitHub connected via *Settings → Integrations* AND access to at least one PR you can show on camera. **The seeded demo user has no GitHub connection** — record this act on a real account.
 >
@@ -202,49 +242,49 @@ Why this whole act shines:
 >
 > **Voice-over angle:** "Ask about any pull request by URL — the agent reads it directly from GitHub via your OAuth token, no leaving the app."
 
-**Prompt 17 — `Summarize PR https://github.com/<owner>/<repo>/pull/<number>`**
+**Prompt 19 — `Summarize PR https://github.com/<owner>/<repo>/pull/<number>`**
 - Tool fired: `fetch_pr`
 - Answer returns title, branches (head → base), state (open/draft/merged/closed), diff stats (+/-/changed-files), author, and a wrapped body excerpt. Citations link to the PR.
 - Why it shines: GitHub becomes another searchable surface; the agent treats it like any other content store.
 
-**Prompt 18 — `What's the review discussion on that PR?`**
+**Prompt 20 — `What's the review discussion on that PR?`**
 - Tools fired (chained): `list_pr_comments` + `list_pr_reviews`
 - Answer summarizes reviewer feedback, citing each comment by author. Issue-level comments and inline review threads live on different GitHub endpoints — the agent stitches them together transparently.
 - Why it shines: the activity strip shows two distinct tool calls — proof the agent picked the right combo without being told.
 
-**Prompt 19 — `Which files changed and what's the rough scope?`**
+**Prompt 21 — `Which files changed and what's the rough scope?`**
 - Tool fired: `list_pr_files`
 - Answer enumerates changed files with `+N/-M` stats and often groups them by directory to suggest scope ("most changes in `src/auth/...`").
 - Why it shines: structured tool path, no diff scraping required.
 
-**Prompt 20 — `When was each commit pushed, and by whom?`** *(skip on single-commit PRs)*
+**Prompt 22 — `When was each commit pushed, and by whom?`** *(skip on single-commit PRs)*
 - Tool fired: `list_pr_commits`
 - Answer lists commits with author + timestamp + truncated message. Useful for "when did this PR go off the rails?" reviews.
 
 ---
 
-### Act IX — Google Calendar operations (optional, ~90s)
+### Act X — Google Calendar operations (optional, ~90s)
 
 > Requires the recording account to have **Google Calendar connected with the calendar.events scope** (*Settings → Tasks → Grant Calendar access*, or the matching button under *Integrations*). **The seeded demo user has no Calendar connection** — record this act on a real account, ideally one with a test calendar so on-camera events aren't sensitive.
 >
 > **Voice-over angle:** "The same agent surface manages your calendar. Read upcoming events, create them, even attach Meet — and every write is approval-gated."
 
-**Prompt 21 — `What's on my calendar this week?`**
+**Prompt 23 — `What's on my calendar this week?`**
 - Tool fired: `list_calendar_events` (with `from`/`to` derived from the current week)
 - Answer enumerates events with start/end times and attendee counts. The agent surfaces hangout links and event URLs as citations.
 - Why it shines: no alt-tab to Google Calendar; the same conversation surface handles it.
 
-**Prompt 22 — `Schedule a 30-minute sync with alice@example.com tomorrow at 3 PM, add a Meet link.`** *(replace email with a real one — your own throwaway is fine)*
+**Prompt 24 — `Schedule a 30-minute sync with alice@example.com tomorrow at 3 PM, add a Meet link.`** *(replace email with a real one — your own throwaway is fine)*
 - Tool fired: `create_calendar_event` (write — **REQUIRES APPROVAL**)
 - The stream PAUSES on an Approval card showing the proposed `summary`, `start_iso`, `end_iso`, `attendees`, `add_meet`. Approve → event is created; the response includes the Meet link.
 - Why it shines: same approval pattern as `create_task` / `add_comment` — write actions never fire silently across ANY tool. Reviewers see the exact event before it lands on Google.
 
-**Prompt 23 — `Move that meeting to 4 PM.`**
+**Prompt 25 — `Move that meeting to 4 PM.`**
 - Tools fired (chained): `list_calendar_events` (if the agent dropped the event id from context) + `update_calendar_event` (**REQUIRES APPROVAL**)
 - Approval card shows the new `start_iso` / `end_iso`. Approve → event moves.
 - Why it shines: multi-turn context — "that meeting" resolves to the one from the prior turn.
 
-**Prompt 24 — `Actually, cancel it.`**
+**Prompt 26 — `Actually, cancel it.`**
 - Tool fired: `delete_calendar_event` (**REQUIRES APPROVAL**)
 - Approval card shows the event id and calendar id. Approve → event is removed; reject → agent acknowledges and the event survives.
 - Why it shines: closes the loop on the schedule-and-then-bail flow. Optionally use **Reject** to demonstrate the no-op path.
@@ -283,6 +323,13 @@ Per-thread Ask (open a thread → click ✨ in header):
   → Reopen for cache-hit demo
   → Post a reply in another tab for stale-banner demo
 
+Daily todos (Act VI, read + approval-gated write):
+  What's on my todo list today?
+  What's still open from earlier this week?
+  Add a todo: review the Plausible dashboard before standup
+  Mark the framer-motion review todo as done.
+  Anything left for Website Redesign today?
+
 Hybrid web (if Tavily enabled):
   How can I unblock the framer-motion spike using web best practices?
 
@@ -290,13 +337,13 @@ Write (approval-gated):
   Add a comment to the responsive nav task: "..."
   Create a task in Q2 Roadmap: "Send draft proposal to leadership"
 
-GitHub PR introspection (Act VII, requires GitHub connected):
+GitHub PR introspection (Act IX, requires GitHub connected):
   Summarize PR https://github.com/<owner>/<repo>/pull/<n>
   What's the review discussion on that PR?
   Which files changed and what's the rough scope?
   When was each commit pushed, and by whom?
 
-Google Calendar (Act VIII, requires Google Calendar connected):
+Google Calendar (Act X, requires Google Calendar connected):
   What's on my calendar this week?
   Schedule a 30-minute sync with <email> tomorrow at 3 PM, add a Meet link.
   Move that meeting to 4 PM.
@@ -325,8 +372,9 @@ Google Calendar (Act VIII, requires Google Calendar connected):
 | Cited source chip click goes to inbox instead of the right page | An older bug — should be fixed; if it recurs, the source dict is missing `task_id` / `chat_id` / `note_id` from the agent's `_ui_source_for_match` mapping | Check the agent's [controller.py](../backend_django/origin/search_engine/agent/controller.py) `_ui_source_for_match` |
 | Demo data is missing some entity (e.g. no DMs) | A seeder step failed silently | Open Django admin and check `CustomUser` count for `is_demo=True` (should be 5); if not, rerun signin |
 | Daily-ask limit hit mid-recording | `AGENT_FREE_DAILY_LIMIT=5` default for non-`unlimited_agent` users | Either set `AGENT_FREE_DAILY_LIMIT=0` for the recording session, or grant the demo user `unlimited_agent` via the `feature_access` management command |
-| Act VII prompts answer "GitHub is not connected" | Recording account hasn't connected GitHub | Connect via *Settings → Integrations*, or skip Act VII for this take |
-| Act VIII prompts answer "Google is not connected" or "Calendar access hasn't been granted" | Recording account hasn't connected Google (or signed in via Google-Login only — no `calendar.events` scope) | Connect via *Settings → Integrations*, then *Settings → Tasks → Grant Calendar access*. Or skip Act VIII. The graceful "not connected" answer is itself a nice agent demo if you want to keep it in |
+| Act IX prompts answer "GitHub is not connected" | Recording account hasn't connected GitHub | Connect via *Settings → Integrations*, or skip Act IX for this take |
+| Act X prompts answer "Google is not connected" or "Calendar access hasn't been granted" | Recording account hasn't connected Google (or signed in via Google-Login only — no `calendar.events` scope) | Connect via *Settings → Integrations*, then *Settings → Tasks → Grant Calendar access*. Or skip Act X. The graceful "not connected" answer is itself a nice agent demo if you want to keep it in |
+| Act VI todos say "No todos for today yet" / are missing the carryover | The demo seeder didn't run, or the user signed in before the todo seeder shipped | Re-seed the workspace (sign out, sign back in with *Try with Demo User*). The seeder writes 3 groups (today, yesterday, 3 days ago); a fresh signin recreates them |
 | `fetch_pr` returns "PR not found or not accessible" | PR is in a private repo the OAuth token can't see | Use a PR in a repo the connected GitHub account has read access to |
 | Thread Ask modal stuck on "Summarising thread…" | LLM provider unreachable (same as Spotlight failures) — `OPENAI_API_KEY` / `GEMINI_API_KEY` unset, or the configured model id is not enabled for the project | Check backend env vars and `SEARCH_ENGINE["MODEL_CATALOG"]`; the modal surfaces the underlying error in the red alert below the spinner |
 | Thread Ask answers "Not authorized to read this thread" | Recording user isn't a member of the underlying chat (DM/GM/PM/MDM) | Pick a thread in a chat the demo user is part of — Bob's DM, the GM channel, or either project channel all work |
@@ -339,9 +387,10 @@ Google Calendar (Act VIII, requires Google Calendar connected):
 
 The seeder ([demo_seeder.py](../backend_django/origin/services/demo_seeder.py)) intentionally writes overlapping context across DMs / tasks / notes so each prompt has at least 2 sources the agent can cite. Examples baked in:
 
-- Perf budget (`Lighthouse ≥ 95`, `JS ≤ 120KB`) → mentioned in Bob's DM thread AND in the responsive-nav task's body AND in the *v1.0 Public Launch* milestone description.
-- "Proactive surfacing vs search" → Alice's DM, the PM thread, the synthesis-methodology task note.
-- framer-motion rejection → Bob's DM, the spike task, the GM thread, Carol's DM.
+- Perf budget (`Lighthouse ≥ 95`, `JS ≤ 120KB`) → mentioned in Bob's DM thread AND in the responsive-nav task's body AND in the *v1.0 Public Launch* milestone description AND in yesterday's *"Approve perf budget thresholds with Bob"* todo.
+- "Proactive surfacing vs search" → Alice's DM, the PM thread, the synthesis-methodology task note, and today's *"Reply to Alice about the Q3 bets draft"* todo.
+- framer-motion rejection → Bob's DM, the spike task, the GM thread, Carol's DM, and today's *"Review framer-motion vs CSS animations spike notes"* todo.
+- Plausible analytics → the *"Set up Plausible events tracker"* setup task AND the matching completed todo from 3 days ago.
 
 If you change the seeder, also walk through this script and update any prompts whose target content no longer exists. Sample prompts that *don't* work and *should* be edited if you change the content:
 
