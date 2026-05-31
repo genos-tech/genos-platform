@@ -229,7 +229,7 @@ railway variables --service backend-flask \
   --set "CORS_ORIGINS=https://\${{frontend.RAILWAY_PUBLIC_DOMAIN}}"
 ```
 
-> `VITE_*` variables are baked into the bundle **at build time**. After changing any of them, you must redeploy the frontend.
+> `VITE_*` variables are baked into the bundle **at build time**. After changing any of them, you must redeploy the frontend. See §4.9 for which of these the v3 chat depends on.
 
 ### 4.6 backend-django — AI / search variables
 
@@ -418,6 +418,41 @@ python manage.py cleanup_demo_users --hours 1
 ```
 
 > `OPENAI_API_KEY` is intentionally omitted — the cleanup command only deletes rows and OpenSearch chunks; it never embeds. If OpenSearch is unreachable when the cron fires, the Postgres side still cleans up; the leftover chunks will be filtered out at retrieval (Spotlight filters by `team_id`, so deleted-team chunks are never returned to a different demo).
+
+### 4.9 V3 chat (unified messaging) variables
+
+The unified-messaging chat — `/api/v3/...` REST on `backend-django` plus the
+`/v3` socket namespace on `backend-flask` — is the **default production chat
+surface**. There is no feature flag to turn it on; it reuses variables already
+set in the sections above. This section just calls out which ones it depends on
+and the two it does **not** need.
+
+**Already set above — V3 relies on these being correct:**
+
+| Variable | Service | V3 role |
+| --- | --- | --- |
+| `VITE_DJANGO_URL` | `frontend` (§4.5) | Django host root (**no `/api` suffix**) for every `/api/v3/...` call — channels, messages, attachment/inline upload, GM profile image. If unset, the client falls back to `VITE_API_BASE_URL` with its `/api/vN` suffix stripped, so keep `VITE_API_BASE_URL` correctly suffixed too. |
+| `VITE_WS_BASE_URL` | `frontend` (§4.5) | The v3 socket connects to the **`/v3` namespace** on `backend-flask` (`io(VITE_WS_BASE_URL + "/v3")`). Point it at the Flask service (`wss://…`), same value the legacy socket uses. |
+| `DJANGO_BASEURL` | `backend-flask` (§4.2) | The Flask `/v3` handlers call Django through this (`…/api/v2`) — e.g. GM-join approval (`POST /api/v2/gm/join/fromInbox/`) and activity emits. |
+| `JWT_SECRET_KEY` | `backend-django` + `backend-flask` (§3) | Must be identical across services — it authenticates the `/v3` socket connection. |
+
+**Do NOT set these for the cutover:**
+
+- **`VITE_USE_V3_CHAT`** (`frontend`) — *optional, leave unset.* It only
+  registers the standalone `/v3` and `/v3/:channelId` **proof-of-life** demo
+  routes (`V3ChatShell`); the production chat at `chat/*` already runs on the
+  v3 backend regardless. Set it only if you want that separate demo surface.
+- **`UNIFIED_MESSAGING_DUAL_WRITE`** (`backend-django`) — *leave unset
+  (defaults `false`).* It mirrored legacy chat writes into the unified schema
+  **during** the migration. After the cutover the legacy chat write paths are
+  gone, and the task-comment → PM-thread mirror runs on its own internal flag
+  regardless, so enabling it does nothing useful.
+
+> **Chat attachments depend on the media volume (§8).** The v3 inline-upload
+> endpoint (`POST /api/v3/channels/{id}/uploads/`, used by the message editors
+> for drag/paste/insert) and message attachments both write through Django's
+> default storage to `MEDIA_ROOT`. Without the persistent volume from §8,
+> uploaded images and files are wiped on every redeploy.
 
 ---
 
