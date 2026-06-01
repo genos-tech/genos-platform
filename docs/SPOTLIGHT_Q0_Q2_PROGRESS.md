@@ -245,17 +245,33 @@ recall win the doc predicted.
   answer that names both topics but covers neither fails. That eval is the
   prerequisite; only then does a planner have a delta to prove on.
 
-### Q2.3 — Vector conversation memory (C1) — eval foundation; index deferred (1–2wk)
+### Q2.3 — Vector conversation memory (C1) — BUILT + validated
 
-- **Why not built this pass:** today memory is last-N verbatim + optional rolling
-  summary (within-session). C1 is *cross-session* recall — index each completed
-  `AgentRun` into a per-user/team lane + a `search_past_conversations` tool. The
-  data exists (`AgentRun` rows persist) but the embedding lane + tool + ACL is a
-  1–2 week build.
-- **Eval-first path:** the runner already supports multi-turn `turns:` cases; the
-  C1 eval extends that to a **cross-session** set (turn N references a fact only
-  stated in a *prior, ended* conversation) — currently unmeasurable, the Q0-style
-  prerequisite §4.7 calls out.
+Cross-session recall: the last-N-turns window only sees the current session, so
+a fact established in a prior, ended conversation was invisible. Now shipped:
+
+- **`conversation` lane** — `conversation_chunker.py` indexes each completed
+  `AgentRun` (Q + A) as a chunk with `acl_user_ids=[asker]` (per-user lane);
+  routed through `ingest_all`/`opensearch_reindex` like the summary chunkers, so
+  it adds **zero latency to the answer path** (batch-indexed, not on-write).
+- **`search_past_conversations` tool** — thin wrapper over
+  `search(entity_types=["conversation"])`; ACL is automatic (the lane), and the
+  lane is **excluded from ordinary `search()`** (a `must_not` in `_build_filter`)
+  so a user's history never leaks into normal workspace results.
+- **Tool-selection routing** — cheat-sheet entry routes "what did we decide /
+  remind me what we called / the plan you gave me earlier" to the tool.
+- **Cross-session eval (Q2.3 / C1)** — `setup.seed_conversation` seeds a prior
+  conversation carrying a fact ABSENT from the workspace fixture, then a
+  fresh-session query must recall it. Two cases (`convmem_recall_*`).
+
+**Validation (gemini-3.1-pro-preview):** both eval cases **PASS** (model calls
+`search_past_conversations`, grounds the answer in the recalled fact,
+`tool_recall=1.0`). Direct checks: the tool returns the seeded conversation (1
+match) and **0 leak** into normal search; two existing RAG cases still route to
+`search_knowledge_base` (no routing regression). Remaining production wiring:
+conversations are indexed by the periodic reindex — fine for recall-of-yesterday;
+a near-real-time hook (index on run completion) is an optional latency/freshness
+follow-up.
 
 ### Q2.4 — GraphRAG (A1) — scaffold/document only (4–6wk, data missing)
 
@@ -288,4 +304,4 @@ recall win the doc predicted.
 |---|---|---|
 | Q0 | all 6 (precision@k, summary judge, north-star, drift, F1, +existing) | — |
 | Q1 | measured + dispositioned all 4 | — |
-| Q2 | Q2.1 score-fusion **ENABLED** (mechanism + calibration + typeahead-guarded; +0.118 recall) | Q2.2 planner, Q2.3 vector memory, Q2.4 GraphRAG, Q2.5 inline-prose + convergence |
+| Q2 | Q2.1 score-fusion **ENABLED** (+0.118 recall); Q2.3 **vector conversation memory** (built + validated) | Q2.2 planner, Q2.4 GraphRAG, Q2.5 inline-prose + convergence |
