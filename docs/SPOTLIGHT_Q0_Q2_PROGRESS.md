@@ -273,17 +273,34 @@ conversations are indexed by the periodic reindex — fine for recall-of-yesterd
 a near-real-time hook (index on run completion) is an optional latency/freshness
 follow-up.
 
-### Q2.4 — GraphRAG (A1) — scaffold/document only (4–6wk, data missing)
+### Q2.4 — GraphRAG (A1) — eval foundation BUILT (gap measured); ranking-fusion deferred
 
-- **Why not built this pass:** the heaviest item (graph store + ingestion +
-  ranking fusion, 4–6 weeks). Confirmed blocker: the relationship graph is only
-  reachable via the reactive `get_task_blockers` tool, never fused into ranking
-  — **and the demo fixture currently seeds zero `TaskDependency` edges**, so even
-  the relational eval cases the doc flags as "don't exist" can't be authored
-  without first seeding dependency data.
-- **Eval-first path:** (1) seed `TaskDependency` edges in `demo_seeder`; (2)
-  author relational retrieval cases ("what's blocked by the framer-motion
-  spike?") that fail on today's ranking; (3) only then build graph-aware fusion.
+The doc flagged GraphRAG's eval as non-existent and the fixture had **zero
+`TaskDependency` edges**. Both prerequisites are now in place, so the lever is
+**measurable**:
+
+- **Seeded edges** — `demo_seeder._seed_task_dependencies` creates 4 realistic
+  blocker→blocked edges (framer-motion spike + design-system migration → Hero
+  build; interview-synthesis + competitor-analysis → roadmap proposal),
+  title-matched so they survive blueprint edits.
+- **Relational behavior cases (green)** — `graph_blockers_of_hero_build`,
+  `graph_downstream_of_framer_spike`: both PASS (2 steps, `tool_recall=1.0`) via
+  the reactive `get_task_blockers` tool — confirming the relation is reachable
+  and the regression baseline for any future change.
+- **Retrieval-native target case (red = the gap)** —
+  `graph_native_blocked_by_framer_spike`: "which tasks are blocked by the
+  framer-motion spike?" → today's BM25+vector retrieval returns the text-similar
+  *spike* tasks but **not** the actually-blocked Hero build (`mrr=0`,
+  `recall=0`). **That red baseline IS the measurable GraphRAG target**: fusing
+  the `TaskDependency` edge into ranking would surface the blocked task and flip
+  this case green.
+
+**Still deferred:** the GraphRAG *implementation* — a graph-aware retrieval
+fusion (index/traverse edges, boost related entities at ranking time), ~4–6
+weeks. It now has a green regression baseline (reactive path) + a red target
+(retrieval-native case) to build against. Note: this re-seeded the eval fixture,
+so its team_id changed (cases use `fixture:true` / title substrings, so they
+auto-resolve).
 
 ### Q2.5 — Natural-prose citations (D5) + convergence — gated on F1; convergence is a clean follow-up
 
@@ -307,4 +324,4 @@ follow-up.
 |---|---|---|
 | Q0 | all 6 (precision@k, summary judge, north-star, drift, F1, +existing) | — |
 | Q1 | measured + dispositioned all 4 | — |
-| Q2 | Q2.1 score-fusion **ENABLED** (+0.118 recall); Q2.3 **vector conversation memory**; Q2.5 **citation convergence** (§4.6) | Q2.2 planner, Q2.4 GraphRAG, Q2.5 inline-prose (D5, gated on F1) |
+| Q2 | Q2.1 score-fusion **ENABLED** (+0.118 recall); Q2.3 **vector conversation memory**; Q2.5 **citation convergence** (§4.6); Q2.4 **GraphRAG eval foundation** (edges seeded, gap measured) | Q2.2 planner, Q2.4 GraphRAG ranking-fusion, Q2.5 inline-prose (D5, gated on F1) |
