@@ -364,3 +364,112 @@ auto-resolve).
 | Q0 | all 6 (precision@k, summary judge, north-star, drift, F1, +existing) | — |
 | Q1 | measured + dispositioned all 4 | — |
 | Q2 | Q2.1 score-fusion **ENABLED**; Q2.3 **vector conversation memory**; Q2.5 **citation convergence**; Q2.4 **GraphRAG ranking-fusion**; Q2.2 **completeness eval** (planner not justified — reactive loop already `completeness=1.0`) | Q2.4 multi-hop / chat-member traversal; Q2.5 inline-prose (D5, gated on F1); Q2.2 planner (only if a weaker default model regresses completeness) |
+
+---
+
+## Future plans — sequenced from here
+
+Every Q0/Q1/Q2 lever that is **buildable and measurable today** is shipped. What
+remains is gated on data we don't have yet (F1/F2 production signal, Claude
+credits), evidence-deferred (the planner), or a clean extension of what's built.
+Sequenced by leverage, with the **trigger** that unblocks each.
+
+### 1. Turn on F2 production sampling — the single highest-leverage next step
+
+Q0.5 shipped the sampler + drift alert, but it must actually **run** to produce
+value. Three of the levers above (Q1.2 critique-with-retrieval, Q1.4 tool
+subsetting, and per-query-class fusion) are **built-but-OFF and unfalsifiable on
+the fixed 37-case suite** — the doc's §6 "measurement trap." F2 is what gives
+them a real verdict on live traffic.
+
+- **Do:** set `RAG_JUDGE_SAMPLE_RATE` > 0 (e.g. 0.1) and point a cron at
+  `python manage.py agent_judge_sample` (hourly); watch
+  `agent_judge_sample --report --alert`.
+- **Unblocks:** a production faithfulness / citation / completeness trend, drift
+  paging, and the data to decide the gated levers per-query-class (below).
+- **Trigger:** now. No new code — just enable it.
+
+### 2. Re-baseline the judge under Claude (ground-truth absolutes)
+
+All judge numbers in this doc are **relative** — gemini judging gemini inflates
+absolutes (the negative control proves it discriminates, but the scale is soft).
+
+- **Do:** once the Anthropic account has credits, re-run
+  `agent_eval --all --judge` under `LLM_PROVIDER=claude` and treat those as the
+  ground-truth baseline; keep gemini for fast iteration.
+- **Trigger:** Claude credits restored. Also fix the env: set
+  `GEMINI_MODEL=gemini-3.1-pro-preview` (the bare `gemini-3.1-pro` is 404).
+
+### 3. Per-query-class enablement of the gated levers (F2/F3 territory)
+
+The doc (§6) is explicit: re-enabling a gated lever globally is wrong because
+each helps one query population and hurts another. The right move is **bandit /
+per-class routing (F3)** once F1+F2 exist.
+
+- **Q1.2 critique-with-retrieval** — enable for the *compound/low-confidence*
+  class only; F2 confirms the completeness lift net of the +68% latency.
+- **Q1.4 tool subsetting** — the pro A/B showed it can drop a needed tool
+  (`fetch_pm_chat` regressed). Gate it per-intent (only the families F2 shows are
+  safe to drop), not globally.
+- **Q2.1 fusion** — already ENABLED globally at weight 0.6; the shipped
+  `_EXACT` / `_PARAPHRASE` per-type weights let F2 tune the latency/recall split
+  per class.
+- **Trigger:** ~weeks of F2 data (and F1 for the reward signal).
+
+### 4. F1 → D5 inline citations → D4/F3
+
+The F1 👍/👎 model + endpoint + UI shipped (Q0.6) but has **no production data**.
+Once it accumulates:
+
+- **Q2.5 inline-prose (D5):** confirm via F1 that users prefer inline over chips;
+  then build the `[descriptive prose](type:id)` emission + the **hallucinated-
+  prose validator** (compare bracket prose to the linked source's title/snippet)
+  + the D5 eval class (citation-rate + prose-faithfulness). The frontend
+  convergence prerequisite is already done. **Trigger:** F1 shows a clear inline
+  preference.
+- **D4 (RLHF/DPO) / F3 (bandit config selection):** need ≥~10K preference
+  examples (F1) + the F2 regression harness. **Trigger:** F1 volume.
+
+### 5. GraphRAG extensions (Q2.4)
+
+One-hop task↔task is shipped and measured net-positive. Natural extensions, each
+**eval-first** (author the relational cases before the lever):
+
+- **Multi-hop** traversal (2 hops, decayed per hop) for transitive blockers.
+- **`chat_members` / `ProjectMember`** edges (the doc's "who's on this project /
+  in this thread") — needs those relations indexed + relational eval cases.
+- **Vector-only relational entry:** today expansion requires a lexical anchor
+  (the gibberish guard); a calibrated score floor could let a strong
+  vector-only hit also expand without re-opening the gibberish regression.
+
+### 6. Plan-then-execute (Q2.2) — only if the default model weakens
+
+Deferred on evidence (reactive loop already `completeness=1.0` at 4–5 parts on
+pro). The completeness eval is the standing guard.
+
+- **Trigger:** if a cheaper/weaker model is adopted as the default, re-run
+  `agent_eval --case complete_four_part_wrd --judge` (+ the 5-fact case). If
+  `completeness` drops below ~0.85, build the decompose→execute→synthesize
+  planner against that now-red eval.
+
+### 7. Backlog surfaced by the evals (not Q-items, but real)
+
+- **Citation attribution (§4.6):** the judge repeatedly found the agent cites the
+  *task* entity for a status/fact that actually came from a *chat thread* —
+  `citation_precision` 0.6–0.8 on the compound cases. A provenance-binding fix
+  (carry the source id of each tool-result field through to the citation) is the
+  clean lever; it also de-risks D5.
+- **Persistent retrieval misses:** `title_exact_responsive_nav`,
+  `scope_website_redesign_top`, `synonym_perf_long_form`,
+  `stem_navigation_plural_singular` fail across runs — an analyzer/stemming +
+  exact-title-boost tuning backlog, now visible in `precision_at_k` / `mrr`.
+- **v3 chat-id ACL case:** `acl_unauthorized_fetch_pm_chat` / `fetch_pm_chat`
+  (the recurring chatId/threadId UUID class) — a behavior fix independent of this
+  work.
+
+### Suggested order
+
+**F2 on (1)** → accumulate F1+F2 → **per-class gated levers (3)** + **D5 (4)** in
+parallel → **GraphRAG extensions (5)** as relational needs arise. Re-baseline
+under Claude (2) opportunistically. The planner (6) and the backlog (7) are
+demand-driven.
