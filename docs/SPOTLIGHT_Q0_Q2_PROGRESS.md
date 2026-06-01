@@ -292,11 +292,14 @@ follow-up.
   validator + new eval class. F1 now exists (Q0.6) but has **no production data
   yet**, so flipping inline-prose on now would be shipping on vibes. Left as
   chips-only (current behavior); the F1 signal it depends on is now in place.
-- **Frontend citation convergence (§4.6):** the maintainability lever —
-  `SpotlightOverlay.tsx` still carries a duplicate `rewriteCitations` of
-  `citationUtils.ts`. A pure refactor (no behavior change), tractable as a
-  follow-up; deferred here only to protect the 1100-line primary surface from an
-  untested edit late in a long session.
+- **Frontend citation convergence (§4.6): DONE.** `SpotlightOverlay.tsx` had a
+  byte-identical copy of `CITATION_PATTERN` / `CITATION_HREF_PREFIX` /
+  `rewriteCitations` (a parsing rule that would drift between the two surfaces).
+  It now imports the canonical implementation from `citationUtils.ts` (via the
+  `agentQA` barrel); the local copies are deleted. Behavior is unchanged (both
+  were chips-only strips) — verified: `tsc` clean, ESLint clean (only 2
+  pre-existing warnings remain), **all 796 frontend tests pass**. This is the
+  maintainability prerequisite D5's inline path depends on.
 
 ## Summary — what's done vs. what's scaffolded
 
@@ -304,4 +307,4 @@ follow-up.
 |---|---|---|
 | Q0 | all 6 (precision@k, summary judge, north-star, drift, F1, +existing) | — |
 | Q1 | measured + dispositioned all 4 | — |
-| Q2 | Q2.1 score-fusion **ENABLED** (+0.118 recall); Q2.3 **vector conversation memory** (built + validated) | Q2.2 planner, Q2.4 GraphRAG, Q2.5 inline-prose + convergence |
+| Q2 | Q2.1 score-fusion **ENABLED** (+0.118 recall); Q2.3 **vector conversation memory**; Q2.5 **citation convergence** (§4.6) | Q2.2 planner, Q2.4 GraphRAG, Q2.5 inline-prose (D5, gated on F1) |
