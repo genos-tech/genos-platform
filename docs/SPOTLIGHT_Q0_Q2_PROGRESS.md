@@ -273,11 +273,37 @@ conversations are indexed by the periodic reindex — fine for recall-of-yesterd
 a near-real-time hook (index on run completion) is an optional latency/freshness
 follow-up.
 
-### Q2.4 — GraphRAG (A1) — eval foundation BUILT (gap measured); ranking-fusion deferred
+### Q2.4 — GraphRAG (A1) — ranking-fusion BUILT + validated
 
-The doc flagged GraphRAG's eval as non-existent and the fixture had **zero
-`TaskDependency` edges**. Both prerequisites are now in place, so the lever is
-**measurable**:
+The relationship graph is now **fused into retrieval ranking**, not just
+reachable via the reactive tool. `search._graph_expand` (flag
+`RAG_GRAPH_EXPANSION`, default ON): after hybrid retrieval, it walks one hop of
+`TaskDependency` out from the top **lexically-anchored** task hits and injects
+the graph-adjacent tasks with a decayed score (`RAG_GRAPH_WEIGHT=0.9`), so a
+relational query surfaces the related task even when it shares no text with the
+query.
+
+**Validation (clean A/B on the retrieval suite, graph ON vs OFF):**
+- **Target flipped green:** `graph_native_blocked_by_framer_spike` —
+  "which tasks are blocked by the framer-motion spike?" now surfaces the blocked
+  *Build Hero + FeatureGrid* in top-5 (`recall_at_n=1.0`, was 0).
+- **Zero regressions:** 54/59 (OFF) → 55/59 (ON); the only verdict change is the
+  target fail→pass. `recall_at_n` 0.910, `precision_at_k` 0.289 (flat — no
+  precision damage). Behavior smoke (`simple_rag_wip_tasks`) judge 1.00/1.00/1.00.
+- **Gibberish guarded:** the first cut regressed `gibberish_returns_few_or_nothing`
+  (weak hits pulled in neighbours, inflating the count); fixed with a
+  **keyword-anchor gate** — expansion only fires from a hit that matched the
+  keyword lane, so vague/gibberish vector-noise never triggers it.
+
+**Optimized:** bounded (≤5 source hits, ≤5 neighbours) = ONE `TaskDependency`
+query + ONE OpenSearch fetch; ACL inherited (neighbours fetched through the same
+`acl_user_ids` filter); skipped on typeahead (mode guard). Default ON for the
+agent/eval path.
+
+**Honest scope:** one-hop, task↔task only (the relation that exists). Multi-hop
+and `chat_members`/`ProjectMember` traversal, and a vector-only (non-lexical)
+relational entry, are future extensions. The reseed changed the fixture team_id
+(cases use `fixture:true` / titles, so they auto-resolve).
 
 - **Seeded edges** — `demo_seeder._seed_task_dependencies` creates 4 realistic
   blocker→blocked edges (framer-motion spike + design-system migration → Hero
@@ -324,4 +350,4 @@ auto-resolve).
 |---|---|---|
 | Q0 | all 6 (precision@k, summary judge, north-star, drift, F1, +existing) | — |
 | Q1 | measured + dispositioned all 4 | — |
-| Q2 | Q2.1 score-fusion **ENABLED** (+0.118 recall); Q2.3 **vector conversation memory**; Q2.5 **citation convergence** (§4.6); Q2.4 **GraphRAG eval foundation** (edges seeded, gap measured) | Q2.2 planner, Q2.4 GraphRAG ranking-fusion, Q2.5 inline-prose (D5, gated on F1) |
+| Q2 | Q2.1 score-fusion **ENABLED**; Q2.3 **vector conversation memory**; Q2.5 **citation convergence**; Q2.4 **GraphRAG ranking-fusion** (target green, 0 regressions) | Q2.2 planner; Q2.4 multi-hop / chat-member traversal; Q2.5 inline-prose (D5, gated on F1) |
