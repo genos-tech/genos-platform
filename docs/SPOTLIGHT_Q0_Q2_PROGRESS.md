@@ -382,12 +382,17 @@ subsetting, and per-query-class fusion) are **built-but-OFF and unfalsifiable on
 the fixed 37-case suite** — the doc's §6 "measurement trap." F2 is what gives
 them a real verdict on live traffic.
 
-- **Do:** set `RAG_JUDGE_SAMPLE_RATE` > 0 (e.g. 0.1) and point a cron at
-  `python manage.py agent_judge_sample` (hourly); watch
-  `agent_judge_sample --report --alert`.
+- **Done (code side):** `RAG_JUDGE_SAMPLE_RATE` default flipped **0.0 → 0.1**
+  (settings.py), so sampling is enabled wherever the cron runs. Set 0.0 to
+  disable; raise/lower per cost appetite.
+- **Remaining (ops):** point a scheduler at the command — it does nothing until
+  invoked:
+  ```cron
+  0 * * * *  cd /app/backend_django && python manage.py agent_judge_sample
+  ```
+  Then watch the trend / drift: `python manage.py agent_judge_sample --report [--alert]`.
 - **Unblocks:** a production faithfulness / citation / completeness trend, drift
   paging, and the data to decide the gated levers per-query-class (below).
-- **Trigger:** now. No new code — just enable it.
 
 ### 2. Re-baseline the judge under Claude (ground-truth absolutes)
 
