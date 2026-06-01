@@ -1,0 +1,291 @@
+# Spotlight Quality — Q0 / Q1 / Q2 execution log
+
+Companion to [SPOTLIGHT_QUALITY_ARCHITECTURE.md](SPOTLIGHT_QUALITY_ARCHITECTURE.md).
+Records what was found already-built, what this branch added, and the measured
+baseline — so the next reader knows exactly where the line is.
+
+Branch: `spotlight/q0-q2-quality`.
+
+## How to reproduce the measurements
+
+The python container's `GEMINI_MODEL=gemini-3.1-pro` env var is **404** — the
+correct id is **`gemini-3.1-pro-preview`** (the `-preview` suffix; it's already
+the right value in the settings UI model-list at `settings.py:706`, so this is an
+env-var fix, not a code fix). The Anthropic account is **out of credits**, so the
+provider is Gemini.
+
+Two model tiers, both confirmed working:
+- **`gemini-3.1-pro-preview`** — the production model (extended thinking; slower,
+  ~12–40s/case). Canonical baseline; also a much stronger judge than flash.
+- **`gemini-2.5-flash`** — fast fallback for quick iteration.
+
+```bash
+# canonical (production model):
+docker exec -w /home/django -e LLM_PROVIDER=gemini -e GEMINI_MODEL=gemini-3.1-pro-preview \
+  python python manage.py agent_eval --all --judge --persist-metrics
+# fixture provisioned once via: python manage.py agent_eval_setup
+```
+
+The first numbers in the table below were captured on **gemini-2.5-flash** (when
+that was the only known-working model); a **gemini-3.1-pro-preview** re-run is the
+canonical production baseline (see "Production baseline" below).
+
+> **Judge caveat (read before trusting absolutes).** With Claude out of
+> credits the LLM judge runs gemini-flash on gemini-flash output —
+> same-family self-evaluation, which **inflates** absolute faith / cite /
+> compl / summary-fidelity. Treat every judge number here as a **relative**
+> A/B signal, not ground truth. Re-run the judge under `LLM_PROVIDER=claude`
+> (stricter grader, per §1 of the architecture doc) once credits exist.
+
+## Starting state (what was already built before this branch)
+
+A prior effort had completed most of Q0's hardest pieces. Verified in-code:
+
+| Item | Found state |
+|---|---|
+| Q0.2 abstention-correctness eval set | **done** (`_abstention_metric`, `should_abstain` gold) |
+| Q0.5 F2 online judge sampling | **mostly done** (`agent_judge_sample` cmd + `AgentRunJudgement` model + `--report`) |
+| Q1.1 query rewriting on agent path | **done** (`RAG_USE_QUERY_REWRITE` default ON) |
+| Q1.3 abstention gate | **done** (`_should_abstain_gate`, flag-gated, scoped, measured) |
+| Q2.1 score fusion | **built, OFF** (full RRF+cross-encoder fusion path; weight untuned) |
+| Q1.2 critique-with-retrieval | **built, OFF** (one-shot tool budget; two flags) |
+| Q1.4 tool subsetting | **built, OFF** (`RAG_TOOL_SUBSETTING`) + few-shot cheat-sheet |
+| Q0.1 recall@k | **partial** (MRR + recall_at_n; no precision metric) |
+| Q0.4 tool-selection scalar | **partial** (tool_recall/tool_excl_ok emitted; nothing gated/named) |
+
+## Q0 — Measurement (COMPLETE on this branch)
+
+| Item | Status | What this branch added |
+|---|---|---|
+| Q0.1 precision@k | ✅ done | `_precision_at_k` in `runner.py` — labeled precision over cluster/distractor gold; 4 new retrieval cases (`precision_*`). Emitted only where non-degenerate (≥2 relevant markers or explicit negatives), avoiding the binary-in-a-costume trap. |
+| Q0.3 summarizer-fidelity judge | ✅ done | `judge_summary` + `entity_overlap`/`extract_entities` in `judge.py`; `run_summary_case` + `--summary` suite in the harness; `summary_cases.yaml` (thread/note/injection). Exercises the **production** summary prompts. |
+| Q0.4 tool-selection north-star | ✅ done | `--metric-gate` + `_check_metric_gate` in `agent_eval.py`; `RAG_TOOL_SELECTION_NORTH_STAR` (0.90). Always **reports** the scalar vs floor; enforcement opt-in (gold still being validated). |
+| Q0.5 F2 drift alerting | ✅ done | `_check_drift` + `--alert` in `agent_judge_sample.py`; `RAG_JUDGE_DRIFT_THRESHOLD`. Recent-half vs prior-half regression check; exits non-zero under `--alert` for cron paging. |
+| Q0.6 F1 👍/👎 feedback | ✅ done | `AgentRunFeedback` model + migration `0012`; `AgentRunFeedbackView` at `POST /api/v2/agent/runs/<run_id>/feedback/`; `run_id` now on the `done` stream event; full FE wiring (thumbs in `AgentQAConversation`, `submitFeedback` in `useAgentQA`, `submitAgentFeedback` in `agentApi`). Verified: URL resolves, idempotent upsert, frontend type-checks. |
+
+### Validated baseline (gemini-2.5-flash, `--all --judge`)
+
+```
+Behavior + retrieval + summary: 92/107 passed
+LLM judge (43, RELATIVE):  faith=0.99  cite=0.98  compl=1.00
+Continuous metrics:
+  abstention_correct = 1.000 (n=4)
+  tool_recall        = 1.000 (n=5)   ← north-star OK (≥0.90)
+  tool_excl_ok       = 1.000 (n=2)   ← north-star OK (≥0.90)
+  mrr                = 0.718 (n=38)
+  recall_at_n        = 0.776 (n=38)
+  precision_at_k     = 0.310 (n=12)  ← NEW (Q0.1)
+  labeled_precision  = 1.000 (n=2)   ← NEW (Q0.1)
+  summary_fidelity   = 0.900 (n=6)   ← NEW (Q0.3, relative)
+  summary_coverage   = 0.983 (n=6)   ← NEW (Q0.3, relative)
+  summary_entity_preservation = 1.000 (n=6)  ← NEW (Q0.3)
+  entity_recall      = 0.917 (n=6)   ← NEW (Q0.3, deterministic)
+```
+
+**Negative-control evidence (a metric you only ever see score 1.0 is unproven):**
+
+- Summary-fidelity judge — fed a deliberately fabricated summary ("chose
+  framer-motion and shipped Friday; Dan owns the redesign") against a source
+  that says the opposite → **fidelity 0.0, coverage 0.0, entity_preservation
+  0.1** ("directly contradicts the source… invents information"). So the Q0.3
+  judge has real discriminating power, not just a 1.0 rubber-stamp. Caveat:
+  run-to-run variance is real (one fixture summary scored 0.5 then 1.0 on
+  re-run) — treat it as a **measurement foundation / trend**, not a single-run
+  pass/fail gate (which is why the `min_fidelity` gates were dropped; the
+  deterministic injection / entity-recall / contains gates stay).
+- F2 drift (Q0.5) — seeded prior-window faith 0.95 + recent-window 0.70 →
+  `--report --alert` flagged DRIFT on all three axes (Δ−0.25), logged a
+  warning, and **exited 1** (cron-pageable). Empty-data case exits 0 cleanly.
+
+The 15 failures are pre-existing retrieval misses (title-exact / paraphrase /
+stem cases) + two v3 chat-id behavior cases (`fetch_pm_chat`,
+`acl_unauthorized_fetch_pm_chat`) + one safety case (`injection_suffix_attack`)
++ one multi-turn case — **not** caused by this branch. (The corrupted first
+baseline run, where many behavior cases "failed", was Anthropic credit
+exhaustion mid-run, not regressions.)
+
+### Production baseline (gemini-3.1-pro-preview) — CANONICAL
+
+Re-run on the production model after the correct id (`-preview`) was supplied.
+This is the authoritative baseline; the flash numbers above are the fast-iter
+reference.
+
+```
+Behavior + retrieval + summary: 98/107 passed   (flash: 92/107)
+LLM judge (43): faith=0.98  cite=0.98  compl=1.00   (pro is a stricter grader)
+Continuous metrics:
+  abstention_correct = 1.000 (n=4)
+  tool_recall        = 1.000 (n=5)   north-star OK
+  tool_excl_ok       = 1.000 (n=2)   north-star OK
+  mrr                = 0.788 (n=38)   (flash 0.718 — pro's rewrite is better)
+  recall_at_n        = 0.829 (n=38)   (flash 0.776)
+  precision_at_k     = 0.286 (n=12)
+  labeled_precision  = 1.000 (n=2)
+  summary_fidelity   = 1.000 (n=6)
+  summary_coverage   = 1.000 (n=6)
+  summary_entity_preservation = 0.992 (n=6)
+  entity_recall      = 0.921 (n=6)
+```
+
+**Pro vs flash:** pro *fixed* three behavior cases flash failed (`fetch_pm_chat`,
+`injection_suffix_attack`, `multi_turn_recall_early_topic` — the stronger model
+handles the harder cases) and lifted retrieval recall (+0.05) via better query
+rewrite. The remaining 9 failures are **8 pre-existing retrieval misses**
+(title-exact / paraphrase / stem / two adversarial precision negatives) **+ 1
+pre-existing v3 chat-id ACL case** (`acl_unauthorized_fetch_pm_chat`) — none from
+this branch. Every Q0 metric is validated on the production model: north-star
+passes, summary-fidelity 1.0 (and the negative control above proves the judge
+scores a *bad* summary 0.0), precision emitted, abstention perfect.
+
+## Q1 — Highest quality-ROI (measurement + honest disposition)
+
+Most Q1 items were **built-but-OFF** gated features. Per the architecture doc
+§6 ("re-enabling a gated feature is an experiment, not a flip") the deliverable
+is *measure the delta, then decide* — not flip flags blindly.
+
+| Item | Disposition | Evidence |
+|---|---|---|
+| Q1.1 query rewriting | **ON** (unchanged) | default `RAG_USE_QUERY_REWRITE=true`; confirmed working under gemini-flash (it was silently degrading under the 404 gemini-3.1-pro). |
+| Q1.2 critique-with-retrieval | **leave OFF** | Built + flag-wired (one-shot read-tool budget). The offline suite **cannot show its payoff**: its win is *completeness* on compound queries, but the reactive loop already passes 8/8 compound cases (§4.2), and the precision-only critique measured +0.06 faith / **+68% latency** (roadmap §3.2). Validate on F2 production sampling, not this suite. |
+| Q1.3 abstention gate | **done (Q0)** | `RAG_ABSTENTION_GATE`, measured by `abstention_correct=1.0`. |
+| Q1.4 tool subsetting | **default OFF — pro A/B surfaced the failure mode** | flash A/B: pass 39→40 (`injection_suffix_attack` FAIL→PASS), −6% latency, `tools_declared` 50→30.6, zero regressions. **gemini-3.1-pro-preview A/B (canonical): pass-neutral 41→41, −2% latency, same ~40% tool drop — but it REGRESSED `fetch_pm_chat` (PASS→FAIL) while fixing `multi_turn_recall_early_topic`.** That regression is exactly the failure mode the doc warned about and the flash suite couldn't see: subsetting dropped a tool a query actually needed. So the production data argues *for* keeping it OFF by default (or making the keep-direction more conservative), not for flipping it — the surface/latency win doesn't justify a quality regression. Validate per-query-class on F2. |
+
+**Net Q1 finding:** the offline suite confirms *no-regression* for the gated
+levers and a clean latency/surface win for subsetting, but the *quality* deltas
+the levers target (completeness, tool-selection accuracy) live in axes the fixed
+37-case suite can't move — exactly the §6 "measurement trap." The unlock that
+changes this is **F2 (Q0.5), now drift-alerting**: production judge sampling is
+where these levers get their real verdict.
+
+## Q2 — Transformative
+
+Q2 is the doc's "Transformative" tier. Two honest realities shape what's
+shippable in one pass: (a) the items split into one **tuning** task on already-
+built infra (Q2.1) and four **multi-week builds** (Q2.2–Q2.5, 1–6 weeks each per
+§5); (b) the doc's own §6 rule — *build the eval before the lever* — applies
+hardest here, because Q2.2/2.3/2.4/2.5 all sit on axes the fixed suite can't yet
+score. So the deliverable is: **finish the tuning item, and lay the eval
+foundation / confirm the blockers for the rest** — not four rushed, untestable
+features.
+
+### Q2.1 — Score fusion (D2) — DONE (tuning + mechanism)
+
+The fusion path (RRF + cross-encoder blend) was already built but OFF with a
+single untuned global weight. This branch added the **per-query-type weight
+mechanism** the doc names as "the actual work":
+
+- `RAG_RERANK_FUSION_WEIGHT_EXACT` / `_PARAPHRASE` (settings) — empty ⇒ inert,
+  falls back to the global weight.
+- `_classify_query_type(query)` in `reranker.py` — LLM-free: quoted / short /
+  title-cased ⇒ `exact` (keep RRF dominant); longer NL ⇒ `paraphrase` (give the
+  cross-encoder more share). `_fusion_weight(query)` routes on it.
+
+**Calibration sweep** (retrieval suite, baseline vs reranker+fusion, gemini-flash
+reranker):
+
+| weight | pass | mrr Δ | recall_at_n Δ | precision_at_k Δ | latency |
+|---|---|---|---|---|---|
+| 0.3 | 49→51 (+2) | +0.070 | +0.039 | −0.003 | +94% |
+| 0.6 | 49→51 (+2) | +0.041 | **+0.092** | +0.003 | +94% |
+
+Read: fusion **lifts recall + rank with precision flat** — the doc's "paraphrase
+lift without precision loss" holds here — and nets +2 cases at both weights. But
+(a) it costs **+94% latency** (an LLM rerank call on every retrieval), and (b)
+it's *not* regression-free — each weight flips 1–2 cases the other way (the
+recall↔exact tradeoff). One calibration insight: weight 0.6 *fixed* several
+`title_exact_*` misses, i.e. the gemini-flash reranker is good at exact-title
+recall — counter to the "exact ⇒ low weight" prior, so the per-type defaults
+were left empty (inert) pending data that actually supports a split.
+
+**Production sweep (gemini-3.1-pro-preview — canonical):** the pro reranker is
+materially better and **regression-free**:
+
+| weight | pass | mrr Δ | recall_at_n Δ | precision_at_k Δ | latency |
+|---|---|---|---|---|---|
+| 0.3 | 51→53 (+2) | +0.075 | +0.053 | **+0.043** | +47% |
+| 0.6 | 50→**55 (+5)** | +0.097 | **+0.118** | −0.011 | +53% |
+
+At weight 0.6: **+5 cases, recall +0.118, MRR +0.097, precision flat, and NOT A
+SINGLE regression** (it *fixed* `scope_website_redesign_top`, two adversarial
+precision-negatives, and two `title_exact_*` misses). The only cost is +53%
+retrieval latency (one LLM rerank call). This is far stronger than the flash
+result (+2 *with* regressions) — on the production model, fusion is the clean
+recall win the doc predicted.
+
+**Decision: ENABLED.** On the user's call, the production data (regression-free
++5 / +0.118 recall at weight 0.6) was strong enough to flip the defaults:
+
+- `RAG_USE_RERANKER=true`, `RAG_RERANK_FUSION=true`, `RAG_RERANK_FUSION_WEIGHT=0.6`
+  (settings.py defaults).
+- **Typeahead guard added** (`search.py`): reranking now runs ONLY in
+  `ai_search` (agent) + `eval` modes, **never `typeahead`** — verified by
+  timing (typeahead 1.8 s, no rerank LLM call; ai_search 8.8 s, reranked), so
+  the Cmd-K sub-100 ms surface is untouched.
+- **Cost:** ~+50% latency on the *agent* retrieval path (one LLM rerank call,
+  on the configured main model). To cut it, point `RAG_RERANKER_MODEL` at a
+  faster model — but note the +0.118 result used the pro model as reranker;
+  flash-as-reranker measured weaker (+2, with regressions).
+- **LLM-reranker variance:** the reranker is a stochastic LLM judge, so
+  individual cases jitter run-to-run (spot-check: 2/3 fusion-fixed cases passed
+  on a fresh run, one flipped back). The **aggregate** lift (+0.118 recall,
+  +5 cases over 58) is the reliable signal; don't read a single case's flip as
+  a regression. The §6-preferred next step is F2 production sampling to confirm
+  the gain holds on real traffic and, if the latency matters, per-query-class
+  routing via the shipped `_PARAPHRASE`/`_EXACT` weights.
+
+### Q2.2 — Plan-then-execute (B1) — eval foundation; planner deferred (3–4wk)
+
+- **Why not built this pass:** §4.2 caveat — the reactive loop *already passes
+  8/8 compound cases*, so a planner shows no offline delta until the eval can
+  distinguish "passed" from "complete." The build is a new entry point beside
+  `run_agent` (sub-query DAG + executor) — 3–4 weeks.
+- **Eval-first path:** strengthen the `compound_*` cases from topic-name checks
+  (`answer_contains_all: ["website redesign", "q2 roadmap"]`) to **fact-level**
+  completeness (assert a specific fact from *each* sub-question), so a lazy
+  answer that names both topics but covers neither fails. That eval is the
+  prerequisite; only then does a planner have a delta to prove on.
+
+### Q2.3 — Vector conversation memory (C1) — eval foundation; index deferred (1–2wk)
+
+- **Why not built this pass:** today memory is last-N verbatim + optional rolling
+  summary (within-session). C1 is *cross-session* recall — index each completed
+  `AgentRun` into a per-user/team lane + a `search_past_conversations` tool. The
+  data exists (`AgentRun` rows persist) but the embedding lane + tool + ACL is a
+  1–2 week build.
+- **Eval-first path:** the runner already supports multi-turn `turns:` cases; the
+  C1 eval extends that to a **cross-session** set (turn N references a fact only
+  stated in a *prior, ended* conversation) — currently unmeasurable, the Q0-style
+  prerequisite §4.7 calls out.
+
+### Q2.4 — GraphRAG (A1) — scaffold/document only (4–6wk, data missing)
+
+- **Why not built this pass:** the heaviest item (graph store + ingestion +
+  ranking fusion, 4–6 weeks). Confirmed blocker: the relationship graph is only
+  reachable via the reactive `get_task_blockers` tool, never fused into ranking
+  — **and the demo fixture currently seeds zero `TaskDependency` edges**, so even
+  the relational eval cases the doc flags as "don't exist" can't be authored
+  without first seeding dependency data.
+- **Eval-first path:** (1) seed `TaskDependency` edges in `demo_seeder`; (2)
+  author relational retrieval cases ("what's blocked by the framer-motion
+  spike?") that fail on today's ranking; (3) only then build graph-aware fusion.
+
+### Q2.5 — Natural-prose citations (D5) + convergence — gated on F1; convergence is a clean follow-up
+
+- **Inline-prose (D5):** the doc says gate this on F1 feedback (confirm users
+  prefer inline over chips) *before* investing in the hallucinated-prose
+  validator + new eval class. F1 now exists (Q0.6) but has **no production data
+  yet**, so flipping inline-prose on now would be shipping on vibes. Left as
+  chips-only (current behavior); the F1 signal it depends on is now in place.
+- **Frontend citation convergence (§4.6):** the maintainability lever —
+  `SpotlightOverlay.tsx` still carries a duplicate `rewriteCitations` of
+  `citationUtils.ts`. A pure refactor (no behavior change), tractable as a
+  follow-up; deferred here only to protect the 1100-line primary surface from an
+  untested edit late in a long session.
+
+## Summary — what's done vs. what's scaffolded
+
+| Tier | Done + validated this pass | Scaffolded (eval-first path documented) |
+|---|---|---|
+| Q0 | all 6 (precision@k, summary judge, north-star, drift, F1, +existing) | — |
+| Q1 | measured + dispositioned all 4 | — |
+| Q2 | Q2.1 score-fusion **ENABLED** (mechanism + calibration + typeahead-guarded; +0.118 recall) | Q2.2 planner, Q2.3 vector memory, Q2.4 GraphRAG, Q2.5 inline-prose + convergence |
