@@ -459,11 +459,20 @@ pro). The completeness eval is the standing guard.
 
 ### 7. Backlog surfaced by the evals (not Q-items, but real)
 
-- **Citation attribution (§4.6):** the judge repeatedly found the agent cites the
-  *task* entity for a status/fact that actually came from a *chat thread* —
-  `citation_precision` 0.6–0.8 on the compound cases. A provenance-binding fix
-  (carry the source id of each tool-result field through to the citation) is the
-  clean lever; it also de-risks D5.
+- **Citation attribution (§4.6) — prompt fix landed:** the judge repeatedly
+  found the agent cites the *task* entity for a status/fact that actually came
+  from a *chat thread* (`citation_precision` 0.6–0.8 on the compound cases). Root
+  cause: rule 4's "cite the entity a stat is *about*" was over-generalized.
+  Added a `prompts.py` citation-discipline rule — *cite the SOURCE that supports
+  the claim, not the subject it's about; a status/decision found in a chat thread
+  cites the thread, not the task.* Re-validated on `gemini-3.1-pro-preview`: the
+  two compound cases went **cite 0.80→1.00 and 0.60→1.00** (judge note flipped
+  from flagging mis-attribution to "precise/correct citations"), and two existing
+  citation cases (`citation_lists_each_project`, `multi_step_citation_required`)
+  held at 1.00 — no regression. (Single-run, gemini-self-judge, so relative; the
+  *mechanical* provenance-binding fix — carry each tool-result field's source id
+  through to the citation — remains the heavier, fully-robust version, and still
+  de-risks D5.)
 - **Persistent retrieval misses:** `title_exact_responsive_nav`,
   `scope_website_redesign_top`, `synonym_perf_long_form`,
   `stem_navigation_plural_singular` fail across runs — an analyzer/stemming +
