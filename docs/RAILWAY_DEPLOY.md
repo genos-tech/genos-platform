@@ -6,7 +6,7 @@ End-to-end instructions for deploying every service in this repo to Railway.
 
 ## Topology
 
-One Railway project, 9 services:
+One Railway project, 10 services:
 
 | Service                | Root Directory     | Config Path                              | Builder          |
 | ---------------------- | ------------------ | ---------------------------------------- | ---------------- |
@@ -17,6 +17,7 @@ One Railway project, 9 services:
 | `opensearch`           | n/a                | n/a (Docker image)                       | Docker image     |
 | `opensearch-reindexer` | `/`                | `backend_django/railway-reindexer.toml`  | Nixpacks (Pipenv)|
 | `demo-user-cleanup`    | `/`                | `backend_django/railway-demo-cleanup.toml` | Dockerfile     |
+| `agent-judge-sampler`  | `/`                | `backend_django/railway-judge-sampler.toml` | Dockerfile    |
 | `Postgres`             | n/a                | n/a                                      | Railway plugin   |
 | `Redis`                | n/a                | n/a                                      | Railway plugin   |
 
@@ -454,6 +455,53 @@ and the two it does **not** need.
 > default storage to `MEDIA_ROOT`. Without the persistent volume from §8,
 > uploaded images and files are wiped on every redeploy.
 
+### 4.10 agent-judge-sampler (cron service)
+
+F2 online judge sampling (SPOTLIGHT_QUALITY_ARCHITECTURE.md §F2). Every hour it
+samples a deterministic fraction (`RAG_JUDGE_SAMPLE_RATE`, default 0.1) of
+recently-completed, grounded `AgentRun`s that haven't been judged yet, scores
+each with the LLM judge, and stores faithfulness / citation_precision /
+completeness in `AgentRunJudgement` — the production quality trend the fixed
+offline eval suite can't see. Idempotent (a run is judged at most once), bounded
+by `--limit` per pass and by the sample rate; runs **off** the request path.
+
+```bash
+railway add --service agent-judge-sampler
+
+railway variables --service agent-judge-sampler \
+  --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
+  --set "DJANGO_DEBUG=false" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "ALLOWED_HOSTS=*" \
+  --set "GEMINI_API_KEY=AIza..."
+  # …or the Vertex set (GEMINI_USE_VERTEX / GEMINI_PROJECT / GEMINI_LOCATION /
+  #    GEMINI_MODEL / GEMINI_SERVICE_ACCOUNT_FILE / GEMINI_SA_BASE64), matching
+  #    whatever backend-django uses. Set CLAUDE_API_KEY + LLM_PROVIDER=claude
+  #    instead to judge with Claude (a stricter grader).
+```
+
+> The judge calls `get_model_client()`, so this service needs the **same
+> LLM-provider creds as `backend-django`** (and the same `GEMINI_MODEL` — the
+> bare `gemini-3.1-pro` 404s; use `gemini-3.1-pro-preview` or `gemini-2.5-flash`).
+> It does **NOT** need `OPENSEARCH_*` (sources are reconstructed from persisted
+> `AgentStep` rows, not the index) or `OPENAI_API_KEY` (it never embeds).
+> `RAG_JUDGE_SAMPLE_RATE` defaults to 0.1 in settings; override here to tune the
+> sample rate (or set 0.0 to pause sampling without removing the service).
+
+**One-time dashboard step:** `railway open` → `agent-judge-sampler` → **Settings → Source**:
+- Root Directory: `/`
+- Config-as-code Path: `backend_django/railway-judge-sampler.toml`
+
+The cron schedule (`0 * * * *` — hourly) and start command are defined in that
+toml file. To read the trend or page on drift (from a Railway shell, or wire a
+second daily tick with `--alert` to fail and notify):
+
+```bash
+python manage.py agent_judge_sample --report          # day-by-day trend
+python manage.py agent_judge_sample --report --alert   # exit 1 if recent half regressed vs prior
+```
+
 ---
 
 ## 5. Point each service at its Root Directory (one-time, dashboard)
@@ -468,6 +516,7 @@ and the two it does **not** need.
 | `backend-django`       | `/`                | `backend_django/railway.toml`              |
 | `opensearch-reindexer` | `/`                | `backend_django/railway-reindexer.toml`    |
 | `demo-user-cleanup`    | `/`                | `backend_django/railway-demo-cleanup.toml` |
+| `agent-judge-sampler`  | `/`                | `backend_django/railway-judge-sampler.toml` |
 
 > Config-as-code Path is relative to Root Directory. If Root Directory already points at the folder containing `railway.toml`, leave Config Path **blank** — setting both causes Railway to look for a doubled path.
 
@@ -813,6 +862,20 @@ railway variables --service demo-user-cleanup \
   --set "OPENSEARCH_PORT=9200" \
   --set "OPENSEARCH_USE_SSL=false"
 
+# agent-judge-sampler (set Source config in dashboard after this)
+# Cron: 0 * * * *  — F2: judges ~10% of grounded done-runs → AgentRunJudgement.
+# Needs the SAME LLM creds as backend-django (GEMINI_API_KEY / Vertex set +
+# GEMINI_MODEL); NOT OpenSearch (sources rebuilt from AgentStep rows) and NOT
+# OPENAI (never embeds). RAG_JUDGE_SAMPLE_RATE defaults to 0.1.
+railway add --service agent-judge-sampler
+railway variables --service agent-judge-sampler \
+  --set "DATABASE_URL=\${{Postgres.DATABASE_URL}}" \
+  --set "DJANGO_SECRET_KEY=$DJANGO_SECRET" \
+  --set "DJANGO_DEBUG=false" \
+  --set "JWT_SECRET_KEY=$JWT_SECRET" \
+  --set "ALLOWED_HOSTS=*" \
+  --set "GEMINI_API_KEY=AIza..."
+
 # frontend
 railway add --service frontend
 railway variables --service frontend \
@@ -839,6 +902,7 @@ railway variables --service backend-flask \
 #   - opensearch: disable public domain (no volume needed — ephemeral storage is fine)
 #   - opensearch-reindexer: set Root Directory=/ and Config Path=backend_django/railway-reindexer.toml
 #   - demo-user-cleanup: set Root Directory=/ and Config Path=backend_django/railway-demo-cleanup.toml
+#   - agent-judge-sampler: set Root Directory=/ and Config Path=backend_django/railway-judge-sampler.toml
 railway open
 
 # Deploy (or just push to GitHub — Railway auto-deploys on push)
