@@ -233,17 +233,30 @@ recall win the doc predicted.
   the gain holds on real traffic and, if the latency matters, per-query-class
   routing via the shipped `_PARAPHRASE`/`_EXACT` weights.
 
-### Q2.2 — Plan-then-execute (B1) — eval foundation; planner deferred (3–4wk)
+### Q2.2 — Plan-then-execute (B1) — eval built; planner NOT justified (measured)
 
-- **Why not built this pass:** §4.2 caveat — the reactive loop *already passes
-  8/8 compound cases*, so a planner shows no offline delta until the eval can
-  distinguish "passed" from "complete." The build is a new entry point beside
-  `run_agent` (sub-query DAG + executor) — 3–4 weeks.
-- **Eval-first path:** strengthen the `compound_*` cases from topic-name checks
-  (`answer_contains_all: ["website redesign", "q2 roadmap"]`) to **fact-level**
-  completeness (assert a specific fact from *each* sub-question), so a lazy
-  answer that names both topics but covers neither fails. That eval is the
-  prerequisite; only then does a planner have a delta to prove on.
+Followed the eval-first rule and let the data decide — and the data says **don't
+build the planner.**
+
+- **Completeness eval built:** two deliberately hard compound cases —
+  `complete_four_part_wrd` (4 sub-questions) and
+  `complete_cross_project_five_facts` (5, cross-project). The real measure is the
+  LLM judge's `completeness` axis (run `--judge`), which scores whether the
+  answer actually carries *each* sub-question's fact vs. just naming the subject.
+- **Measured (gemini-3.1-pro-preview):** both cases PASS with judge
+  **`completeness=1.00`** — the reactive loop covers every part, even at 4–5
+  sub-questions, in **1–2 steps**. (The only judge deductions were on
+  `citation_precision` 0.6–0.8 — it cited the task entity for a status that
+  actually came from a chat thread; a §4.6 attribution nit, not completeness.
+  And the judge clearly discriminates — it scored those sub-1.0.)
+- **Conclusion:** plan-then-execute (B1) has **no measurable completeness
+  benefit** here — the reactive loop is already complete, and a decompose →
+  execute-each → synthesize planner would only *add* latency (these ran in 1–2
+  steps). Per §6 ("don't build a lever the eval can't show a delta for"), the
+  planner is **deferred on evidence**, not just on effort. If a weaker/cheaper
+  model is ever made the default, re-run this eval — that's the condition under
+  which a planner could start to pay off. The completeness eval ships either way
+  as the regression guard.
 
 ### Q2.3 — Vector conversation memory (C1) — BUILT + validated
 
@@ -350,4 +363,4 @@ auto-resolve).
 |---|---|---|
 | Q0 | all 6 (precision@k, summary judge, north-star, drift, F1, +existing) | — |
 | Q1 | measured + dispositioned all 4 | — |
-| Q2 | Q2.1 score-fusion **ENABLED**; Q2.3 **vector conversation memory**; Q2.5 **citation convergence**; Q2.4 **GraphRAG ranking-fusion** (target green, 0 regressions) | Q2.2 planner; Q2.4 multi-hop / chat-member traversal; Q2.5 inline-prose (D5, gated on F1) |
+| Q2 | Q2.1 score-fusion **ENABLED**; Q2.3 **vector conversation memory**; Q2.5 **citation convergence**; Q2.4 **GraphRAG ranking-fusion**; Q2.2 **completeness eval** (planner not justified — reactive loop already `completeness=1.0`) | Q2.4 multi-hop / chat-member traversal; Q2.5 inline-prose (D5, gated on F1); Q2.2 planner (only if a weaker default model regresses completeness) |
