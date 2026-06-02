@@ -25,6 +25,16 @@ RUN pip install PyYAML==6.0.2
 RUN pip install whitenoise==6.12.0
 RUN pip install dj_database_url==3.1.2
 RUN pip install tavily-python
+RUN pip install django-anymail[resend]
+
+# Caching + Web Push. These are used by the app (django-redis backs
+# settings.CACHES incl. the push-presence key; pywebpush sends the VAPID
+# Web Push notifications) and are in the Pipfile, but were previously
+# installed ad-hoc into the running container. Pin them so a fresh build
+# reproduces the working image. Versions match the running container.
+RUN pip install django-redis==6.0.0
+RUN pip install cachetools==7.1.4
+RUN pip install pywebpush==2.3.0
 
 WORKDIR /home
 

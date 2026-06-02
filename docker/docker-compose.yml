@@ -82,6 +82,14 @@ services:
       GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
       GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
       BACKEND_BASE_URL: ${BACKEND_BASE_URL:-}
+
+      # Web Push (VAPID). Values live in docker/.env (the private key is a
+      # secret — that file is gitignored). The frontend uses the same
+      # public key via VITE_VAPID_PUBLIC_KEY in frontend/weikiy/.env.local.
+      # Unset => push delivery is simply skipped (in-app stays unaffected).
+      WEBPUSH_VAPID_PUBLIC_KEY: ${WEBPUSH_VAPID_PUBLIC_KEY:-}
+      WEBPUSH_VAPID_PRIVATE_KEY: ${WEBPUSH_VAPID_PRIVATE_KEY:-}
+      WEBPUSH_VAPID_ADMIN_EMAIL: ${WEBPUSH_VAPID_ADMIN_EMAIL:-}
     networks:
       shared-network:
         ipv4_address: ${IP_BACKEND}
