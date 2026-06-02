@@ -119,6 +119,34 @@ notify a user when the app tab is **closed**.
 When VAPID is unset, push delivery is simply skipped — the in-app path is
 unaffected.
 
+### Production (Railway)
+The `backend-django` service builds from `backend_django/Dockerfile` (which
+now `pip install`s `pywebpush`) and runs `migrate` on start, so `0137`
+auto-applies. Railway serves HTTPS, so the service worker + push work.
+
+1. Generate a **dedicated production** keypair (do NOT reuse dev keys; a key
+   change later invalidates existing subscriptions):
+   `cd backend_django && python manage.py generate_vapid_keys`
+2. `backend-django` service variables:
+   ```
+   railway variables --service backend-django \
+     --set "WEBPUSH_VAPID_PUBLIC_KEY=<public>" \
+     --set "WEBPUSH_VAPID_PRIVATE_KEY=<private>" \
+     --set "WEBPUSH_VAPID_ADMIN_EMAIL=you@yourdomain.com"
+   # optional (avatar icons):
+   #   --set "WEBPUSH_MEDIA_BASE_URL=https://<backend-django-domain>/media"
+   ```
+3. `frontend` service variable — `VITE_VAPID_PUBLIC_KEY` is **build-time**
+   (Vite inlines it), so set it and **redeploy the frontend**:
+   ```
+   railway variables --service frontend --set "VITE_VAPID_PUBLIC_KEY=<same public key>"
+   ```
+   It MUST equal the backend's public key (same pair) or the push service
+   returns 403.
+4. Redeploy `backend-django` (Dockerfile + vars) and `frontend` (VITE var).
+   `WEBPUSH_VAPID_PRIVATE_KEY` is a secret — Railway variables only, never
+   committed. See also `docs/RAILWAY_DEPLOY.md`.
+
 ## How to test
 - **Two accounts** (a self-mention creates no Activity → no push). As the
   recipient, grant notification permission. Then from another account,
