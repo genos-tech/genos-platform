@@ -8,7 +8,7 @@ A holistic map of how the Cmd-K Spotlight overlay works end-to-end: what runs in
 
 Cmd-K (or Ctrl-K on non-mac) opens a translucent overlay that does two things in one input box:
 
-- **Pure search (typeahead)** — every keystroke fires a debounced cross-workspace search across chats, tasks, and notes. No LLM, no cost, sub-300ms.
+- **Pure search (typeahead)** — every keystroke fires a debounced cross-workspace search across chats, tasks, notes, and collected past AI answers (a question the team has already asked resurfaces instantly — see §7 *Answer reuse*). No LLM, no cost, sub-300ms.
 - **AI ask (agent)** — press Enter and the same input becomes a question to Genos AI. The backend runs a multi-step tool-using LLM loop, streams events back, and renders a cited answer with clickable inline citations.
 
 The overlay lives in [SpotlightOverlay.tsx](../frontend/weikiy/src/features/spotlight/SpotlightOverlay.tsx); its state machine and SSE plumbing live in [useSpotlight.ts](../frontend/weikiy/src/features/spotlight/useSpotlight.ts).
@@ -101,6 +101,10 @@ JSON response: list of SpotlightResult dicts (entity_id, title, snippet, score, 
 [SpotlightOverlay] renders results in 3 sections (Chats / Tasks / Notes)
                    with HighlightedText regex over the matched terms.
 ```
+
+> Collected past AI answers surface in this same typeahead list as a
+> `spotlight_answer` lane (typeahead only — deliberately excluded from the
+> agent's own grounding). See §7 *Answer reuse* for the lane and its ACL.
 
 **Two latency targets are met today**: typeahead-to-results ~250ms (debounce floor); per-keystroke render is decoupled from search via `useDeferredValue` so the input never stutters.
 
@@ -206,7 +210,9 @@ All paths below are under `frontend/weikiy/src/features/spotlight/`.
 
 - **`TurnView` / `HistoryArchiveTurn`** — one Q&A unit. Both share `_markdownAnswerSx(isDark)` for typography and the `CitationLink` markdown anchor override so live and archived answers render identically.
 
-- **[SpotlightResultItem.tsx](../frontend/weikiy/src/features/spotlight/SpotlightResultItem.tsx)** — one row in the typeahead results.
+- **[SpotlightResultItem.tsx](../frontend/weikiy/src/features/spotlight/SpotlightResultItem.tsx)** — one row in the typeahead results. A `spotlight_answer` row (a collected past answer) gets a distinct icon/label.
+
+- **Previous-answer reuse** — a `spotlight_answer` result has no entity page to navigate to; clicking it calls `useSpotlight.showStoredAnswer`, which injects the stored `answer_text` + `answer_sources` into `ask` so the existing `TurnView` renders the past Q&A — with clickable inline citations and source chips — without a network call. See §7 *Answer reuse*.
 
 ### State (the hook)
 
@@ -403,19 +409,25 @@ All paths below are under `backend_django/origin/search_engine/`.
 One OpenSearch index, chunk-level documents. Schema built dynamically by [index_config.py](../backend_django/origin/search_engine/index_config.py) `build_mappings()` so the `embedding` field's `dimension` always matches the active provider (read at startup).
 
 Each chunk doc includes:
-- **Identifiers**: `entity_type` (`chat`|`task`|`note`), `entity_id`, `chunk_id`, `chunk_type`
-- **Content**: `title`, `body_text`, `snippet`-like fields
-- **Vector**: `embedding` (1536-dim by default, Gemini)
+- **Identifiers**: `entity_type` (`chat`|`task`|`note`|`thread_summary`|`note_summary`|`todo`|`conversation`|`spotlight_answer`), `entity_id`, `chunk_id`, `chunk_type`
+- **Content**: `title`, `search_text`, `snippet_text`
+- **Vector**: `embedding` (dimension set by the active provider; see Embeddings)
 - **Metadata**: `updated_at`, `text_hash` (for re-embed skip)
-- **ACL**: `team_id` + entity-type-specific visibility fields (`project_id`, `chat_members`, `note_visibility`, ...)
-- **Backreferences for navigation**: `task_id`, `chat_id`, `note_id`, `project_id`, `display_id`, etc.
+- **ACL**: `team_id` + `acl_user_ids` (the flat list of user UUIDs allowed to read the chunk; the retrieval filter requires the requesting user be in it)
+- **Backreferences for navigation**: `task_id`, `chat_id`, `note_id`, `project_id`, `related_entity_ids`, etc.
+- **Answer-reuse provenance** (`spotlight_answer` chunks only, stored-only/not analyzed): `answer_text` (full answer w/ citation tokens), `answer_sources` (the cited sources) — see *Answer reuse* below.
 
 ### Chunkers ([chunkers/](../backend_django/origin/search_engine/chunkers/))
 
-Three families:
+Primary content families:
 - **`chat_chunker.py`** — DM/GM/PM/MDM messages and thread replies. Includes "thread anchor" chunks that bundle the parent + first replies.
 - **`task_chunker.py`** — task title + body + comments + linked notes.
 - **`note_chunker.py`** — BlockNote-document-aware splitting (Phase 9: heading-aware, sentence-aware).
+
+Plus several derived / auxiliary lanes that follow the same `Chunk` contract:
+`thread_summary_chunker.py` and `note_summary_chunker.py` (LLM summaries),
+`todo_chunker.py`, the per-user `conversation_chunker.py` (your own past Q&A),
+and `spotlight_answer_chunker.py` (the team-shared answer-reuse lane — see *Answer reuse* below).
 
 Each chunker produces `Chunk` dicts that `ingestion.py` then embeds + writes.
 
@@ -465,6 +477,27 @@ The pipeline order is documented in §3A above. Key knobs:
 
 All knobs are flag-gated and reversible. A/B them via `manage.py agent_eval_compare` — see [SPOTLIGHT_OPTIMIZATION_ROADMAP.md](SPOTLIGHT_OPTIMIZATION_ROADMAP.md) for measured outcomes of each.
 
+### Answer reuse — the `spotlight_answer` lane
+
+Completed AI answers are collected back into the index so a teammate who later asks a similar question finds the past answer in typeahead instead of paying for the agent to re-derive it. It's the **team-shared** sibling of the per-user `conversation` memory lane (`chunkers/conversation_chunker.py`), built by [chunkers/spotlight_answer_chunker.py](../backend_django/origin/search_engine/chunkers/spotlight_answer_chunker.py).
+
+- **What's collected** — each clean `AgentRun` (`status="done"`, non-empty answer) becomes one `entity_type="spotlight_answer"` chunk. `search_text` is `"Q: …\nA: …"` so a recall query matches either side; `title` is the original question. v1 collects **single-turn runs only** (a follow-up turn can lean on a prior turn's private source its own steps don't record).
+
+- **ACL — leak-proof, fail-closed** — the answer *body* can quote private content (not just the chips), so the chunk's `acl_user_ids` is set to the **intersection of every source's ACL** — the answer is visible only to users who could have seen *all* of its evidence. Computed in [agent/source_visibility.py](../backend_django/origin/search_engine/agent/source_visibility.py) `shareable_acl_for_sources`, reusing the `agent/acl.py` membership helpers. Any source we can't classify, a single-person/DM/personal-note source (intersection `< 2`), or a run with no internal source → the answer is **dropped**; a previously-collected answer whose source later turned private is purged on the next full reindex via an empty-`EntityChunks` tombstone.
+
+- **Provenance** — the chunk stores stored-only `answer_text` (full answer with inline `[type:id]` citation tokens) and `answer_sources` (the SpotlightResult-shaped source dicts), plus `related_entity_ids`. Sources are rebuilt from `AgentStep.result_json` via `reconstruct_sources_for_run(run)` in [controller.py](../backend_django/origin/search_engine/agent/controller.py) — the same builder the History detail view uses. The frontend renders these as the clickable "Previous answer" card (§4).
+
+- **Surfacing — typeahead in, agent grounding out** — `_build_filter` in [search.py](../backend_django/origin/search_engine/search.py) keys off the resolved `mode`: the lane is **included** for `mode="typeahead"` (the `/api/v2/search/` path, `for_agent=False`) but **excluded** (alongside the `conversation` lane) for `ai_search`/`eval`, so a past answer surfaces to a searching user yet never feeds back into the agent's own grounding (avoiding an answer→grounding→answer loop). The typeahead request needs no change — it already searches "all".
+
+- **Indexing & ops** — batch-only (zero added latency to the live ask), like the summary/conversation lanes. The two provenance fields are stored-only and **additive**, so a live index takes them with no recreate / re-embed:
+
+  ```
+  python manage.py opensearch_setup --update-mapping            # additive put_mapping — new fields only
+  python manage.py opensearch_reindex --entity-types spotlight_answer
+  ```
+
+- **Known v1 limitation** — the question text (`title`/`search_text`/`snippet`, from `run.query`) is not itself ACL-gated; exposure is still bounded to the source-audience intersection, never the whole team. Gating the question text, multi-turn session-union collection, and dedup by normalized question are future work.
+
 ---
 
 ## 8. LLM provider abstraction
@@ -513,7 +546,7 @@ Used for:
 - **Daily usage limit** — `AgentRun.objects.filter(user_id, started_at__gte=today)`.
 - **Pause / resume** — `pending_approval_token` is the one-shot UUID required (with `run_id`) on `/decide/`.
 - **History list** — `AgentSession.objects.filter(team_id, user_id).order_by("-last_active_at")[:20]`.
-- **History detail** — joins `session.runs` (filtered to ones with `final_answer_text` OR `error_message`), plus `run.steps` prefetched, with sources reconstructed via `_reconstruct_sources_for_run(run)` for clickable archived citations.
+- **History detail** — joins `session.runs` (filtered to ones with `final_answer_text` OR `error_message`), plus `run.steps` prefetched, with sources reconstructed via `reconstruct_sources_for_run(run)` (in [agent/controller.py](../backend_django/origin/search_engine/agent/controller.py), shared with the `spotlight_answer` chunker) for clickable archived citations.
 - **Eval traces** — when `--judge` is on, every case writes its `tool_results` and judge scores to `agent/evals/runs/<ts>.jsonl`.
 
 ---
