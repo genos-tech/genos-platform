@@ -197,24 +197,22 @@ Add a volume when **any** of these become true:
 
 **How to add it:**
 
-1. `railway open` → `opensearch` → **Settings → Volumes → New Volume**
+1. Ship the entrypoint that makes a volume usable. The `opensearch` service builds from this repo's `docker/opensearch/Dockerfile`, which runs `railway-entrypoint.sh`: it starts as root, `chown`s the data dir to the `opensearch` user (uid 1000), then drops privileges. **This is required** — Railway mounts volumes owned by `root`, but the OpenSearch process runs as 1000, so without the chown the node dies on boot with `AccessDeniedException: /usr/share/opensearch/data/nodes`. (The old `UID=0`/`GID=0` + `chmod` recipe does **not** work: this image's process still runs as 1000, and its stock entrypoint has no `TAKE_FILE_OWNERSHIP` chown.) Make sure the deployed image is on a commit that includes this file.
+
+2. `railway open` → `opensearch` → **Settings → Volumes → New Volume**
    - Mount path: `/usr/share/opensearch/data`
    - Size: start at 5 GB, resize later if needed
 
-2. The `UID=0` / `GID=0` env vars already set in §4.4 should allow the process to write to the root-owned volume. Redeploy and check the logs — if you still see `AccessDeniedException: /usr/share/opensearch/data/nodes`, add this as a custom start command in **Settings → Deploy → Custom Start Command**:
-   ```
-   bash -c "chmod -R 777 /usr/share/opensearch/data && /usr/share/opensearch/opensearch-docker-entrypoint.sh"
-   ```
+3. Redeploy `opensearch`. On boot `railway-entrypoint.sh` chowns the freshly-mounted (root-owned) volume, so the node starts cleanly — confirm the logs reach cluster health `GREEN` with zero `AccessDenied`.
 
-3. The `RagChunk` sync problem (stale tracking records after a container restart) is now handled automatically by `opensearch_setup` — it detects a fresh index and clears stale records so the first reindex after any restart pushes everything correctly.
-
-4. Run a full reindex once after attaching the volume:
+4. The new volume mounts **empty** over the previous ephemeral data, so the index starts empty. Repopulate once from the `backend-django` dashboard shell:
    ```bash
-   # From the Railway dashboard shell on backend-django
-   python manage.py opensearch_reindex
+   python manage.py opensearch_setup     # creates index + alias, clears stale RagChunk
+   python manage.py opensearch_reindex    # full pass
    ```
+   (`opensearch_setup` clearing `RagChunk` on a fresh index is what lets the reindex re-push everything.)
 
-After the volume is attached, deploys no longer wipe the index — incremental reindex picks up only what changed.
+After the volume is attached, restarts and redeploys no longer wipe the index — an OOM-restart or deploy comes back with its data intact, and the incremental cron only picks up what changed.
 
 ### 4.5 frontend
 
