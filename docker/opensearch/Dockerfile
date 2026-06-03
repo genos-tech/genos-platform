@@ -16,3 +16,15 @@ FROM opensearchproject/opensearch:3.6.0
 
 RUN /usr/share/opensearch/bin/opensearch-plugin install --batch analysis-icu \
  && /usr/share/opensearch/bin/opensearch-plugin install --batch analysis-kuromoji
+
+# Persistent-volume support (Railway). Railway mounts volumes owned by
+# root, but OpenSearch runs as uid 1000 and its entrypoint refuses to run
+# as root, so it cannot write to a freshly-mounted (root-owned) volume —
+# startup dies with `AccessDeniedException: .../data/nodes`.
+# `railway-entrypoint.sh` runs as root, chowns the data dir, then drops
+# back to the opensearch user. No effect on local docker-compose (its
+# named volume is already owned by 1000); the chown is idempotent.
+USER root
+COPY railway-entrypoint.sh /railway-entrypoint.sh
+RUN chmod +x /railway-entrypoint.sh
+ENTRYPOINT ["/railway-entrypoint.sh"]
