@@ -136,6 +136,7 @@ railway add --service backend-collab
 
 railway variables --service backend-collab \
   --set "JWT_SECRET=$JWT_SECRET" \
+  --set "DJANGO_BASE_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
   --set "PG_HOST=\${{Postgres.PGHOST}}" \
   --set "PG_PORT=\${{Postgres.PGPORT}}" \
   --set "PG_DATABASE=\${{Postgres.PGDATABASE}}" \
@@ -144,6 +145,14 @@ railway variables --service backend-collab \
 
 railway domain --service backend-collab
 ```
+
+> `DJANGO_BASE_URL` is read by `backend_collab/server.js` for the note
+> role-check gate in `onLoadDocument` (it fetches `<DJANGO_BASE_URL>/note/role/check/`).
+> If it is unset the server falls back to the compose-only host
+> `http://python:8890/api/v2`, which fails with `ENOTFOUND python` on Railway —
+> and because the role check is fail-closed, every `my-note:` / `task-note:` /
+> `chat-note:` document load is rejected. Mind the underscore: collab reads
+> `DJANGO_BASE_URL`, whereas backend-flask (§4.2) reads `DJANGO_BASEURL`.
 
 ### 4.4 opensearch
 
@@ -918,6 +927,7 @@ railway domain --service backend-flask
 railway add --service backend-collab
 railway variables --service backend-collab \
   --set "JWT_SECRET=$JWT_SECRET" \
+  --set "DJANGO_BASE_URL=https://\${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2" \
   --set "PG_HOST=\${{Postgres.PGHOST}}" \
   --set "PG_PORT=\${{Postgres.PGPORT}}" \
   --set "PG_DATABASE=\${{Postgres.PGDATABASE}}" \
