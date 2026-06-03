@@ -838,6 +838,26 @@ To repopulate immediately without waiting on the cron, run a full reindex from t
 python manage.py opensearch_reindex
 ```
 
+### Search returns nothing / wrong mapping (`knowledge_chunks_current` is a concrete index)
+
+Symptom: OpenSearch is up and `_count` shows docs, but Spotlight returns nothing (or search 500s). Cause: a write reached the alias name before `opensearch_setup` created the real index, so `action.auto_create_index` made `knowledge_chunks_current` a **concrete index with a dynamic mapping** — `embedding` becomes `float` (not `knn_vector`), and `team_id` / `acl_user_ids` / `search_text` become `text` (not `keyword`, no `.icu/.ja/.en` analyzers). The hybrid query's kNN clause then errors and the ACL term-filters match nothing, while the real index (`knowledge_chunks_v3`) sits empty because the alias name is taken.
+
+Diagnose from the `backend-django` shell:
+
+```bash
+python manage.py shell -c "from origin.search_engine.opensearch_client import get_client, get_index_alias as A; c=get_client(); a=A(); p=list(c.indices.get_mapping(index=a).values())[0]['mappings']['properties']; print('is_concrete_index:', c.indices.exists(index=a), '| embedding:', p.get('embedding',{}).get('type'), '| team_id:', p.get('team_id',{}).get('type'))"
+```
+
+Healthy is `embedding: knn_vector | team_id: keyword`. If you see `embedding: float | team_id: text`, delete the rogue index and rebuild from the schema:
+
+```bash
+python manage.py shell -c "from origin.search_engine.opensearch_client import get_client; get_client().indices.delete(index='knowledge_chunks_current')"
+python manage.py opensearch_setup --recreate     # builds the v3 index + alias + clears RagChunk
+SEARCH_EMBEDDING_BATCH_SIZE=1 python manage.py opensearch_reindex   # full repopulate (Vertex: 1 input/request)
+```
+
+**Prevention:** the `opensearch-reindexer` now runs `opensearch_setup` before its first write (`railway-reindexer-entrypoint.sh`), so a wiped OpenSearch gets the correct index + alias before any bulk can auto-create a broken one. Belt-and-suspenders: set `action.auto_create_index=false` on the `opensearch` service.
+
 ### Frontend shows blank page / API calls go to `https://api/v2/...`
 
 A `VITE_*` reference variable resolved to empty (service-name mismatch, or domain wasn't generated when the build ran). Bake in the literal domain and redeploy:
