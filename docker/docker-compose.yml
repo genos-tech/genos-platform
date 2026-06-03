@@ -135,7 +135,12 @@ services:
         ipv4_address: ${IP_POSTGRES}
 
   opensearch:
-    image: opensearchproject/opensearch:3.6.0
+    # Custom image: opensearchproject/opensearch:3.6.0 + analysis-icu +
+    # analysis-kuromoji (multilingual BM25). See docker/opensearch/Dockerfile.
+    build:
+      context: ./opensearch
+      dockerfile: Dockerfile
+    image: opensearch-multilingual:3.6.0
     container_name: opensearch
     environment:
       - cluster.name=semantic-search-cluster
