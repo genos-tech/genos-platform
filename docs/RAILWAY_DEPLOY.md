@@ -165,6 +165,10 @@ railway variables --service opensearch \
 > **Volume permissions:** Railway mounts volumes owned by root, but the OpenSearch image runs as user `opensearch` (uid 1000). `UID=0`/`GID=0` tells the entrypoint to run as root so it can write to the volume. This is safe because the service is private-network only.
 >
 > The `-Dperformance_analyzer.*=false` flags disable the PerformanceAnalyzer plugin, which also tries to write to the data directory and floods the logs with `AccessDeniedException` errors on startup.
+>
+> **Heap is the bare minimum.** `-Xms512m -Xmx512m` is tight for OpenSearch 3.x under indexing load. If the reindexer logs `Connection refused` only _some_ ticks, the node is likely OOM-restarting — raise to `-Xms1g -Xmx1g` and give the service ≥2 GB RAM.
+>
+> **Private-network binding (IPv6).** Railway's private network is IPv6-only on legacy environments (and dual-stack on newer ones), but the stock OpenSearch image binds `network.host: 0.0.0.0` (IPv4 only). If `opensearch.railway.internal:9200` is refused/unreachable from `backend-django` or the reindexer, add `--set "network.host=::"` to the variables above and redeploy. See [Railway private networking](https://docs.railway.com/private-networking) and the Troubleshooting section.
 
 **One-time dashboard step** (not scriptable via CLI):
 
@@ -363,9 +367,29 @@ railway variables --service opensearch-reindexer \
   --set "ALLOWED_HOSTS=*" \
   --set "OPENSEARCH_HOST=\${{opensearch.RAILWAY_PRIVATE_DOMAIN}}" \
   --set "OPENSEARCH_PORT=9200" \
-  --set "OPENSEARCH_USE_SSL=false" \
+  --set "OPENSEARCH_USE_SSL=false"
+```
+
+**Embedding provider — must match `backend-django`.** The reindexer writes *document* vectors; `backend-django` embeds the *query* at search time. If the two services use different embedding providers (or different models / dimensions), document and query vectors land in **different embedding spaces** and the semantic / k-NN lane returns noise — only the BM25 keyword lane keeps working. Env vars are **not** shared between services, so you must set the embedding config here too, identical to §4.6. Pick the variant matching `backend-django`:
+
+```bash
+# Vertex (gemini-embedding-001, 1536-dim — drops into the existing index, no recreate)
+railway variables --service opensearch-reindexer \
+  --set "EMBEDDING_PROVIDER=vertex" \
+  --set "GEMINI_USE_VERTEX=true" \
+  --set "GEMINI_PROJECT=your-gcp-project-id" \
+  --set "GEMINI_LOCATION=us-central1" \
+  --set "GEMINI_SERVICE_ACCOUNT_FILE=/tmp/gemini-sa.json" \
+  --set "GEMINI_SA_BASE64=$SA_B64" \
+  --set "SEARCH_EMBEDDING_BATCH_SIZE=1"   # gemini-embedding-001 accepts 1 input/request
+
+# …or OpenAI
+railway variables --service opensearch-reindexer \
+  --set "EMBEDDING_PROVIDER=openai" \
   --set "OPENAI_API_KEY=sk-..."
 ```
+
+> `$SA_B64` is the base64-encoded service-account JSON from §4.6.3 Option B (reuse the same shell session, or re-run the `base64` line). The SA needs `roles/aiplatform.user`. **`EMBEDDING_PROVIDER` defaults to `openai` when unset** — a reindexer with only `OPENAI_API_KEY` set keeps embedding via OpenAI even after `backend-django` is switched to Vertex, which is the most common cause of "the reindexer logs show OpenAI after I moved off it" (see Troubleshooting). After changing the provider, run a full reindex so every chunk is re-embedded under the new model.
 
 **One-time dashboard step:** `railway open` → `opensearch-reindexer` → **Settings → Source**:
 - Root Directory: `/`
@@ -751,6 +775,68 @@ If this prints `None` (instead of `1`), Redis isn't reachable. Check:
 1. `railway variables --service backend-django | grep REDIS_URL` — must be set and use `\${{Redis.REDIS_URL}}`.
 2. `railway status` — confirm the `Redis` service is running, not paused.
 3. The two services share a project (Railway Redis plugins are project-private).
+
+### `opensearch-reindexer` logs show OpenAI calls after you moved embeddings off OpenAI
+
+`EMBEDDING_PROVIDER` defaults to `openai` and is configured **per-service** — switching `backend-django` to Vertex does not change the reindexer. A reindexer with only `OPENAI_API_KEY` set keeps embedding via OpenAI (and starts _failing_ if that key was disabled, so recently-edited content silently stops being indexed). It also means document vectors (written by the reindexer) and query vectors (computed by `backend-django`) land in different embedding spaces, so semantic search returns noise even when indexing "succeeds".
+
+Fix: set the **same** embedding provider on both services (§4.6 and §4.7), then run a full reindex from the dashboard shell so every chunk is re-embedded under the new model:
+
+```bash
+python /app/backend_django/manage.py opensearch_reindex
+```
+
+Confirm the active provider/model from a `backend-django` shell (and again on the reindexer — they must match):
+
+```bash
+python manage.py shell -c "from origin.search_engine.embeddings import get_active_embedding_model_name as m; print(m())"
+```
+
+### `Connection refused` to `opensearch.railway.internal:9200` (reindexer fails, search empty/stale)
+
+`Bulk index reported N errors (success=0)` in the reindexer logs means the cron ran but couldn't write to OpenSearch. The hostname resolved (so it's not DNS) — the `opensearch` service is either down or not listening on the private network. Decide persistent-vs-transient from the **dashboard shell** on `backend-django` (not `railway run`, which can't reach `*.railway.internal`):
+
+```bash
+curl http://opensearch.railway.internal:9200/_cluster/health
+curl http://opensearch.railway.internal:9200/knowledge_chunks_current/_count
+```
+
+- **Transient** — health responds, count > 0, only some ticks error: OpenSearch restarted mid-reindex. The 512 MB heap (§4.4) is tight for OpenSearch 3.x; an OOM-restart drops connections mid-`_bulk`. With the MVP's ephemeral storage the index is also rebuilt after every redeploy, leaving a ≤10-min cold-start window. Raise the heap (`-Xms1g -Xmx1g`, ≥2 GB RAM) and/or attach a volume (§4.4 Post-MVP).
+- **Persistent** — `curl` itself is refused, count is 0 / every tick errors: the node isn't reachable on the private network at all. Railway private networking is IPv6-only (legacy) / dual-stack (new), but the stock image binds `network.host: 0.0.0.0` (IPv4 only), so connections over the IPv6 `*.railway.internal` address are refused. Bind IPv6 and redeploy:
+
+```bash
+railway variables --service opensearch --set "network.host=::"
+```
+
+  Then re-check `_cluster/health` and read the `opensearch` service logs for OOM / `bind` / bootstrap errors. Ref: [Railway private networking](https://docs.railway.com/private-networking).
+
+### `index_not_found_exception` / `no such index [knowledge_chunks_current]` (404)
+
+OpenSearch is reachable but the index is gone. With the MVP's ephemeral storage an OpenSearch restart/redeploy wipes the index — and `opensearch_setup` only runs in `backend-django`'s boot CMD (`backend_django/Dockerfile`), so an _independent_ OpenSearch restart leaves the index missing until `backend-django` redeploys or you recreate it by hand. The incremental cron can't recover it: it neither creates the index nor (with `--since-minutes`) repopulates older rows.
+
+Recover from the dashboard shell on `backend-django` (after confirming the embedding provider matches §4.7):
+
+```bash
+python manage.py opensearch_setup     # recreates index + alias, clears stale RagChunk rows
+python manage.py opensearch_reindex   # FULL pass (no --since) — repopulates the whole corpus
+```
+
+`opensearch_setup` clearing the `RagChunk` table is essential here: those rows track "already indexed" by content hash, so a reindex against a freshly-wiped index would otherwise see every chunk as "unchanged" and skip it, leaving search empty.
+
+**Durable fix:** attach a persistent volume to the `opensearch` service (§4.4 Post-MVP) so the index survives restarts. Until then, every OpenSearch restart needs the two commands above (or a `backend-django` redeploy followed by a manual full reindex).
+
+### `FileNotFoundError: [Errno 2] No such file or directory: '/tmp/gemini-sa.json'` (reindexer, Vertex)
+
+`EMBEDDING_PROVIDER=vertex` reads its service-account key from a file decoded out of `$GEMINI_SA_BASE64` at container start. That decode lives in the **Dockerfile CMD**, but the `opensearch-reindexer` cron's `startCommand` _replaces_ the CMD — so the key file is never written there and Vertex auth dies with this error. The cron's start command therefore runs through `backend_django/railway-reindexer-entrypoint.sh`, which repeats the decode before the reindex (wired up in `railway-reindexer.toml`). If you still hit this:
+
+1. Confirm `$GEMINI_SA_BASE64` is set **on the `opensearch-reindexer` service** — env vars are not shared between services (§4.7). Without it the wrapper no-ops and the file stays missing.
+2. Confirm the cron's `startCommand` points at the wrapper (`sh /app/backend_django/railway-reindexer-entrypoint.sh --since-minutes 11`), not `manage.py` directly.
+
+To repopulate immediately without waiting on the cron, run a full reindex from the **`backend-django`** dashboard shell — that container _does_ have `/tmp/gemini-sa.json` (its Dockerfile CMD decoded it at boot):
+
+```bash
+python manage.py opensearch_reindex
+```
 
 ### Frontend shows blank page / API calls go to `https://api/v2/...`
 
