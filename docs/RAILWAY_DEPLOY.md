@@ -197,13 +197,13 @@ Add a volume when **any** of these become true:
 
 **How to add it:**
 
-1. Ship the entrypoint that makes a volume usable. The `opensearch` service builds from this repo's `docker/opensearch/Dockerfile`, which runs `railway-entrypoint.sh`: it starts as root, `chown`s the data dir to the `opensearch` user (uid 1000), then drops privileges. **This is required** — Railway mounts volumes owned by `root`, but the OpenSearch process runs as 1000, so without the chown the node dies on boot with `AccessDeniedException: /usr/share/opensearch/data/nodes`. (The old `UID=0`/`GID=0` + `chmod` recipe does **not** work: this image's process still runs as 1000, and its stock entrypoint has no `TAKE_FILE_OWNERSHIP` chown.) Make sure the deployed image is on a commit that includes this file.
+1. Ship the entrypoint that makes a volume usable. The `opensearch` service builds from this repo's `docker/opensearch/Dockerfile`, whose baked-in entrypoint starts as root, `chown`s the data dir to the `opensearch` user (uid 1000), then drops privileges. **This is required** — Railway mounts volumes owned by `root`, but the OpenSearch process runs as 1000, so without the chown the node dies on boot with `AccessDeniedException: /usr/share/opensearch/data/nodes`. (The old `UID=0`/`GID=0` + `chmod` recipe does **not** work: this image's process still runs as 1000, and its stock entrypoint has no `TAKE_FILE_OWNERSHIP` chown.) Make sure the deployed `opensearch` image is on a commit that includes this Dockerfile.
 
 2. `railway open` → `opensearch` → **Settings → Volumes → New Volume**
    - Mount path: `/usr/share/opensearch/data`
    - Size: start at 5 GB, resize later if needed
 
-3. Redeploy `opensearch`. On boot `railway-entrypoint.sh` chowns the freshly-mounted (root-owned) volume, so the node starts cleanly — confirm the logs reach cluster health `GREEN` with zero `AccessDenied`.
+3. Redeploy `opensearch`. On boot the image's entrypoint chowns the freshly-mounted (root-owned) volume, so the node starts cleanly — confirm the logs reach cluster health `GREEN` with zero `AccessDenied`.
 
 4. The new volume mounts **empty** over the previous ephemeral data, so the index starts empty. Repopulate once from the `backend-django` dashboard shell:
    ```bash
