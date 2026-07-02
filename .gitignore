@@ -5,6 +5,8 @@
 
 # System
 .env
+.env.local
+.env.*.local
 .venv
 
 # Test / coverage artifacts
