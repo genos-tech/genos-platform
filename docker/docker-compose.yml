@@ -218,7 +218,9 @@ services:
       #                       /api/v3/... to it.
       VITE_API_BASE_URL: http://localhost:8890/api/v2
       VITE_DJANGO_URL: http://localhost:8890
-      VITE_MEDIA_ROOT_DJANGO: http://localhost:8890
+      # Django serves uploads under MEDIA_URL (/media/) and the API returns bare
+      # storage paths (e.g. user_profiles/<id>/x.jpg), so this MUST end in /media.
+      VITE_MEDIA_ROOT_DJANGO: http://localhost:8890/media
       VITE_WS_BASE_URL: http://localhost:8889
       VITE_COLLAB_URL: ws://localhost:8891
       VITE_VAPID_PUBLIC_KEY: ${WEBPUSH_VAPID_PUBLIC_KEY:-}
