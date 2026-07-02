@@ -1,158 +1,60 @@
-version: "3.8"
+# Local full-stack dev environment for the SPLIT repos (multi-repo).
+#
+# Unlike the monorepo docker-compose.yml (kept alongside for reference), this
+# file expects the five repos checked out as siblings under ~/git/genos-split/
+# and bind-mounts each service's source for hot reload. App deps install into
+# system python / an anonymous node_modules volume, so live edits don't shadow
+# them.
+#
+# Usage:
+#   cd genos-platform/docker
+#   cp .env.local.example .env.local        # then edit as needed
+#   docker compose -f docker-compose.local.yml --env-file .env.local up --build
+#
+# Recommended first run (bring up the data tier alone, confirm healthy):
+#   docker compose -f docker-compose.local.yml --env-file .env.local up -d pg opensearch redis opensearch-dashboards
+#
+# Then add the app tier (api first — everything depends on it):
+#   docker compose -f docker-compose.local.yml --env-file .env.local up api sockets collab frontend
+#
+# Ports (host -> container): frontend 3000, sockets 8889, api 8890,
+# collab 8891, postgres 15432->5432, opensearch 9200/9600, dashboards 5601,
+# redis 16379->6379.
 
 services:
-  frontend:
-    build:
-      context: ./react
-      dockerfile: Dockerfile
-    container_name: react
-    ports:
-      - "3000:3000"
-    depends_on:
-      - backend
-    volumes:
-      - ${GIT_HOME}/frontend:/app
-    networks:
-      shared-network:
-        ipv4_address: ${IP_FRONTEND}
-
-  backend:
-    build:
-      context: ./python
-      dockerfile: Dockerfile
-    init: true
-    container_name: "python"
-    tty: true
-    privileged: true
-    ports:
-      - "8889:8889"
-      - "8890:8890"
-    volumes:
-      - ${GIT_HOME}/backend:/home/flask
-      - ${GIT_HOME}/backend_django:/home/django
-      - ${GCP_SA_KEY}:/run/secrets/gemini-sa.json:ro
-    environment:
-      # Search engine — picked up by origin/search_engine.
-      OPENSEARCH_INDEX: ${OPENSEARCH_INDEX}
-      OPENSEARCH_HOST: opensearch
-      OPENSEARCH_PORT: "9200"
-
-      # Embedding
-      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER}
-      # OpenAI
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_EMBEDDING_MODE: ${OPENAI_EMBEDDING_MODEL}
-      OPENAI_EMBEDDING_DIMENSION: ${OPENAI_EMBEDDING_DIMENSIONS}
-      # Google(Gemini)
-      GEMINI_SERVICE_ACCOUNT_FILE: "/run/secrets/gemini-sa.json"
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_USE_VERTEX: ${GEMINI_USE_VERTEX}
-      GCP_SA_KEY: ${GCP_SA_KEY}
-      GEMINI_PROJECT: ${GEMINI_PROJECT}
-      GEMINI_LOCATION: ${GEMINI_LOCATION}
-      GEMINI_MODEL: ${GEMINI_MODEL}
-      VERTEX_EMBEDDING_MODEL: ${VERTEX_EMBEDDING_MODEL}
-      VERTEX_EMBEDDING_DIMENSIONS: ${VERTEX_EMBEDDING_DIMENSIONS}
-
-      # LLM
-      LLM_PROVIDER: ${LLM_PROVIDER}
-      # Claude
-      CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
-      CLAUDE_MODEL: ${CLAUDE_MODEL}
-      CLAUDE_MAX_TOKENS: ${CLAUDE_MAX_TOKENS}
-
-      # Tavily for web search
-      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
-
-      # Backend other
-      REDIS_URL: "redis://redis:6379/1"
-
-      # Email
-      EMAIL_BACKEND: ${EMAIL_BACKEND:-}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
-      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-}
-
-      # OAuth (Google + GitHub). Empty defaults so dev still boots
-      # without the credentials; the OAuth views return 503 with a
-      # clear message if a flow is attempted while unset.
-      OAUTH_TOKEN_ENCRYPTION_KEY: ${OAUTH_TOKEN_ENCRYPTION_KEY:-}
-      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
-      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
-      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
-      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
-      BACKEND_BASE_URL: ${BACKEND_BASE_URL:-}
-
-      # Web Push (VAPID). Values live in docker/.env (the private key is a
-      # secret — that file is gitignored). The frontend uses the same
-      # public key via VITE_VAPID_PUBLIC_KEY in genos-frontend/.env.local.
-      # Unset => push delivery is simply skipped (in-app stays unaffected).
-      WEBPUSH_VAPID_PUBLIC_KEY: ${WEBPUSH_VAPID_PUBLIC_KEY:-}
-      WEBPUSH_VAPID_PRIVATE_KEY: ${WEBPUSH_VAPID_PRIVATE_KEY:-}
-      WEBPUSH_VAPID_ADMIN_EMAIL: ${WEBPUSH_VAPID_ADMIN_EMAIL:-}
-    networks:
-      shared-network:
-        ipv4_address: ${IP_BACKEND}
-    depends_on:
-      - pg
-      - opensearch
-      - redis
-
-  collab:
-    build:
-      context: ../backend_collab
-      dockerfile: Dockerfile
-    container_name: collab
-    ports:
-      - "8891:8891"
-    environment:
-      COLLAB_PORT: "8891"
-      JWT_SECRET: "your_secret_key"
-      PG_HOST: pg
-      PG_PORT: "5432"
-      PG_DATABASE: "chat_app"
-      PG_USER: "postgres"
-      PG_PASSWORD: "postgres"
-    depends_on:
-      - pg
-    networks:
-      shared-network:
-        ipv4_address: ${IP_COLLAB}
-
+  # ---- Backing services (unchanged by the split) --------------------------
   pg:
     image: postgres:15
-    container_name: pg
-    volumes:
-      - db-store:/var/lib/postgresql/data
+    container_name: genos-pg
     environment:
-      POSTGRES_USER: "postgres"
-      POSTGRES_PASSWORD: "postgres"
-      POSTGRES_DB: "origin"
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: origin
     ports:
       - "15432:5432"
-    networks:
-      shared-network:
-        ipv4_address: ${IP_POSTGRES}
+    volumes:
+      - db-store:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   opensearch:
-    # Custom image: opensearchproject/opensearch:3.6.0 + analysis-icu +
-    # analysis-kuromoji (multilingual BM25). See docker/opensearch/Dockerfile.
     build:
       context: ./opensearch
       dockerfile: Dockerfile
     image: opensearch-multilingual:3.6.0
-    container_name: opensearch
+    container_name: genos-opensearch
     environment:
       - cluster.name=semantic-search-cluster
       - node.name=opensearch
       - discovery.type=single-node
       - bootstrap.memory_lock=true
       - OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g
-
       # Local development only. Do not use this for production.
       - DISABLE_INSTALL_DEMO_CONFIG=true
       - DISABLE_SECURITY_PLUGIN=true
-
     ulimits:
       memlock:
         soft: -1
@@ -160,46 +62,174 @@ services:
       nofile:
         soft: 65536
         hard: 65536
-
-    volumes:
-      - opensearch-data:/usr/share/opensearch/data
-
     ports:
       - "9200:9200"
       - "9600:9600"
-
-    networks:
-      shared-network:
-        ipv4_address: ${IP_OPENSEARCH}
-
-  redis:
-    image: redis:7-alpine
-    container_name: redis
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
-    ports:
-      - "16379:6379"
-    networks:
-      - shared-network
-    restart: unless-stopped
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      # opensearch image ships bash; a raw TCP probe avoids needing curl.
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9200'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
 
   opensearch-dashboards:
     image: opensearchproject/opensearch-dashboards:3.6.0
-    container_name: opensearch-dashboards
+    container_name: genos-opensearch-dashboards
     environment:
       - OPENSEARCH_HOSTS=["http://opensearch:9200"]
       - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true
     ports:
       - "5601:5601"
     depends_on:
-      - opensearch
-    networks:
-      shared-network:
-        ipv4_address: ${IP_OPENSEARCH_DASHBOARDS}
+      opensearch:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    container_name: genos-redis
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - "16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # ---- Application services (bind-mounted sibling repos, hot reload) -------
+  api:
+    # NOTE: the Dockerfile lives OUTSIDE the build context (context is the repo).
+    # This works under BuildKit (Compose v2 default). If your Docker errors with
+    # "Dockerfile must be within the build context", copy python-dev.Dockerfile
+    # into each repo as Dockerfile.dev and set dockerfile: Dockerfile.dev.
+    build:
+      context: ../../genos-api
+      dockerfile: ../genos-platform/docker/python-dev.Dockerfile
+    container_name: genos-api
+    working_dir: /app
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             (python manage.py opensearch_setup || echo '[compose] opensearch_setup skipped') &&
+             python manage.py runserver 0.0.0.0:8890"
+    environment:
+      DJANGO_DEBUG: "true"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,api"
+      DATABASE_URL: postgres://postgres:postgres@pg:5432/origin
+      DJANGO_SECRET_KEY: dev-only-change-me
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-shared-jwt-secret}
+      REDIS_URL: redis://redis:6379/1
+      OPENSEARCH_HOST: opensearch
+      OPENSEARCH_PORT: "9200"
+      # AI/provider keys are optional — empty defaults let the stack boot; only
+      # the AI/search-embedding features degrade. Fill these in .env.local.
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      # OAuth (Google/GitHub). Empty => the initiate endpoint returns 503.
+      # To enable Google login set GOOGLE_OAUTH_CLIENT_ID/SECRET + a Fernet
+      # OAUTH_TOKEN_ENCRYPTION_KEY in .env (login persists encrypted tokens).
+      # BACKEND_BASE_URL (callback) and FRONTEND_BASE_URL (success bounce)
+      # default to localhost:8890 / localhost:3000, already correct for local.
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
+      OAUTH_TOKEN_ENCRYPTION_KEY: ${OAUTH_TOKEN_ENCRYPTION_KEY:-}
+    volumes:
+      - ../../genos-api:/app
+    ports:
+      - "8890:8890"
+    depends_on:
+      pg:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  sockets:
+    build:
+      context: ../../genos-sockets
+      dockerfile: ../genos-platform/docker/python-dev.Dockerfile
+    container_name: genos-sockets
+    working_dir: /app
+    command: python app.py
+    environment:
+      PORT: "8889"
+      DJANGO_BASEURL: http://api:8890/api/v2
+      # Must equal genos-api's JWT_SECRET_KEY (Django validates the token
+      # Flask forwards).
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-shared-jwt-secret}
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-dev-flask-secret}
+      CORS_ORIGINS: http://localhost:3000
+    volumes:
+      - ../../genos-sockets:/app
+    ports:
+      - "8889:8889"
+    depends_on:
+      - api
+
+  collab:
+    image: node:22-slim
+    container_name: genos-collab
+    working_dir: /app
+    command: sh -c "npm install && node server.js"
+    environment:
+      PORT: "8891"
+      # Same VALUE as genos-api's JWT_SECRET_KEY (note the different name).
+      JWT_SECRET: ${JWT_SECRET_KEY:-dev-shared-jwt-secret}
+      DJANGO_BASE_URL: http://api:8890/api/v2
+      # Same Postgres instance as genos-api (for Yjs doc persistence).
+      PG_HOST: pg
+      PG_PORT: "5432"
+      PG_DATABASE: origin
+      PG_USER: postgres
+      PG_PASSWORD: postgres
+    volumes:
+      - ../../genos-collab:/app
+      - /app/node_modules
+    ports:
+      - "8891:8891"
+    depends_on:
+      pg:
+        condition: service_healthy
+
+  frontend:
+    image: node:22-slim
+    container_name: genos-frontend
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    environment:
+      # macOS bind mounts don't propagate fs events into Linux containers, so
+      # Vite's watcher needs polling or edits won't hot-reload.
+      CHOKIDAR_USEPOLLING: "true"
+      # The browser reaches the backends via published HOST ports, so these
+      # are localhost URLs (not the compose service names). Names verified
+      # against src/vite-env.d.ts + usage.
+      #   VITE_API_BASE_URL = Django host + /api/v2 (axios baseURL; v2 code does
+      #                       `${base}/user/...`, so it MUST include /api/v2).
+      #   VITE_DJANGO_URL   = Django host ROOT (no /api/v*); v3 helpers append
+      #                       /api/v3/... to it.
+      VITE_API_BASE_URL: http://localhost:8890/api/v2
+      VITE_DJANGO_URL: http://localhost:8890
+      VITE_MEDIA_ROOT_DJANGO: http://localhost:8890
+      VITE_WS_BASE_URL: http://localhost:8889
+      VITE_COLLAB_URL: ws://localhost:8891
+      VITE_VAPID_PUBLIC_KEY: ${WEBPUSH_VAPID_PUBLIC_KEY:-}
+    volumes:
+      - ../../genos-frontend:/app
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
 
 volumes:
   db-store:
   opensearch-data:
-
-networks:
-  shared-network:
-    external: true
