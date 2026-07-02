@@ -74,7 +74,7 @@ backend_django/origin/search_engine/
 ### Frontend
 
 ```
-frontend/weikiy/src/
+genos-frontend/src/
 ├── features/spotlight/
 │   ├── types.ts              # SearchResult shape + CHAT_TYPE_CODE map
 │   ├── useSpotlight.ts       # open/close, keyboard, debounced search, onAsk stream
@@ -185,7 +185,7 @@ The system prompt in [`gemini_client.py`](../backend_django/origin/search_engine
 | `task` | `task_id`, `project_id` | `/workspace/tasks/project/${project_id}/task/${task_id}` |
 | `note` | `note_type`, `note_id` | `/workspace/notes` (deep-link follow-up needed — see §8) |
 
-`CHAT_TYPE_CODE` in [`types.ts`](../frontend/weikiy/src/features/spotlight/types.ts) maps the backend string labels (`"dm"`, `"gm"`, `"pm"`, `"mdm"`) to the integer codes used by `useCM.moveToSpecificChat`.
+`CHAT_TYPE_CODE` in [`types.ts`](../genos-frontend/src/features/spotlight/types.ts) maps the backend string labels (`"dm"`, `"gm"`, `"pm"`, `"mdm"`) to the integer codes used by `useCM.moveToSpecificChat`.
 
 ---
 

@@ -26,7 +26,7 @@ Non-goals (deferred):
 
 - **Single column on `TaskMaster`** — `linked_calendar_event_id` (CharField, nullable, max_length=128 — Google event IDs are ~26 chars but spec-wise variable). Optionally store `linked_calendar_id` (defaults `"primary"`).
 - **No DB-side validation of the event ID** — Google's event IDs are opaque strings; we trust whatever the Create API returned.
-- **Backend reuses the existing Calendar pass-through endpoints.** Frontend uses [`features/integrations/services/calendar.ts`](../frontend/weikiy/src/features/integrations/services/calendar.ts) to create / update / fetch. No new backend code beyond the column + serializer field.
+- **Backend reuses the existing Calendar pass-through endpoints.** Frontend uses [`features/integrations/services/calendar.ts`](../genos-frontend/src/features/integrations/services/calendar.ts) to create / update / fetch. No new backend code beyond the column + serializer field.
 - **Where the "Schedule" button lives** — same metadata band as the upcoming PR section from the [Task ↔ PR plan](./17_task_pr_linkage_implementation.md). Both integrations share that real estate.
 - **Time defaults** — if the task has a deadline date but no time, default to a 30-minute block at the start of business hours on the deadline day (configurable via a small util). If the deadline is in the past, default to "tomorrow 09:00". If no deadline at all, default to "now + 1h, 30 min long".
 
@@ -70,13 +70,13 @@ If Google returns 404 (event deleted on their side), surface as `{detail: "event
 
 ## 4. Frontend changes
 
-### 4.1 Time-defaults helper — new `frontend/weikiy/src/features/tasks/utils/scheduleDefaults.ts`
+### 4.1 Time-defaults helper — new `genos-frontend/src/features/tasks/utils/scheduleDefaults.ts`
 
 Pure function `defaultEventTimes(task: TaskProps) → {start: Date, end: Date}` covering the three deadline cases from §2.
 
 ### 4.2 New component — `TaskScheduleSection.tsx`
 
-Lives in [`features/tasks/components/contents/`](../frontend/weikiy/src/features/tasks/components/contents/). Three states keyed off `task.linked_calendar_event_id`:
+Lives in [`features/tasks/components/contents/`](../genos-frontend/src/features/tasks/components/contents/). Three states keyed off `task.linked_calendar_event_id`:
 
 **State A — not linked yet**:
 
@@ -95,7 +95,7 @@ Lives in [`features/tasks/components/contents/`](../frontend/weikiy/src/features
 
 ### 4.3 Event modal — reuse the Calendar tab's modal, lifted out
 
-The new-event modal in [`IntegrationsHome.tsx`](../frontend/weikiy/src/features/integrations/IntegrationsHome.tsx)'s `CalendarTab` is currently inline. Extract it into `frontend/weikiy/src/features/integrations/components/CalendarEventModal.tsx`:
+The new-event modal in [`IntegrationsHome.tsx`](../genos-frontend/src/features/integrations/IntegrationsHome.tsx)'s `CalendarTab` is currently inline. Extract it into `genos-frontend/src/features/integrations/components/CalendarEventModal.tsx`:
 
 ```tsx
 interface Props {
@@ -112,11 +112,11 @@ interface Props {
 
 ### 4.4 Wire into the task detail view
 
-In [`TaskPreview.tsx`](../frontend/weikiy/src/features/tasks/components/contents/TaskPreview.tsx), add `TaskScheduleSection` alongside the other metadata sections (next to the future "Linked PR" block from [17_task_pr_linkage_implementation.md](./17_task_pr_linkage_implementation.md)).
+In [`TaskPreview.tsx`](../genos-frontend/src/features/tasks/components/contents/TaskPreview.tsx), add `TaskScheduleSection` alongside the other metadata sections (next to the future "Linked PR" block from [17_task_pr_linkage_implementation.md](./17_task_pr_linkage_implementation.md)).
 
 ### 4.5 Service additions
 
-In [`features/integrations/services/calendar.ts`](../frontend/weikiy/src/features/integrations/services/calendar.ts):
+In [`features/integrations/services/calendar.ts`](../genos-frontend/src/features/integrations/services/calendar.ts):
 
 ```ts
 export const getEvent = async (

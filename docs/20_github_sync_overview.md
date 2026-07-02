@@ -175,7 +175,7 @@ This means the server-side staleness ceiling is **~0 seconds** after a GitHub st
 
 Two layers:
 
-- **`prStatusCache`** — module-scoped 60s TTL keyed by PR URL ([`frontend/weikiy/src/features/integrations/services/prStatusCache.ts`](../frontend/weikiy/src/features/integrations/services/prStatusCache.ts)). Used by both the PR column badge and the LinkedPrCard.
+- **`prStatusCache`** — module-scoped 60s TTL keyed by PR URL ([`genos-frontend/src/features/integrations/services/prStatusCache.ts`](../genos-frontend/src/features/integrations/services/prStatusCache.ts)). Used by both the PR column badge and the LinkedPrCard.
 - **TaskMainBlock window-focus listeners** — added for the Branches and Links sections so a user who alt-tabs from GitHub back to the app gets a refetch without changing tasks. Listeners are server-cache-respecting (60s); the `?fresh=1` bypass only fires from the manual refresh icons.
 
 There's no push channel from backend → frontend for invalidation. End-to-end staleness for the PR badge is **0–60 seconds** after the webhook fires (server cache: 0s, frontend cache: up to 60s). The TaskMainBlock surfaces narrow that further via focus refetch + manual refresh.
@@ -264,19 +264,19 @@ Both sources are deduped by `html_url`.
 | [`urls/common/urls.py`](../backend_django/origin/urls/common/urls.py) | Routes for the four GitHub endpoints + preference endpoint |
 | [`tests/test_github_*.py`](../backend_django/origin/tests/) | Comprehensive test coverage — see `test_github_webhook.py`, `test_github_webhook_registration.py`, `test_github_pulls_for_task.py`, `test_github_branches_for_task.py`, `test_github_pr_comment_webhook.py`, `test_auto_close_preference.py` |
 
-### Frontend (`frontend/weikiy/src/`)
+### Frontend (`genos-frontend/src/`)
 
 | File | Role |
 |---|---|
-| [`features/integrations/services/github.ts`](../frontend/weikiy/src/features/integrations/services/github.ts) | `loadLinkedBranches`, `loadLinkedPulls`, list/detail PR services |
-| [`features/integrations/services/prStatusCache.ts`](../frontend/weikiy/src/features/integrations/services/prStatusCache.ts) | Module-scoped 60s TTL cache |
-| [`features/integrations/components/LinkedPrCard.tsx`](../frontend/weikiy/src/features/integrations/components/LinkedPrCard.tsx) | Full PR card with hover details |
-| [`features/integrations/components/PrStatusCell.tsx`](../frontend/weikiy/src/features/integrations/components/PrStatusCell.tsx) | Compact PR badge for the task table column |
-| [`features/integrations/utils/prState.ts`](../frontend/weikiy/src/features/integrations/utils/prState.ts) | `derivePrState`, `deriveCiState`, color helpers — shared by card + cell |
-| [`features/tasks/components/contents/base/TaskMainBlock.tsx`](../frontend/weikiy/src/features/tasks/components/contents/base/TaskMainBlock.tsx) | Branch chips + auto-append-to-`task.links` useEffects |
-| [`features/tasks/components/contents/base/sub/TaskActivityFeed.tsx`](../frontend/weikiy/src/features/tasks/components/contents/base/sub/TaskActivityFeed.tsx) | `PrCommentActivityRow` render branch |
-| [`hooks/common/useAutoCloseOnPrMergePreference.tsx`](../frontend/weikiy/src/hooks/common/useAutoCloseOnPrMergePreference.tsx) | Preference hook |
-| [`components/layout/SettingsModal.tsx`](../frontend/weikiy/src/components/layout/SettingsModal.tsx) | `AutoCloseOnPrMergeSection` in the Tasks tab |
+| [`features/integrations/services/github.ts`](../genos-frontend/src/features/integrations/services/github.ts) | `loadLinkedBranches`, `loadLinkedPulls`, list/detail PR services |
+| [`features/integrations/services/prStatusCache.ts`](../genos-frontend/src/features/integrations/services/prStatusCache.ts) | Module-scoped 60s TTL cache |
+| [`features/integrations/components/LinkedPrCard.tsx`](../genos-frontend/src/features/integrations/components/LinkedPrCard.tsx) | Full PR card with hover details |
+| [`features/integrations/components/PrStatusCell.tsx`](../genos-frontend/src/features/integrations/components/PrStatusCell.tsx) | Compact PR badge for the task table column |
+| [`features/integrations/utils/prState.ts`](../genos-frontend/src/features/integrations/utils/prState.ts) | `derivePrState`, `deriveCiState`, color helpers — shared by card + cell |
+| [`features/tasks/components/contents/base/TaskMainBlock.tsx`](../genos-frontend/src/features/tasks/components/contents/base/TaskMainBlock.tsx) | Branch chips + auto-append-to-`task.links` useEffects |
+| [`features/tasks/components/contents/base/sub/TaskActivityFeed.tsx`](../genos-frontend/src/features/tasks/components/contents/base/sub/TaskActivityFeed.tsx) | `PrCommentActivityRow` render branch |
+| [`hooks/common/useAutoCloseOnPrMergePreference.tsx`](../genos-frontend/src/hooks/common/useAutoCloseOnPrMergePreference.tsx) | Preference hook |
+| [`components/layout/SettingsModal.tsx`](../genos-frontend/src/components/layout/SettingsModal.tsx) | `AutoCloseOnPrMergeSection` in the Tasks tab |
 
 ---
 

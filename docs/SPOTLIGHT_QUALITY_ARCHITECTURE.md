@@ -143,7 +143,7 @@ The catalog doc was written against an earlier state of the code, and the archit
 
 2. **`AGENT_MAX_STEPS` defaults to 5**, at [controller.py:1117](../backend_django/origin/search_engine/agent/controller.py) — `int(settings.SEARCH_ENGINE.get("AGENT_MAX_STEPS", 5))` — while [SPOTLIGHT_ARCHITECTURE.md](SPOTLIGHT_ARCHITECTURE.md) §5 states 8. (Env override possible; the *default* is 5.)
 
-3. **Citations are chips-only**, but [SPOTLIGHT_ARCHITECTURE.md](SPOTLIGHT_ARCHITECTURE.md) §4 still describes the removed inline-title link form. [citationUtils.ts:85](../frontend/weikiy/src/features/agentQA/citationUtils.ts) — `rewriteCitations` does `answer.replace(_CITATION_STRIP_PATTERN, "")`, stripping **every** `[type:id]` token; the comment (lines 59–73) records that inline-title rendering was tried and removed as unreadable, so "every source the model cited surfaces in the `SourceChips` row below the answer instead, which is now the single discovery surface."
+3. **Citations are chips-only**, but [SPOTLIGHT_ARCHITECTURE.md](SPOTLIGHT_ARCHITECTURE.md) §4 still describes the removed inline-title link form. [citationUtils.ts:85](../genos-frontend/src/features/agentQA/citationUtils.ts) — `rewriteCitations` does `answer.replace(_CITATION_STRIP_PATTERN, "")`, stripping **every** `[type:id]` token; the comment (lines 59–73) records that inline-title rendering was tried and removed as unreadable, so "every source the model cited surfaces in the `SourceChips` row below the answer instead, which is now the single discovery surface."
 
 **Other load-bearing facts (not drift, but premises the catalog understates):**
 
@@ -161,7 +161,7 @@ The catalog doc was written against an earlier state of the code, and the archit
 
 10. **Abstention already exists as instruction, not as mechanism.** [prompts.py:151](../backend_django/origin/search_engine/agent/prompts.py) rule 6 — "If sources don't contain the answer, say so plainly. Never invent." — and prompts.py:127 ("returned no matches, say so plainly — do NOT invent a citation"). So abstention is a **harden-and-measure** lever, not a from-zero build: what's missing is a *programmatic* retrieval-confidence gate and a *measured* abstention axis (§4.1).
 
-11. **The summarizer seeds the agent.** The thread/note summary endpoints are separate from the agent loop, fingerprint-cached, and entity-preserving — and the resulting summary is appended to `AGENT_SYSTEM_PROMPT` (as `system_extra`) when the user asks a follow-up in the Ask-about-thread / Ask-about-note modals ([threadAsk.ts](../frontend/weikiy/src/i18n/locales/en/threadAsk.ts), [noteAsk.ts](../frontend/weikiy/src/i18n/locales/en/noteAsk.ts), [agentApi.ts](../frontend/weikiy/src/services/agentApi.ts)). So **summary quality propagates into every downstream answer** — which is why §4.8 promotes it to a first-class axis.
+11. **The summarizer seeds the agent.** The thread/note summary endpoints are separate from the agent loop, fingerprint-cached, and entity-preserving — and the resulting summary is appended to `AGENT_SYSTEM_PROMPT` (as `system_extra`) when the user asks a follow-up in the Ask-about-thread / Ask-about-note modals ([threadAsk.ts](../genos-frontend/src/i18n/locales/en/threadAsk.ts), [noteAsk.ts](../genos-frontend/src/i18n/locales/en/noteAsk.ts), [agentApi.ts](../genos-frontend/src/services/agentApi.ts)). So **summary quality propagates into every downstream answer** — which is why §4.8 promotes it to a first-class axis.
 
 ---
 
@@ -295,7 +295,7 @@ Citations are currently chips-only (§3.3) — claim-level attribution was trade
 - *Recommendation:* gate on F1 feedback so you can confirm users prefer inline over chips before investing in the full eval.
 
 **Frontend citation convergence.**
-- *What:* the citation logic is **duplicated** — [citationUtils.ts](../frontend/weikiy/src/features/agentQA/citationUtils.ts) and an inline copy in `SpotlightOverlay.tsx` (citationUtils.ts:5 documents the pending convergence onto `useAgentQA`). Two implementations of the same parsing rule will drift, producing inconsistent citation behavior across surfaces — a quality bug even though it's "just a refactor."
+- *What:* the citation logic is **duplicated** — [citationUtils.ts](../genos-frontend/src/features/agentQA/citationUtils.ts) and an inline copy in `SpotlightOverlay.tsx` (citationUtils.ts:5 documents the pending convergence onto `useAgentQA`). Two implementations of the same parsing rule will drift, producing inconsistent citation behavior across surfaces — a quality bug even though it's "just a refactor."
 - *Axes:* citation precision (consistency).
 - *Measure:* n/a (maintainability prerequisite for D5).
 - *Effort:* the existing `useAgentQA` migration; *Reversibility:* pure refactor.
@@ -455,4 +455,4 @@ Every catalog pattern (A1–F3) → its primary quality axis → its §4 home �
 - Current state, tooling, and the three sibling docs: [SPOTLIGHT_ARCHITECTURE.md](SPOTLIGHT_ARCHITECTURE.md), [SPOTLIGHT_OPTIMIZATION_ROADMAP.md](SPOTLIGHT_OPTIMIZATION_ROADMAP.md), [SPOTLIGHT_FUTURE_ARCHITECTURE.md](SPOTLIGHT_FUTURE_ARCHITECTURE.md) (catalog A1–F3 + foundational-paper references for each pattern).
 - The judge that defines "measurable today": [judge.py](../backend_django/origin/search_engine/agent/evals/judge.py); the assertion substrate: [runner.py](../backend_django/origin/search_engine/agent/evals/runner.py).
 - The agent loop, critique wrapper, and summary seeding: [controller.py](../backend_django/origin/search_engine/agent/controller.py); abstention instruction: [prompts.py](../backend_django/origin/search_engine/agent/prompts.py).
-- Citation rendering (chips-only, duplicated): [citationUtils.ts](../frontend/weikiy/src/features/agentQA/citationUtils.ts).
+- Citation rendering (chips-only, duplicated): [citationUtils.ts](../genos-frontend/src/features/agentQA/citationUtils.ts).

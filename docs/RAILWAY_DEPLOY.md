@@ -10,7 +10,7 @@ One Railway project, 10 services:
 
 | Service                | Root Directory     | Config Path                              | Builder          |
 | ---------------------- | ------------------ | ---------------------------------------- | ---------------- |
-| `frontend`             | `frontend/weikiy`  | _(auto-detected)_                        | Nixpacks (Node)  |
+| `frontend`             | `genos-frontend`  | _(auto-detected)_                        | Nixpacks (Node)  |
 | `backend-flask`        | `/`                | `backend/railway.toml`                   | Nixpacks (Pipenv)|
 | `backend-django`       | `/`                | `backend_django/railway.toml`            | Nixpacks (Pipenv)|
 | `backend-collab`       | `backend_collab`   | _(auto-detected)_                        | Nixpacks (Node)  |
@@ -541,7 +541,7 @@ python manage.py agent_judge_sample --report --alert   # exit 1 if recent half r
 
 | Service                | Root Directory     | Config-as-code Path                        |
 | ---------------------- | ------------------ | ------------------------------------------ |
-| `frontend`             | `frontend/weikiy`  | _(leave blank — auto-detected)_            |
+| `frontend`             | `genos-frontend`  | _(leave blank — auto-detected)_            |
 | `backend-collab`       | `backend_collab`   | _(leave blank — auto-detected)_            |
 | `backend-flask`        | `/`                | `backend/railway.toml`                     |
 | `backend-django`       | `/`                | `backend_django/railway.toml`              |
@@ -739,9 +739,9 @@ A hardcoded string like `opensearch.railway.internal` works at runtime but does 
 
 Services are not pointing at their `railway.toml`. Fix in the dashboard: **Settings → Source → Root Directory + Config-as-code Path** per the table in §5, then redeploy.
 
-### `Error: config file frontend/weikiy/railway.toml does not exist`
+### `Error: config file genos-frontend/railway.toml does not exist`
 
-Path-doubling. Config-as-code Path is relative to Root Directory. If Root Directory is already `frontend/weikiy`, leave Config Path blank. Only services with Root Directory `/` need a Config Path that includes a subdirectory.
+Path-doubling. Config-as-code Path is relative to Root Directory. If Root Directory is already `genos-frontend`, leave Config Path blank. Only services with Root Directory `/` need a Config Path that includes a subdirectory.
 
 ### CORS / WebSocket blocked (`No 'Access-Control-Allow-Origin' header`)
 

@@ -173,7 +173,7 @@ same worker process during the initial handshake. Three options:
    upgrade on the first try ~99% of the time. With `transports=['websocket']`
    forced on the client side, the long-polling phase is skipped entirely
    and sticky sessions are unnecessary. *Verify the React client config
-   in `frontend/weikiy/src/.../socket.ts` before relying on this.*
+   in `genos-frontend/src/.../socket.ts` before relying on this.*
 2. **Single worker per container, multiple replicas (Stage 3).** Each
    container has exactly one Flask process; Railway's load balancer
    pins a TCP connection to a single replica naturally. This is the

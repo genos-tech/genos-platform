@@ -7,7 +7,7 @@ limitations, and how to roll it out to production.
 
 ## Why
 
-The app ships 7 UI languages (`frontend/weikiy/src/i18n/locales/`), but the
+The app ships 7 UI languages (`genos-frontend/src/i18n/locales/`), but the
 search engine that powers **Spotlight** and the **AI Agent** was tuned for
 English only. Two clarifications that shaped the whole design:
 
@@ -16,7 +16,7 @@ English only. Two clarifications that shaped the whole design:
   count — already language-agnostic. The "Japanese has no spaces" issue
   bites at the **BM25 analyzer layer**, where text is broken into searchable
   terms.
-- **The Agent needed no frontend change.** `frontend/weikiy/src/services/agentApi.ts`
+- **The Agent needed no frontend change.** `genos-frontend/src/services/agentApi.ts`
   just sends the query; the Agent's `search_knowledge_base` tool calls the
   backend `search()`. Once `search()` is multilingual, the Agent improves
   automatically.

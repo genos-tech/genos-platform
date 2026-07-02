@@ -85,7 +85,7 @@ services:
 
       # Web Push (VAPID). Values live in docker/.env (the private key is a
       # secret — that file is gitignored). The frontend uses the same
-      # public key via VITE_VAPID_PUBLIC_KEY in frontend/weikiy/.env.local.
+      # public key via VITE_VAPID_PUBLIC_KEY in genos-frontend/.env.local.
       # Unset => push delivery is simply skipped (in-app stays unaffected).
       WEBPUSH_VAPID_PUBLIC_KEY: ${WEBPUSH_VAPID_PUBLIC_KEY:-}
       WEBPUSH_VAPID_PRIVATE_KEY: ${WEBPUSH_VAPID_PRIVATE_KEY:-}

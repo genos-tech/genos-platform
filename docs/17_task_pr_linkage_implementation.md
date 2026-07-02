@@ -75,7 +75,7 @@ is already the right shape. It returns `{pull, combined_status, check_runs}` and
 
 ## 4. Frontend changes
 
-### 4.1 Parser helper — new `frontend/weikiy/src/features/integrations/utils/parsePrUrl.ts`
+### 4.1 Parser helper — new `genos-frontend/src/features/integrations/utils/parsePrUrl.ts`
 
 ```ts
 const PR_URL_RE = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)\/?$/;
@@ -96,7 +96,7 @@ export const parsePrUrl = (url: string | null | undefined): PrRef | null => {
 
 Pure function — testable, reused on both task-edit (validate as user types) and task-view (resolve to API path).
 
-### 4.2 PR-status cache — new `frontend/weikiy/src/features/integrations/services/prStatusCache.ts`
+### 4.2 PR-status cache — new `genos-frontend/src/features/integrations/services/prStatusCache.ts`
 
 A tiny module-scope `Map` keyed by canonical URL with a 60-second TTL. Single getter:
 
@@ -108,7 +108,7 @@ export const getCachedOrFetchPrStatus = async (
 ): Promise<PrStatusPayload | "github_not_connected" | null>;
 ```
 
-Backed by `getPullDetail` from [`features/integrations/services/github.ts`](../frontend/weikiy/src/features/integrations/services/github.ts). Returns `null` on transient failures so the UI can show a "retry" affordance.
+Backed by `getPullDetail` from [`features/integrations/services/github.ts`](../genos-frontend/src/features/integrations/services/github.ts). Returns `null` on transient failures so the UI can show a "retry" affordance.
 
 ### 4.3 New component — `LinkedPrCard.tsx`
 
@@ -131,13 +131,13 @@ Empty / error states:
 
 ### 4.4 Wire into the task detail view
 
-In [`TaskPreview.tsx`](../frontend/weikiy/src/features/tasks/components/contents/TaskPreview.tsx) — there's already a section pattern (`SectionHeader` + `SectionDivider`). Add a "Linked PR" section between the existing task-metadata blocks. Mount only if `task.linked_pr_url` is set; otherwise the section is invisible.
+In [`TaskPreview.tsx`](../genos-frontend/src/features/tasks/components/contents/TaskPreview.tsx) — there's already a section pattern (`SectionHeader` + `SectionDivider`). Add a "Linked PR" section between the existing task-metadata blocks. Mount only if `task.linked_pr_url` is set; otherwise the section is invisible.
 
 In the task-edit UI (wherever the task form is, e.g. `TaskTitleBlock` or `TaskMainBlock`) add an input row labeled "Linked PR (GitHub)" with a paste-friendly text field. Live-validate via `parsePrUrl`; show inline error if the URL is malformed; clear the field to unlink.
 
 ### 4.5 i18n
 
-Add `t.tasks.linkedPr.{header, paste, invalid, connectPrompt, stateOpen, stateDraft, stateMerged, stateClosed, ciPassing, ciFailing, ciPending, ciNone, openOnGithub, lastUpdated}` to [`en/tasks.ts`](../frontend/weikiy/src/i18n/locales/en/tasks.ts).
+Add `t.tasks.linkedPr.{header, paste, invalid, connectPrompt, stateOpen, stateDraft, stateMerged, stateClosed, ciPassing, ciFailing, ciPending, ciNone, openOnGithub, lastUpdated}` to [`en/tasks.ts`](../genos-frontend/src/i18n/locales/en/tasks.ts).
 
 ## 5. UX details
 

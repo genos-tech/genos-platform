@@ -324,7 +324,7 @@ After:   We chose CSS animations over framer-motion [per Bob's spike](task:42).
 - **Mixed legacy** — eval-harness baselines and saved-Q&A notes from before the change use the old token format. Rewriter keeps both paths.
 - **Citation density discipline** — agent has to pick *something* descriptive to put in the brackets; risk of inflating prose ("as discussed in [the thread where Bob raised the concern](chat:dm:5:thread:3)") for citation's sake.
 
-**Cost**: System-prompt rewrite (teach the agent the new format + give 3-4 in-prompt examples) + rewriter change in two places ([citationUtils.ts](../frontend/weikiy/src/features/agentQA/citationUtils.ts) + the inline copy in [SpotlightOverlay.tsx](../frontend/weikiy/src/features/spotlight/SpotlightOverlay.tsx)) + a new eval case class measuring (i) citation rate, (ii) faithfulness of the bracket prose to the linked source.
+**Cost**: System-prompt rewrite (teach the agent the new format + give 3-4 in-prompt examples) + rewriter change in two places ([citationUtils.ts](../genos-frontend/src/features/agentQA/citationUtils.ts) + the inline copy in [SpotlightOverlay.tsx](../genos-frontend/src/features/spotlight/SpotlightOverlay.tsx)) + a new eval case class measuring (i) citation rate, (ii) faithfulness of the bracket prose to the linked source.
 
 **Effort**: 1-2 weeks. Prompt change is fast (~1 day); the time goes into the eval — measuring whether the model reliably puts honest descriptive prose in the brackets vs hallucinated framings.
 

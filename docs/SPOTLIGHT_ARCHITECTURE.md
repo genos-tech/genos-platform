@@ -11,7 +11,7 @@ Cmd-K (or Ctrl-K on non-mac) opens a translucent overlay that does two things in
 - **Pure search (typeahead)** — every keystroke fires a debounced cross-workspace search across chats, tasks, notes, and collected past AI answers (a question the team has already asked resurfaces instantly — see §7 *Answer reuse*). No LLM, no cost, sub-300ms.
 - **AI ask (agent)** — press Enter and the same input becomes a question to Genos AI. The backend runs a multi-step tool-using LLM loop, streams events back, and renders a cited answer with clickable inline citations.
 
-The overlay lives in [SpotlightOverlay.tsx](../frontend/weikiy/src/features/spotlight/SpotlightOverlay.tsx); its state machine and SSE plumbing live in [useSpotlight.ts](../frontend/weikiy/src/features/spotlight/useSpotlight.ts).
+The overlay lives in [SpotlightOverlay.tsx](../genos-frontend/src/features/spotlight/SpotlightOverlay.tsx); its state machine and SSE plumbing live in [useSpotlight.ts](../genos-frontend/src/features/spotlight/useSpotlight.ts).
 
 ---
 
@@ -197,11 +197,11 @@ User types question, presses Enter
 
 ## 4. Frontend layer (what runs in the browser)
 
-All paths below are under `frontend/weikiy/src/features/spotlight/`.
+All paths below are under `genos-frontend/src/features/spotlight/`.
 
 ### Components
 
-- **[SpotlightOverlay.tsx](../frontend/weikiy/src/features/spotlight/SpotlightOverlay.tsx)** — the React tree. Renders the sheet, the input row (with SearchIcon + input + usage pill + Ask + History icon), the `ConversationPanel` (renders live turns OR history view), and the search-results scroll list. Layout flips via CSS `order`: in agent mode, conversation panel takes the top of the sheet, input row sits at the bottom (chat-style).
+- **[SpotlightOverlay.tsx](../genos-frontend/src/features/spotlight/SpotlightOverlay.tsx)** — the React tree. Renders the sheet, the input row (with SearchIcon + input + usage pill + Ask + History icon), the `ConversationPanel` (renders live turns OR history view), and the search-results scroll list. Layout flips via CSS `order`: in agent mode, conversation panel takes the top of the sheet, input row sits at the bottom (chat-style).
 
 - **`ConversationPanel`** (inside the same file) — scrollable region above the input in agent mode. Three render modes driven by `historyMode`:
   - `"closed"` → live turns + in-flight ask
@@ -210,13 +210,13 @@ All paths below are under `frontend/weikiy/src/features/spotlight/`.
 
 - **`TurnView` / `HistoryArchiveTurn`** — one Q&A unit. Both share `_markdownAnswerSx(isDark)` for typography and the `CitationLink` markdown anchor override so live and archived answers render identically.
 
-- **[SpotlightResultItem.tsx](../frontend/weikiy/src/features/spotlight/SpotlightResultItem.tsx)** — one row in the typeahead results. A `spotlight_answer` row (a collected past answer) gets a distinct icon/label.
+- **[SpotlightResultItem.tsx](../genos-frontend/src/features/spotlight/SpotlightResultItem.tsx)** — one row in the typeahead results. A `spotlight_answer` row (a collected past answer) gets a distinct icon/label.
 
 - **Previous-answer reuse** — a `spotlight_answer` result has no entity page to navigate to; clicking it calls `useSpotlight.showStoredAnswer`, which injects the stored `answer_text` + `answer_sources` into `ask` so the existing `TurnView` renders the past Q&A — with clickable inline citations and source chips — without a network call. See §7 *Answer reuse*.
 
 ### State (the hook)
 
-**[useSpotlight.ts](../frontend/weikiy/src/features/spotlight/useSpotlight.ts)** owns:
+**[useSpotlight.ts](../genos-frontend/src/features/spotlight/useSpotlight.ts)** owns:
 
 ```
 ask        — in-flight turn: { isStreaming, answer, answerSources, toolEvents,
@@ -241,7 +241,7 @@ Key behaviors:
 
 ### API client
 
-**[agentApi.ts](../frontend/weikiy/src/services/agentApi.ts)** — typed wrappers around fetch:
+**[agentApi.ts](../genos-frontend/src/services/agentApi.ts)** — typed wrappers around fetch:
 
 - `askAgentStream(...)`           → POST /agent/ask/, dispatches NDJSON events to handlers
 - `decideAgent(...)`              → POST /agent/decide/, also NDJSON (resumes a paused run)
@@ -261,7 +261,7 @@ The frontend `rewriteCitations(answer, sourcesById, ts)` (in SpotlightOverlay.ts
 [*Entity Title*](spotlight-citation:task:123)
 ```
 
-Then ReactMarkdown's `components={{ a: CitationLink }}` override picks up the `spotlight-citation:` href and renders a clickable button that calls `onPreview(source)` — opening the existing [UrlLinkModal](../frontend/weikiy/src/components/modals/UrlLinkModal.tsx) on top of Spotlight (z-index bumped to 13200 so it sits above the overlay backdrop at 13100). Unresolved tokens are left as literal `[task:123]` text.
+Then ReactMarkdown's `components={{ a: CitationLink }}` override picks up the `spotlight-citation:` href and renders a clickable button that calls `onPreview(source)` — opening the existing [UrlLinkModal](../genos-frontend/src/components/modals/UrlLinkModal.tsx) on top of Spotlight (z-index bumped to 13200 so it sits above the overlay backdrop at 13100). Unresolved tokens are left as literal `[task:123]` text.
 
 The same rewriter machinery now powers the History archive view too — sources are reconstructed server-side from `AgentStep.result_json` so archived citations are clickable just like live ones.
 
@@ -647,17 +647,17 @@ The phase docs cover the per-feature implementation details — start with the o
 1. Add a chunker in [chunkers/](../backend_django/origin/search_engine/chunkers/) producing `Chunk` dicts with `entity_type="<new>"` and ACL fields.
 2. Update `_build_filter` in [search.py](../backend_django/origin/search_engine/search.py) to add the per-type visibility clause.
 3. Add a backend signal handler (or batch reindex step) that triggers `ingestion.upsert_chunks(...)` on model changes.
-4. Extend the `EntityType` union in [frontend/...spotlight/types.ts](../frontend/weikiy/src/features/spotlight/types.ts) and add chip / icon branches.
+4. Extend the `EntityType` union in [frontend/...spotlight/types.ts](../genos-frontend/src/features/spotlight/types.ts) and add chip / icon branches.
 5. (Optional) Add a `fetch_<entity>` tool so the agent can introspect them.
 
 **"I want to add a new event type to the SSE stream"**
 1. Add an `emit({...})` call in [controller.py](../backend_django/origin/search_engine/agent/controller.py) at the right point.
 2. Document the shape at the top of [agent_views.py](../backend_django/origin/search_engine/agent_views.py).
-3. Add a new variant to the `AgentEvent` discriminated union in [agentApi.ts](../frontend/weikiy/src/services/agentApi.ts).
-4. Add a handler in `buildStreamHandlers` in [useSpotlight.ts](../frontend/weikiy/src/features/spotlight/useSpotlight.ts).
-5. Render it in [SpotlightOverlay.tsx](../frontend/weikiy/src/features/spotlight/SpotlightOverlay.tsx).
+3. Add a new variant to the `AgentEvent` discriminated union in [agentApi.ts](../genos-frontend/src/services/agentApi.ts).
+4. Add a handler in `buildStreamHandlers` in [useSpotlight.ts](../genos-frontend/src/features/spotlight/useSpotlight.ts).
+5. Render it in [SpotlightOverlay.tsx](../genos-frontend/src/features/spotlight/SpotlightOverlay.tsx).
 
 **"I want to change how citations render"**
 1. Backend: edit the citation instruction in [prompts.py](../backend_django/origin/search_engine/agent/prompts.py) rule 5.
-2. Frontend: edit `rewriteCitations` / `CitationLink` / the regex `CITATION_PATTERN` in [SpotlightOverlay.tsx](../frontend/weikiy/src/features/spotlight/SpotlightOverlay.tsx) — keep `_INLINE_CITATION_RE` in controller.py in sync.
+2. Frontend: edit `rewriteCitations` / `CitationLink` / the regex `CITATION_PATTERN` in [SpotlightOverlay.tsx](../genos-frontend/src/features/spotlight/SpotlightOverlay.tsx) — keep `_INLINE_CITATION_RE` in controller.py in sync.
 3. Update [evals/runner.py](../backend_django/origin/search_engine/agent/evals/runner.py) `_CITATION_RE` so eval assertions use the same shape.

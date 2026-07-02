@@ -19,7 +19,7 @@ django.core.exceptions.ValidationError: ['"null" is not a valid UUID.']
 
 …firing on every team-scoped history endpoint (`/dm/history/`, `/gm/history/`, `/pm/history/`, `/mdm/history/`, `/inbox/`, `/team/getTeamMembers/`, `/chat/activity/history/`, `/project/projects/`) when the frontend invoked them with `team_id=` or `team_id=null` before `myself.teamId` was hydrated.
 
-The OAuth flow exposed it loudly because new OAuth users land on `/workspace/*` with no team yet. The email/password flow side-steps it by routing through `/jointeam` first — but the race window still exists for the email flow when a user is in the middle of switching teams. The Project endpoint was already patched at the frontend service layer ([`loadTeamProjects.ts`](../frontend/weikiy/src/features/tasks/services/loadTeamProjects.ts)); the rest still crash.
+The OAuth flow exposed it loudly because new OAuth users land on `/workspace/*` with no team yet. The email/password flow side-steps it by routing through `/jointeam` first — but the race window still exists for the email flow when a user is in the middle of switching teams. The Project endpoint was already patched at the frontend service layer ([`loadTeamProjects.ts`](../genos-frontend/src/features/tasks/services/loadTeamProjects.ts)); the rest still crash.
 
 ### What to do
 
@@ -74,10 +74,10 @@ Endpoints to patch (search for `team=team_id` and `team_id=team_id` filters):
 - [`origin/views/common/team_views.py`](../backend_django/origin/views/common/team_views.py) — `GetTeamMembersView`
 - [`origin/views/project/prj_views.py`](../backend_django/origin/views/project/prj_views.py) — `ProjectsView` (already partly handled at the frontend layer, but the backend gate is still missing)
 
-**Frontend** — each service that calls a team-scoped endpoint should early-return when `teamId` is missing, mirroring the pattern shipped in [`loadTeamProjects.ts`](../frontend/weikiy/src/features/tasks/services/loadTeamProjects.ts). Grep for `team_id=${` template literals in `frontend/weikiy/src/`:
+**Frontend** — each service that calls a team-scoped endpoint should early-return when `teamId` is missing, mirroring the pattern shipped in [`loadTeamProjects.ts`](../genos-frontend/src/features/tasks/services/loadTeamProjects.ts). Grep for `team_id=${` template literals in `genos-frontend/src/`:
 
 ```sh
-grep -rn 'team_id=\${' frontend/weikiy/src/
+grep -rn 'team_id=\${' genos-frontend/src/
 ```
 
 Each match is a candidate for the same `if (!myself.teamId) return;` guard at the top of the service function.
@@ -95,7 +95,7 @@ Each match is a candidate for the same `if (!myself.teamId) return;` guard at th
 
 ### Why
 
-Several keys were added to [`en/admin.ts`](../frontend/weikiy/src/i18n/locales/en/admin.ts) and [`en/sidebar.ts`](../frontend/weikiy/src/i18n/locales/en/sidebar.ts) in the recent sessions without being translated into the other 6 locales (ja, es, fr, zh, ar, hi). The runtime falls back to English via [`getMessages.ts`](../frontend/weikiy/src/i18n/getMessages.ts)'s `deepMerge`, so nothing's broken — but a Japanese user signing up will see English "Continue with Google", "Verify password requirements", etc., mid-translation. Inconsistent.
+Several keys were added to [`en/admin.ts`](../genos-frontend/src/i18n/locales/en/admin.ts) and [`en/sidebar.ts`](../genos-frontend/src/i18n/locales/en/sidebar.ts) in the recent sessions without being translated into the other 6 locales (ja, es, fr, zh, ar, hi). The runtime falls back to English via [`getMessages.ts`](../genos-frontend/src/i18n/getMessages.ts)'s `deepMerge`, so nothing's broken — but a Japanese user signing up will see English "Continue with Google", "Verify password requirements", etc., mid-translation. Inconsistent.
 
 ### Keys that need translations
 
@@ -110,7 +110,7 @@ Audit `git diff` on the i18n files since the OAuth/password-reset/signup-strengt
 
 ### What to do
 
-For each of the 6 locale `index.ts` files at [`src/i18n/locales/{ja,es,fr,zh,ar,hi}/index.ts`](../frontend/weikiy/src/i18n/locales/), add the missing keys at the same paths. Existing strings in the surrounding namespaces are good references for tone/register per language.
+For each of the 6 locale `index.ts` files at [`src/i18n/locales/{ja,es,fr,zh,ar,hi}/index.ts`](../genos-frontend/src/i18n/locales/), add the missing keys at the same paths. Existing strings in the surrounding namespaces are good references for tone/register per language.
 
 Pragmatic approach: machine-translate via your tool of choice, then spot-check the auth-flow strings since they're the most user-facing. The 6 locales have ~similar surface area for these new strings — total work is maybe 30-50 string-pairs per language.
 
@@ -168,7 +168,7 @@ class PasswordResetRequestView(APIView):
     ...
 ```
 
-DRF responds with 429 when throttled. The frontend's [`requestPasswordReset`](../frontend/weikiy/src/features/admin/services/passwordReset.ts) currently treats anything outside 2xx as a generic error — that's fine; the user message stays "If that email is registered, you'll receive a reset link" so we don't even need to distinguish "throttled" from "ok" in the UI. The throttle silently caps real abuse and a legitimate user trying twice in a minute just sees the same generic success message.
+DRF responds with 429 when throttled. The frontend's [`requestPasswordReset`](../genos-frontend/src/features/admin/services/passwordReset.ts) currently treats anything outside 2xx as a generic error — that's fine; the user message stays "If that email is registered, you'll receive a reset link" so we don't even need to distinguish "throttled" from "ok" in the UI. The throttle silently caps real abuse and a legitimate user trying twice in a minute just sees the same generic success message.
 
 ### Verification
 

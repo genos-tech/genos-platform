@@ -133,7 +133,7 @@ user = User(
 
 ## 4. Frontend changes
 
-### 4.1 Signup form — [`SignUpForm.tsx`](../frontend/weikiy/src/features/admin/components/SignUpForm.tsx)
+### 4.1 Signup form — [`SignUpForm.tsx`](../genos-frontend/src/features/admin/components/SignUpForm.tsx)
 
 The existing `_signup` function calls `signUp(...)` then `navigate("/")`. The new shape:
 
@@ -143,23 +143,23 @@ The existing `_signup` function calls `signUp(...)` then `navigate("/")`. The ne
 
 ### 4.2 New page — `/verify-email`
 
-New file `frontend/weikiy/src/features/admin/components/VerifyEmailHandler.tsx`. On mount:
+New file `genos-frontend/src/features/admin/components/VerifyEmailHandler.tsx`. On mount:
 
 - Read `?token=...` from URL.
 - Call `GET /api/v2/user/verify-email/?token=<token>`.
 - On 200: render "Your email is verified. Sign in to continue" → "Sign in" button → `/signin`.
 - On 400 (`invalid_or_expired`): render "This link is invalid or has expired" → "Resend verification email" (re-prompts for email) → "Back to sign-in".
 
-Route in [`main.tsx`](../frontend/weikiy/src/main.tsx), outside both guards (same level as `/oauth/success`), since the user isn't signed in.
+Route in [`main.tsx`](../genos-frontend/src/main.tsx), outside both guards (same level as `/oauth/success`), since the user isn't signed in.
 
 ### 4.3 Sign-in form — handle `email_not_verified` error
 
-When `signIn(...)` at [`SignInForm.tsx`](../frontend/weikiy/src/features/admin/components/SignInForm.tsx) returns a 400 with `detail === "email_not_verified"`:
+When `signIn(...)` at [`SignInForm.tsx`](../genos-frontend/src/features/admin/components/SignInForm.tsx) returns a 400 with `detail === "email_not_verified"`:
 
 - Render the existing error Alert with a friendlier message: "Your email isn't verified yet. Check your inbox for the link, or **resend** the email."
 - "Resend" is a button that calls `POST /api/v2/user/verify-email/resend/` with the email the user just tried to sign in with. On success: "Sent! Check your inbox."
 
-### 4.4 New service — `frontend/weikiy/src/features/admin/services/emailVerification.ts`
+### 4.4 New service — `genos-frontend/src/features/admin/services/emailVerification.ts`
 
 Mirrors the password-reset service shape:
 
@@ -168,7 +168,7 @@ export const verifyEmail = async (token: string, setErrorMessage?: (m: string) =
 export const resendVerificationEmail = async (email: string, setErrorMessage?: (m: string) => void): Promise<boolean>;
 ```
 
-### 4.5 i18n — [`en/admin.ts`](../frontend/weikiy/src/i18n/locales/en/admin.ts)
+### 4.5 i18n — [`en/admin.ts`](../genos-frontend/src/i18n/locales/en/admin.ts)
 
 Add `t.admin.auth.emailVerification.{title, subtitle, resend, resendSent, signInPrompt, invalidToken, missingToken, backToSignIn, ...}`. Add `t.admin.auth.signIn.emailNotVerified.{message, resendButton}` and `t.admin.auth.signUp.afterSubmit.{title, body, resend}`.
 
@@ -179,7 +179,7 @@ Email templates: `templates/emails/email_verification.{txt,html}` — same inlin
 - **Grace period** (sign in for N days while we nag you to verify). Adds state-machine complexity; revisit if MVP user friction is high.
 - **Verification-on-email-change.** If a user updates their email in profile settings, we should re-verify. Skip until profile email-edit is a real feature.
 - **Bulk admin re-verification** for backfilled accounts. Not needed since we have no existing email-password users yet.
-- **Translations for the 6 non-English locales** — will fall back to English at runtime per [`getMessages.ts`](../frontend/weikiy/src/i18n/getMessages.ts). Add as a parity follow-up after merge.
+- **Translations for the 6 non-English locales** — will fall back to English at runtime per [`getMessages.ts`](../genos-frontend/src/i18n/getMessages.ts). Add as a parity follow-up after merge.
 
 ## 6. Verification
 

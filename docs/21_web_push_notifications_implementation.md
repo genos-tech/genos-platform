@@ -70,7 +70,7 @@ notify a user when the app tab is **closed**.
 - `tests/test_webpush.py` — 13 tests (gating matrix, presence, deep-link
   URL, dispatch decision matrix).
 
-### Frontend (`frontend/weikiy`)
+### Frontend (`genos-frontend`)
 - `public/sw.js` — minimal hand-written service worker: `push` →
   `showNotification` (supports `icon`, `image`, `actions`,
   `requireInteraction`, `silent`, `tag`); `notificationclick` →
@@ -109,7 +109,7 @@ notify a user when the app tab is **closed**.
    # optional — enables sender-avatar icons on cards:
    WEBPUSH_MEDIA_BASE_URL=http://localhost:8890/media
    ```
-3. Frontend env (`frontend/weikiy/.env.local` — gitignored):
+3. Frontend env (`genos-frontend/.env.local` — gitignored):
    ```
    VITE_VAPID_PUBLIC_KEY=<same public key>
    ```
