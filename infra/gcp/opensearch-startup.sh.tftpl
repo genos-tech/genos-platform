@@ -20,6 +20,9 @@ sysctl -w vm.max_map_count=262144
 docker-credential-gcr configure-docker --registries=${region}-docker.pkg.dev
 
 docker rm -f opensearch 2>/dev/null || true
+# Always pull so a re-created VM gets the current image (a cached tag of the
+# wrong arch — e.g. arm64 pushed from an Apple Silicon dev box — won't run here).
+docker pull ${opensearch_image}
 # Env + ulimits mirror docker-compose's opensearch service. memlock ulimit is
 # REQUIRED because bootstrap.memory_lock=true — without it OpenSearch won't boot.
 docker run -d --name opensearch --restart always \
