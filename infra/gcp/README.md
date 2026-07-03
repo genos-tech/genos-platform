@@ -108,11 +108,15 @@ tags** — after bootstrap, ship new revisions with `gcloud run deploy genos-<sv
 `deploy_service_account` + `wif_provider` outputs). Terraform stays the source of
 truth for infra, not for the app version.
 
-## Verify
-```bash
-curl -sS "$(terraform output -raw api_url)/api/v2/health/"   # or any lightweight endpoint
-open "$(terraform output -raw frontend_url)"                 # run a Spotlight ask end-to-end
-```
+## Verify — the app must *work*, not just deploy
+
+`terraform validate` can't catch these; check each after apply:
+
+1. **Services up:** `curl -sS "$(terraform output -raw api_url)/..."` returns 200; frontend loads.
+2. **Vertex model + region:** confirm `gemini-3.5-flash` **and** the embedding model are actually served on Vertex in `asia-northeast1`. If a call 404s, set `vertex_location = "us-central1"` and re-apply. (Otherwise PR #5 just trades one 404 for another.)
+3. **Vector search returns hits (the 1536-vs-3072 trap):** after the Vertex reindex, run a real **Spotlight ask** and confirm the `search_knowledge_base` tool comes back with results — a dimension mismatch fails **silently** (empty results, no error). This is the agent's core tool; don't assume it.
+4. **Full agent loop:** ask → multi-step tool use → an **approval-gated write** (e.g. "create a task…") → cited answer.
+
 ```bash
 terraform fmt -check && terraform validate
 ```

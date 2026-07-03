@@ -11,7 +11,10 @@ locals {
     "artifactregistry.googleapis.com",
     "secretmanager.googleapis.com",
     "aiplatform.googleapis.com", # Vertex AI (Gemini + embeddings)
+    "iam.googleapis.com",        # service account creation
     "iamcredentials.googleapis.com",
+    "cloudresourcemanager.googleapis.com", # project IAM bindings
+    "serviceusage.googleapis.com",
     "cloudbuild.googleapis.com",
   ]
 }

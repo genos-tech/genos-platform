@@ -4,6 +4,7 @@
 resource "google_service_account" "run" {
   account_id   = "genos-run"
   display_name = "Genos Cloud Run runtime"
+  depends_on   = [google_project_service.enabled]
 }
 
 locals {
@@ -27,6 +28,7 @@ resource "google_project_iam_member" "run" {
 resource "google_service_account" "opensearch" {
   account_id   = "genos-opensearch"
   display_name = "Genos OpenSearch VM"
+  depends_on   = [google_project_service.enabled]
 }
 
 resource "google_project_iam_member" "opensearch" {
@@ -40,6 +42,7 @@ resource "google_project_iam_member" "opensearch" {
 resource "google_service_account" "deploy" {
   account_id   = "genos-deploy"
   display_name = "Genos CI deployer"
+  depends_on   = [google_project_service.enabled]
 }
 
 locals {

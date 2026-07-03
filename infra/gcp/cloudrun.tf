@@ -40,7 +40,21 @@ resource "google_cloud_run_v2_service" "api" {
       image = var.images.api
 
       resources {
-        limits = { cpu = "2", memory = "2Gi" }
+        limits            = { cpu = "2", memory = "2Gi" }
+        startup_cpu_boost = true # full CPU during the migrate/collectstatic boot burst
+      }
+
+      # First boot runs `migrate` + `collectstatic` before gunicorn binds $PORT.
+      # Give it a wide window (~7.5 min) so the revision-create doesn't time out
+      # and roll back the apply. TODO(part-B): move migrate to a Cloud Run Job
+      # and drop it from the serving CMD.
+      startup_probe {
+        tcp_socket {
+          port = 8080
+        }
+        timeout_seconds   = 10
+        period_seconds    = 15
+        failure_threshold = 30
       }
 
       # --- plain env ---
@@ -147,13 +161,16 @@ resource "google_cloud_run_v2_service" "sockets" {
   template {
     service_account = google_service_account.run.email
 
+    # Socket.IO fan-out isn't cross-instance without a Redis adapter, so pin to
+    # a single instance for the demo (events would otherwise misroute). The
+    # agent path (api) is unaffected by this.
     scaling {
       min_instance_count = 1
-      max_instance_count = 4
+      max_instance_count = 1
     }
 
-    # Flask/Socket.IO holds long-lived connections; use CPU-always-allocated
-    # and a long request timeout so websockets aren't culled mid-stream.
+    # Flask/Socket.IO holds long-lived connections; long request timeout so
+    # websockets aren't culled mid-stream.
     timeout = "3600s"
 
     containers {
