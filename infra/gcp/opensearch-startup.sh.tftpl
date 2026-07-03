@@ -16,7 +16,12 @@ chmod 777 "$${MOUNT}"
 sysctl -w vm.max_map_count=262144
 
 # Authenticate Docker to Artifact Registry via the VM service account (COS
-# ships docker-credential-gcr; no key file needed).
+# ships docker-credential-gcr; no key file needed). COS has a READ-ONLY root
+# fs, so /root/.docker isn't writable — point HOME/DOCKER_CONFIG at /home
+# (writable) or configure-docker/pull fail with "read-only file system".
+export HOME=/home/genos
+export DOCKER_CONFIG=/home/genos/.docker
+mkdir -p "$${DOCKER_CONFIG}"
 docker-credential-gcr configure-docker --registries=${region}-docker.pkg.dev
 
 docker rm -f opensearch 2>/dev/null || true
