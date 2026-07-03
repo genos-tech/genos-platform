@@ -50,6 +50,7 @@ locals {
     "roles/run.admin",               # deploy new Cloud Run revisions
     "roles/artifactregistry.writer", # push images
     "roles/cloudbuild.builds.editor",
+    "roles/aiplatform.user",         # CI eval gate calls Vertex (embeddings + Gemini) via WIF — same path as prod
   ]
 }
 
