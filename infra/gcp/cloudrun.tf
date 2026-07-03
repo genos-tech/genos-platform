@@ -19,9 +19,10 @@ locals {
 # genos-api (Django)                                                          #
 # --------------------------------------------------------------------------- #
 resource "google_cloud_run_v2_service" "api" {
-  name     = "genos-api"
-  location = var.region
-  ingress  = "INGRESS_TRAFFIC_ALL"
+  name                = "genos-api"
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = false # hackathon — allow teardown/recreate
 
   template {
     service_account = google_service_account.run.email
@@ -154,9 +155,10 @@ resource "google_cloud_run_v2_service" "api" {
 # genos-sockets (Flask + Socket.IO)                                           #
 # --------------------------------------------------------------------------- #
 resource "google_cloud_run_v2_service" "sockets" {
-  name     = "genos-sockets"
-  location = var.region
-  ingress  = "INGRESS_TRAFFIC_ALL"
+  name                = "genos-sockets"
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = false # hackathon — allow teardown/recreate
 
   template {
     service_account = google_service_account.run.email
@@ -219,9 +221,10 @@ resource "google_cloud_run_v2_service" "sockets" {
 # genos-collab (Node / Hocuspocus) — persists Yjs docs to Cloud SQL           #
 # --------------------------------------------------------------------------- #
 resource "google_cloud_run_v2_service" "collab" {
-  name     = "genos-collab"
-  location = var.region
-  ingress  = "INGRESS_TRAFFIC_ALL"
+  name                = "genos-collab"
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = false # hackathon — allow teardown/recreate
 
   template {
     service_account = google_service_account.run.email
@@ -296,9 +299,10 @@ resource "google_cloud_run_v2_service" "collab" {
 # service carries no runtime env; the image must be built with prod URLs.     #
 # --------------------------------------------------------------------------- #
 resource "google_cloud_run_v2_service" "frontend" {
-  name     = "genos-frontend"
-  location = var.region
-  ingress  = "INGRESS_TRAFFIC_ALL"
+  name                = "genos-frontend"
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = false # hackathon — allow teardown/recreate
 
   template {
     service_account = google_service_account.run.email
