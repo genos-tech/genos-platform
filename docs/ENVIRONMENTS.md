@@ -78,8 +78,11 @@ Do this when GCP becomes the canonical prod. **Reversible** (see Runbook B).
    Freeze writes on Railway during the cutover window to avoid split-brain.
 2. **Rebuild the GCP frontend for the BARE domain** and push:
    ```bash
+   # NOTE: the frontend's Dockerfile is named Dockerfile.cloudrun (so Railway
+   # doesn't auto-detect it) — pass it with -f.
    AR=asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/genos
    docker buildx build --platform linux/amd64 -t $AR/frontend:latest --push \
+     -f ../../../genos-frontend/Dockerfile.cloudrun \
      --build-arg VITE_API_BASE_URL=https://api.genosai.dev/api/v2 \
      --build-arg VITE_DJANGO_URL=https://api.genosai.dev \
      --build-arg VITE_MEDIA_ROOT_DJANGO=https://api.genosai.dev/media \
