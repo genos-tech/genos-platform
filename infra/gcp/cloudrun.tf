@@ -103,6 +103,17 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "FRONTEND_BASE_URL"
         value = local.frontend_url
       }
+      # Django CORS/CSRF allow-lists (DEBUG=false → only these origins may make
+      # credentialed calls). Without the frontend origin, the browser blocks
+      # api calls: "No 'Access-Control-Allow-Origin' header".
+      env {
+        name  = "CORS_ALLOWED_ORIGINS"
+        value = local.frontend_url
+      }
+      env {
+        name  = "CSRF_TRUSTED_ORIGINS"
+        value = join(",", compact([local.frontend_url, local.api_url]))
+      }
 
       # --- secret env ---
       env {
