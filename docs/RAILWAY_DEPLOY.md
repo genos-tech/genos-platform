@@ -614,23 +614,67 @@ After the initial full index is built, the reindexer cron handles all incrementa
 
 ---
 
-## 8. Persistent media (user uploads)
+## 8. Persistent media (user uploads) — REQUIRED, or avatars 404 after every deploy
 
-User-uploaded files default to `MEDIA_ROOT = /app/backend_django/uploads` inside the container. Without a volume, every deploy wipes them.
+User-uploaded files (avatars, etc.) are served by Django off `MEDIA_ROOT`. In
+`genos-api`, `MEDIA_ROOT` defaults to `BASE_DIR/uploads` and `BASE_DIR` is the
+repo root (`settings.py` is at `apis/settings.py`, and the image `WORKDIR` is
+`/app`), so the default is **`/app/uploads`** — on the container's **ephemeral**
+disk. **Every redeploy/restart wipes it**, while the DB rows keep pointing at the
+now-missing files. Symptom: a user's avatar 404s in a freshly-loaded browser
+even though it still shows in another browser that cached it before the wipe.
 
-**Attach a volume (one-time, dashboard):**
+> ⚠️ The mount path is **`/app/uploads`**, NOT `/app/backend_django/uploads` —
+> that older path is a leftover from the monorepo layout and does **not** match
+> this split repo's `MEDIA_ROOT`. A volume mounted there does nothing; Django
+> keeps writing to the ephemeral `/app/uploads` and the files still vanish.
 
-`railway open` → `backend-django` → **Settings → Volumes → New Volume**
-- Mount path: `/app/backend_django/uploads`
-- Size: 1 GB
-
-If you prefer a different mount path, also set:
+**Already have a volume mounted at the wrong path?** (e.g. an existing
+`/app/backend_django/uploads` mount.) Don't create a new one and don't edit the
+mount path — just point Django at the mount you already have and redeploy:
 
 ```bash
 railway variables --service backend-django \
-  --set "DJANGO_MEDIA_ROOT=/your/custom/path"
+  --set "DJANGO_MEDIA_ROOT=/app/backend_django/uploads"   # = your volume's Mount Path
 railway redeploy --service backend-django --yes
 ```
+
+`MEDIA_ROOT = os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR/uploads)`, so this
+forces `MEDIA_ROOT` onto the existing volume regardless of what `BASE_DIR`
+resolves to. Verify with:
+
+```bash
+railway run --service backend-django python manage.py shell -c \
+  "from django.conf import settings; print(settings.MEDIA_ROOT)"
+```
+
+**Fresh setup — pin the path explicitly, then mount the volume at it.** Setting
+`DJANGO_MEDIA_ROOT` removes any ambiguity about where `MEDIA_ROOT` resolves:
+
+```bash
+railway variables --service backend-django \
+  --set "DJANGO_MEDIA_ROOT=/data/media"
+```
+
+Then attach the volume at that same path (one-time, dashboard):
+
+`railway open` → `backend-django` → **Settings → Volumes → New Volume**
+
+- Mount path: `/data/media`   ← must equal `DJANGO_MEDIA_ROOT`
+- Size: 1 GB
+
+```bash
+railway redeploy --service backend-django --yes
+```
+
+(If you skip `DJANGO_MEDIA_ROOT`, the volume's mount path must be exactly
+`/app/uploads` instead.)
+
+**Note:** files already lost to a previous wipe are unrecoverable — affected
+users must re-upload. The volume only prevents _future_ loss. When the app
+outgrows a single replica or wants CDN delivery, move media to object storage
+(`django-storages` + Cloudflare R2 / S3) and drop the volume — see the comment
+above `MEDIA_ROOT` in `apis/settings.py`.
 
 ---
 
