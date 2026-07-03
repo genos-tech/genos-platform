@@ -626,9 +626,29 @@ even though it still shows in another browser that cached it before the wipe.
 
 > ⚠️ The mount path is **`/app/uploads`**, NOT `/app/backend_django/uploads` —
 > that older path is a leftover from the monorepo layout and does **not** match
-> this split repo's `MEDIA_ROOT`. Mounting a volume there does nothing.
+> this split repo's `MEDIA_ROOT`. A volume mounted there does nothing; Django
+> keeps writing to the ephemeral `/app/uploads` and the files still vanish.
 
-**Recommended — pin the path explicitly, then mount the volume at it.** Setting
+**Already have a volume mounted at the wrong path?** (e.g. an existing
+`/app/backend_django/uploads` mount.) Don't create a new one and don't edit the
+mount path — just point Django at the mount you already have and redeploy:
+
+```bash
+railway variables --service backend-django \
+  --set "DJANGO_MEDIA_ROOT=/app/backend_django/uploads"   # = your volume's Mount Path
+railway redeploy --service backend-django --yes
+```
+
+`MEDIA_ROOT = os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR/uploads)`, so this
+forces `MEDIA_ROOT` onto the existing volume regardless of what `BASE_DIR`
+resolves to. Verify with:
+
+```bash
+railway run --service backend-django python manage.py shell -c \
+  "from django.conf import settings; print(settings.MEDIA_ROOT)"
+```
+
+**Fresh setup — pin the path explicitly, then mount the volume at it.** Setting
 `DJANGO_MEDIA_ROOT` removes any ambiguity about where `MEDIA_ROOT` resolves:
 
 ```bash
