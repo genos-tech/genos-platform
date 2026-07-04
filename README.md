@@ -1,10 +1,11 @@
 # genos-platform
 
-Infrastructure, local orchestration, and documentation for the Genos system.
-This repo ships no application code of its own — it's the glue that ties the
-service repos together and the home for architecture docs.
+Infrastructure and local orchestration for the Genos system. This repo ships no
+application code of its own — it's the glue that ties the service repos together
+(docker-compose dev stack, Terraform). System **documentation** lives in its own
+repo, [genos-docs](https://github.com/genos-tech/genos-docs).
 
-The application services live in their own repos:
+The other repos:
 
 | Service                                                          | Role                                             |
 | ---------------------------------------------------------------- | ------------------------------------------------ |
@@ -12,6 +13,7 @@ The application services live in their own repos:
 | [genos-sockets](https://github.com/genos-tech/genos-sockets)     | Flask Socket.IO real-time messaging              |
 | [genos-collab](https://github.com/genos-tech/genos-collab)       | Hocuspocus/Yjs collaborative editing             |
 | [genos-frontend](https://github.com/genos-tech/genos-frontend)   | React + Vite web client                          |
+| [genos-docs](https://github.com/genos-tech/genos-docs)           | System documentation (architecture, runbooks)    |
 
 ## Layout
 
@@ -22,7 +24,6 @@ The application services live in their own repos:
 | `docker/python/`, `react/`, `ingestion/` | Build contexts / Dockerfiles for the compose stack    |
 | `infra/tf/`                 | Terraform (WarpStream virtual cluster, schema registry, …)         |
 | `infra/deployments/`        | Deployment configs (kafka, minio, warpstream)                      |
-| `docs/`                     | Architecture, design, and operations documentation                 |
 
 ## Local development
 
@@ -70,8 +71,10 @@ State and `*.tfstate*` files are gitignored — configure a backend before use.
 
 ## Documentation
 
-`docs/` is the canonical home for system documentation — architecture and design
-(`SPOTLIGHT_ARCHITECTURE.md`, `OPENSEARCH_SYSTEM_OVERVIEW.md`), implementation
-histories (the numbered `NN_*_implementation.md` series), and operator runbooks
-(`RAILWAY_DEPLOY.md`, `OPENSEARCH_COMMANDS.md`, `HOW_TO_TEST.md`,
-`MODEL_SWITCHING.md`, and more).
+System documentation moved to its own repo:
+**[genos-docs](https://github.com/genos-tech/genos-docs)** — architecture and
+design (`SPOTLIGHT_ARCHITECTURE.md`, `OPENSEARCH_SYSTEM_OVERVIEW.md`),
+implementation histories (the numbered `NN_*_implementation.md` series), and
+operator runbooks (`RAILWAY_DEPLOY.md`, `OPENSEARCH_COMMANDS.md`,
+`HOW_TO_TEST.md`, `MODEL_SWITCHING.md`, and more). It kept the full git history
+of the docs.
