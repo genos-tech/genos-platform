@@ -6,6 +6,13 @@ region          = "asia-northeast1"
 zone            = "asia-northeast1-a"
 vertex_location = "asia-northeast1"
 
+# Optional: point ONLY the agent LLM at a different Vertex region/endpoint than
+# vertex_location (which also drives embeddings + the reindex job). Use this to
+# reach a Gemini model vertex_location doesn't serve — e.g. a *-preview model on
+# the global endpoint — while embeddings stay on their index's region. Empty
+# falls back to vertex_location.
+# vertex_llm_location = "global"
+
 # Set after bootstrap step 3 (build + push the custom OpenSearch image):
 opensearch_image = "asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/genos/opensearch-multilingual:3.6.0"
 
