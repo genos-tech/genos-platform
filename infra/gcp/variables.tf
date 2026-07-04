@@ -23,6 +23,19 @@ variable "vertex_location" {
   description = "Vertex AI location for Gemini + embeddings. Switch to us-central1 if a required model isn't served in Tokyo."
 }
 
+# LLM-only region override (maps to GEMINI_LLM_LOCATION on the api service).
+# Empty → the api falls back to vertex_location. Use this to point the agent
+# LLM at a region/endpoint that serves a model vertex_location doesn't (e.g.
+# "global" for a *-preview Gemini model) while embeddings + the reindex job
+# stay on vertex_location — the region their OpenSearch index was built in.
+# Changing vertex_location instead would re-region embeddings and can silently
+# break retrieval (dim/region mismatch); this variable avoids that coupling.
+variable "vertex_llm_location" {
+  type        = string
+  default     = ""
+  description = "LLM-only Vertex region override (GEMINI_LLM_LOCATION). Empty falls back to vertex_location. Set to e.g. 'global' or 'us-central1' to reach a Gemini model not served in vertex_location without moving embeddings."
+}
+
 variable "embedding_provider" {
   type    = string
   default = "vertex"

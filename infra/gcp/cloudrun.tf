@@ -91,6 +91,16 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "GEMINI_LOCATION"
         value = var.vertex_location
       }
+      # LLM-only region override. Empty by default → the app falls back to
+      # GEMINI_LOCATION (above). Set var.vertex_llm_location to reach a Gemini
+      # model that var.vertex_location doesn't serve (e.g. a *-preview on the
+      # `global` endpoint) WITHOUT moving the Vertex embedder / reindex job off
+      # var.vertex_location — the region its OpenSearch index was built in.
+      # See infra/gcp/README.md "Vertex model + region".
+      env {
+        name  = "GEMINI_LLM_LOCATION"
+        value = var.vertex_llm_location
+      }
       env {
         name  = "EMBEDDING_PROVIDER"
         value = var.embedding_provider

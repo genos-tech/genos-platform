@@ -101,7 +101,7 @@ terraform output       # service URLs, DB/Redis/OpenSearch IPs, WIF provider
   Then wire them into the api service env (add `env{value_source…}` blocks) and
   redeploy.
 - **Custom domains** (recommended): `gcloud run domain-mappings create --service genos-frontend --domain genosai.dev` (repeat per service) and add the shown DNS records. Set `domains` in tfvars + re-apply so inter-service URLs are wired.
-- **Vertex region:** if a required Gemini model isn't served in `asia-northeast1`, set `vertex_location = "us-central1"`.
+- **Vertex region:** if a required Gemini model isn't served in `asia-northeast1`, set `vertex_location = "us-central1"`. ⚠️ `vertex_location` also drives the Vertex **embedder** + reindex job — moving it re-regions embeddings and can silently break retrieval. To fix *only* the agent LLM (e.g. reach a `*-preview` model), set `vertex_llm_location = "global"` instead (maps to `GEMINI_LLM_LOCATION`), which leaves embeddings on `vertex_location`.
 
 ## Ongoing deploys
 
@@ -156,7 +156,7 @@ gcloud scheduler jobs describe genos-reindexer --location asia-northeast1 --form
 `terraform validate` can't catch these; check each after apply:
 
 1. **Services up:** `curl -sS "$(terraform output -raw api_url)/..."` returns 200; frontend loads.
-2. **Vertex model + region:** confirm `gemini-3.5-flash` **and** the embedding model are actually served on Vertex in `asia-northeast1`. If a call 404s, set `vertex_location = "us-central1"` and re-apply. (Otherwise PR #5 just trades one 404 for another.)
+2. **Vertex model + region:** confirm `gemini-3.5-flash` **and** the embedding model are actually served on Vertex in `asia-northeast1`. If the LLM call 404s on a model the region doesn't serve (e.g. a `*-preview` pro model), set `vertex_llm_location = "global"` (LLM only — leaves embeddings put). If the *embedding* model itself 404s, move both with `vertex_location = "us-central1"` and re-apply, then re-check step 3. (Otherwise you just trade one 404 for another.)
 3. **Vector search returns hits (the 1536-vs-3072 trap):** after the Vertex reindex, run a real **Spotlight ask** and confirm the `search_knowledge_base` tool comes back with results — a dimension mismatch fails **silently** (empty results, no error). This is the agent's core tool; don't assume it.
 4. **Full agent loop:** ask → multi-step tool use → an **approval-gated write** (e.g. "create a task…") → cited answer.
 
