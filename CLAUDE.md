@@ -1,7 +1,7 @@
 # Genos — system guide
 
-This repo (`genos-platform`) is the infra + docs + local-orchestration hub for
-Genos, which is split across **five repos** under GitHub org `genos-tech`. They
+This repo (`genos-platform`) is the infra + local-orchestration hub for
+Genos, which is split across **six repos** under GitHub org `genos-tech`. They
 are expected to be checked out as siblings (e.g. `~/git/genos-split/genos-*`).
 
 **Each repo has its own README — read that first for per-repo detail; this file
@@ -15,12 +15,13 @@ is the cross-repo map only.**
 | `genos-sockets` | Real-time messaging (chat delivery, mentions, reactions); calls genos-api over HTTP forwarding the JWT | Flask + Socket.IO, gevent, `python app.py` (not gunicorn) |
 | `genos-collab` | Collaborative BlockNote note editing; persists Yjs docs to Postgres | Node, Hocuspocus/Yjs |
 | `genos-frontend` | Web client (chat, tasks, projects, notes) | React 19 + TypeScript + Vite |
-| `genos-platform` | This repo — infra + docs + local orchestration (docker-compose, Terraform, `docs/`). No app code. | — |
+| `genos-platform` | This repo — infra + local orchestration (docker-compose, Terraform). No app code. | — |
+| `genos-docs` | All system documentation (architecture, runbooks, implementation history). No code. | — |
 
 These were carved from the `chat-app-prototype` monorepo. Monorepo→repo folder
 mapping (explains stray `backend_django/` path references — split leftovers):
 `backend_django`→api, `backend`→sockets, `backend_collab`→collab,
-`frontend`→frontend, `docs`/`infra`/`docker`→platform.
+`frontend`→frontend, `infra`/`docker`→platform, `docs`→genos-docs.
 
 ## Run the whole app locally
 
@@ -36,7 +37,7 @@ postgres **15432→5432**, opensearch **9200/9600**, dashboards **5601**,
 redis **16379→6379**. DB name `origin`. api/sockets build from
 `docker/python-dev.Dockerfile` (deps to system python so the source mount
 doesn't shadow a venv). macOS needs `CHOKIDAR_USEPOLLING=true` for Vite reload
-(already set). See `docs/RAILWAY_DEPLOY.md` for production.
+(already set). See `RAILWAY_DEPLOY.md` in [genos-docs](https://github.com/genos-tech/genos-docs) for production.
 
 ## Frontend env conventions (build-time — Vite bakes `VITE_*` at build)
 
