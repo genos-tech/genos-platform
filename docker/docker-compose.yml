@@ -131,6 +131,21 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      # Vertex AI path (GCP-consistent). All empty by default so the OpenAI +
+      # AI-Studio path above is unaffected; set these in .env to run local on
+      # Vertex like GCP prod (one SA key drives BOTH embeddings and the Gemini
+      # LLM). The SA key is mounted read-only via the volume below at the path
+      # GEMINI_SERVICE_ACCOUNT_FILE points to. GEMINI_LLM_LOCATION optionally
+      # overrides the LLM region (e.g. `global` for a *-preview model) while
+      # embeddings stay on GEMINI_LOCATION.
+      GEMINI_USE_VERTEX: ${GEMINI_USE_VERTEX:-}
+      GEMINI_PROJECT: ${GEMINI_PROJECT:-}
+      GEMINI_LOCATION: ${GEMINI_LOCATION:-}
+      GEMINI_LLM_LOCATION: ${GEMINI_LLM_LOCATION:-}
+      GEMINI_SERVICE_ACCOUNT_FILE: ${GEMINI_SERVICE_ACCOUNT_FILE:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      VERTEX_EMBEDDING_MODEL: ${VERTEX_EMBEDDING_MODEL:-}
+      VERTEX_EMBEDDING_DIMENSIONS: ${VERTEX_EMBEDDING_DIMENSIONS:-}
       # OAuth (Google/GitHub). Empty => the initiate endpoint returns 503.
       # To enable Google login set GOOGLE_OAUTH_CLIENT_ID/SECRET + a Fernet
       # OAUTH_TOKEN_ENCRYPTION_KEY in .env (login persists encrypted tokens).
@@ -143,6 +158,12 @@ services:
       OAUTH_TOKEN_ENCRYPTION_KEY: ${OAUTH_TOKEN_ENCRYPTION_KEY:-}
     volumes:
       - ../../genos-api:/app
+      # GCP service-account key for the Vertex path, mounted read-only. Points
+      # at GEMINI_SA_HOST_FILE on the host (an absolute path outside the repo —
+      # keep it out of git). Defaults to /dev/null (an empty, ignored file) so
+      # the OpenAI default path needs no key and other devs aren't forced to
+      # supply one. Only read when EMBEDDING_PROVIDER/GEMINI_USE_VERTEX=vertex.
+      - ${GEMINI_SA_HOST_FILE:-/dev/null}:/secrets/gcp-sa.json:ro
     ports:
       - "8890:8890"
     depends_on:
