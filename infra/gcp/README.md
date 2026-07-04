@@ -80,12 +80,16 @@ terraform output       # service URLs, DB/Redis/OpenSearch IPs, WIF provider
 
 ## Post-apply
 
-- **DB schema + OpenSearch index** bootstrap on the api container's first boot
-  (its Dockerfile runs `migrate` + `opensearch_setup`).
-- **Reindex for Vertex embeddings.** We switched `EMBEDDING_PROVIDER=vertex`
-  (`gemini-embedding-001`). **Confirm the embedding dimension matches the index
-  mapping** (docs flag a past 1536-vs-3072 mismatch → silent vector-search
-  failure) and run the reindex command (see `docs/OPENSEARCH_COMMANDS.md`).
+- **DB schema** bootstraps on the api container's first boot (its Dockerfile
+  runs `migrate` + `collectstatic`).
+- **OpenSearch index + freshness** are owned by the **`genos-reindexer`
+  scheduled job** (not the api boot): it runs `opensearch_setup` (idempotent —
+  creates the index + mapping only if missing) then an incremental
+  `opensearch_reindex` every 10 min. See
+  [Scheduled maintenance jobs](#scheduled-maintenance-jobs). Before the first
+  pass, **confirm the Vertex embedding dimension matches the index mapping**
+  (docs flag a past 1536-vs-3072 mismatch → silent vector-search failure; see
+  `docs/OPENSEARCH_COMMANDS.md`).
 - **Optional feature secrets** (stack boots without them; only that feature
   degrades):
   ```bash
@@ -106,6 +110,46 @@ tags** — after bootstrap, ship new revisions with `gcloud run deploy genos-<sv
 --image …` (this is what Part B's GitHub Actions pipeline does via the
 `deploy_service_account` + `wif_provider` outputs). Terraform stays the source of
 truth for infra, not for the app version.
+
+## Scheduled maintenance jobs
+
+Three recurring jobs mirror the Railway cron services (`jobs.tf`). Each is a
+**Cloud Run Job** (the api image, serving CMD overridden to a management
+command) triggered by a **Cloud Scheduler** job on the same cadence Railway
+used. They run AS the `genos-run` runtime SA (so they already have Vertex,
+Secret Manager and Cloud SQL access); a dedicated `genos-scheduler` SA holds
+`roles/run.invoker` on each job — the minimum to execute it.
+
+| Job | Schedule (UTC) | Command | Why it matters |
+| --- | --- | --- | --- |
+| `genos-reindexer` | `*/10 * * * *` | `opensearch_setup && opensearch_reindex --since-minutes 11` | The app writes to Postgres only; this makes new/changed content **searchable**. Without it, search silently goes stale. |
+| `genos-demo-cleanup` | `0 3 * * *` | `cleanup_demo_users` | Sweeps `is_demo=True` users >24 h old + their team data + OpenSearch chunks. |
+| `genos-judge-sampler` | `0 * * * *` | `agent_judge_sample` | Samples ~10 % of recent grounded agent runs for the online LLM-as-judge quality trend. |
+
+> **Reindexer embedding provider must match the api.** The reindexer writes
+> *document* vectors; the api embeds the *query* at search time. Both are pinned
+> to `EMBEDDING_PROVIDER=vertex` here (via `local.job_env`). Diverge, and the
+> k-NN lane returns noise — only BM25 keeps working. This is the #1 reindexer
+> footgun; keep them in lockstep.
+
+**Job images.** No CI owns the job images yet, so — unlike the services — they
+are **not** under `ignore_changes`: `terraform apply` keeps them synced to
+`var.images.api`. A `:latest` tag is resolved to a digest at apply time, so to
+move a job onto a newer api build, re-apply or:
+`gcloud run jobs update genos-reindexer --region asia-northeast1 --image <ref>`.
+
+**First-fire auth check (do this once after apply).** Cloud Scheduler mints an
+OAuth token as `genos-scheduler` to call the Cloud Run Admin API. This works out
+of the box — `roles/cloudscheduler.serviceAgent` can mint tokens for
+same-project SAs. If a trigger **403s**, grant the scheduler service agent
+`roles/iam.serviceAccountTokenCreator` on the `genos-scheduler` SA and retry.
+Verify without waiting for the schedule:
+
+```bash
+gcloud run jobs execute genos-reindexer --region asia-northeast1        # runs the job directly
+gcloud scheduler jobs run genos-reindexer --location asia-northeast1     # exercises the scheduler→job auth path
+gcloud scheduler jobs describe genos-reindexer --location asia-northeast1 --format='value(status)'
+```
 
 ## Verify — the app must *work*, not just deploy
 
