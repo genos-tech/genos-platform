@@ -417,23 +417,31 @@ This is opinion-shaped, not gospel. Adapt to actual user complaints + product pr
 
 ### Tier 1 — High value, contained scope (do these first)
 
-| # | Pattern | Why first |
-|---|---|---|
-| B3 | Provider tier split | Cheapest big TTFT fix; per-call model override scaffolding already exists |
-| E1 | Parallel tool execution | Roadmap-ready; substantial compound-query speedup |
-| C3 | Working memory / context cache | Avoids wasted re-fetches inside a session |
-| A2 | Hierarchical retrieval | Clean precision-vs-recall fix |
-| F1 | Human feedback (👍/👎) | Unlocks all of §F |
+> **Status (2026-07-04): Tier 1 complete.** Per-item dispositions,
+> measured A/B numbers, and flag flip criteria live in
+> [SPOTLIGHT_Q0_Q2_PROGRESS.md](SPOTLIGHT_Q0_Q2_PROGRESS.md) § "Tier 1 +
+> Tier 2 completion pass".
+
+| # | Pattern | Why first | Status |
+|---|---|---|---|
+| B3 | Provider tier split | Cheapest big TTFT fix; per-call model override scaffolding already exists | ✅ shipped flag-gated (api #13; −61% on the compound case vs a pro baseline) |
+| E1 | Parallel tool execution | Roadmap-ready; substantial compound-query speedup | ✅ shipped flag-gated (api #14; −24% at parity) |
+| C3 | Working memory / context cache | Avoids wasted re-fetches inside a session | ✅ shipped flag-gated (api #15; session tool-result cache) |
+| A2 | Hierarchical retrieval | Clean precision-vs-recall fix | ✅ closed on measurement (api #16 — the agent path already recovers adjacent context; regression cases stand guard) |
+| F1 | Human feedback (👍/👎) | Unlocks all of §F | ✅ completed on the main surface (frontend #15 — Spotlight had no thumbs and dropped run_id) |
 
 ### Tier 2 — Higher investment, transformative
 
-| # | Pattern | Why |
-|---|---|---|
-| B1 | Plan-then-execute (with simple/compound classifier) | Real architectural answer to compound queries; the path the roadmap §3.3 measurement pointed toward |
-| C1 | Vector memory of past conversations | Long-conversation users benefit massively; pairs with the History feature |
-| A1 | GraphRAG | The place your structured workspace data finally pays off |
-| D2 | Cross-encoder + score fusion | Only retrieval path that's measured net-positive on paraphrase without exact-phrase regression |
-| D5 | Natural-prose inline citations | Reclaims claim-level attribution we gave up by switching to chips-only; gated on F1 feedback to measure win |
+> **Status (2026-07-04): Tier 2 complete** (same log as above; B1 was
+> closed on measurement back in Q2.2 — completeness already 1.00).
+
+| # | Pattern | Why | Status |
+|---|---|---|---|
+| B1 | Plan-then-execute (with simple/compound classifier) | Real architectural answer to compound queries; the path the roadmap §3.3 measurement pointed toward | ✅ closed on measurement (reactive loop completeness=1.00; eval stands guard) |
+| C1 | Vector memory of past conversations | Long-conversation users benefit massively; pairs with the History feature | ✅ completed (api #12 — index-on-completion + the `started_at`-window bug fix) |
+| A1 | GraphRAG | The place your structured workspace data finally pays off | ✅ extended (api #17 multi-hop default 2 + direction provenance; #18 membership tools; vector-only entry measured blocked on RRF's rank flattening — red case stands) |
+| D2 | Cross-encoder + score fusion | Only retrieval path that's measured net-positive on paraphrase without exact-phrase regression | ✅ done (Q2.1, enabled) |
+| D5 | Natural-prose inline citations | Reclaims claim-level attribution we gave up by switching to chips-only; gated on F1 feedback to measure win | ✅ completed (api #9/#11 + frontend #14 — emission, rendering, adoption metric, nullable prose-faithfulness judge axis on the live F2 sampler) |
 
 ### Tier 3 — Speculative, expensive, defer
 

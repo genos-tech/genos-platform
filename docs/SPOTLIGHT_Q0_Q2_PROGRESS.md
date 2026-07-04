@@ -487,3 +487,79 @@ pro). The completeness eval is the standing guard.
 parallel → **GraphRAG extensions (5)** as relational needs arise. Re-baseline
 under Claude (2) opportunistically. The planner (6) and the backlog (7) are
 demand-driven.
+
+---
+
+# Tier 1 + Tier 2 completion pass (2026-07-04)
+
+Closes out **SPOTLIGHT_FUTURE_ARCHITECTURE.md §8 Tier 1 and Tier 2** — every
+item is now either shipped, shipped-behind-a-flag with its flip criterion
+recorded, or **closed on measurement** (the §7b discipline: an item whose eval
+shows no delta is completed by the evidence, not by building it anyway).
+Delivered as genos-api PRs #10–#18 + genos-frontend #15. Each flag-gated PR
+carries its A/B table; the numbers below are from those runs (local Vertex
+stack, `gemini-3.5-flash` unless noted).
+
+## Foundation fix first: the eval-mode contamination bug (api #10)
+
+`mode="eval"` documented "raw BM25+vector+RRF" but ran the **reranker + graph
+overlays** once Q2.1/Q2.4 flipped their defaults — contaminating every A/B this
+methodology depends on (the stale "EXPECTED TO FAIL" comment on
+`graph_native_blocked_by_framer_spike` was the smoking gun). `search()` grew an
+`overlays` kwarg (`None`→per-mode: ai_search on, typeahead/eval off); overlay
+cases opt back in with `overlays: true` in their YAML. Re-based raw baseline:
+**57/64, mrr 0.843, recall 0.898** (contaminated: 58/64 / 0.860 / 0.920 —
+`title_exact_q3_okrs`/`_competitor_analysis` were reranker-rescued and are now
+honestly red; `scope_q2_roadmap_top` was overlay-HURT and recovered).
+Production/typeahead behavior byte-identical; CI's gate already ran
+reranker-off and its floors (45/0.65/0.65) hold.
+
+## Tier 1 dispositions
+
+| Item | Verdict | Where / evidence |
+|---|---|---|
+| **B3** provider tier split | **SHIPPED, flag-gated off** (api #13) | Loop planning steps on `RAG_PLANNING_MODEL`, synthesis discard-and-rerun on the user's model. A/B vs `gemini-3.1-pro-preview` baseline: `complete_four_part_wrd` **93.0s→36.1s (−61%)**, `simple_rag_wip_tasks` **14.5s→8.8s (−40%)**, pass/judge parity (one −0.20 single-run cite jitter). Flip criterion: full-suite parity under the pro baseline. |
+| **E1** parallel tool execution | **SHIPPED, flag-gated off** (api #14) | Read-only batches on a bounded executor; events/steps/transcript byte-identical to serial (call-order apply phase). A/B: `complete_four_part_wrd` **14.6s→11.1s (−24%)** at full parity — flash genuinely emits parallel batches. `RAG_PARALLEL_TOOLS`. |
+| **C3** working memory | **SHIPPED, flag-gated off** (api #15) | Session-scoped read-through tool-result cache (`tool_cache.py`, generation-bump invalidation, approved-write invalidation, `cached: true` event marker). Default off for the documented cross-user staleness window (TTL 300s). Evals pass no session_id → suite untouched. |
+| **A2** hierarchical retrieval | **CLOSED ON MEASUREMENT** (api #16) | Eval-first probe: 4 `context_boundary_*` cases engineered for the parent-doc failure mode (fact in a neighboring section sharing no query tokens) — **all PASS in 1 step** without even `fetch_note`. The agent path's entity grouping already recovers adjacent context; the cases stand as the regression guard, and Phase B (parent_chunk_id + reindex) stays unbuilt unless they turn red. |
+| **F1** feedback (Spotlight surface) | **SHIPPED** (frontend #15) | The audit found the main Spotlight view had **no thumbs at all** and never captured `run_id` — F1 was collecting ~nothing on the primary surface. Now: shared `FeedbackThumbs`, run_id capture + persistence, thumbs on live + history-archive turns. Follow-up: expose `my_rating` in the sessions payload to hydrate archive votes. |
+
+## Tier 2 dispositions
+
+| Item | Verdict | Where / evidence |
+|---|---|---|
+| **B1** plan-then-execute | **Closed on measurement** (unchanged) | Reactive loop already judge-`completeness=1.00` on the 4/5-part compound cases; the completeness eval is the standing guard. |
+| **C1** conversation memory | **COMPLETED** (api #12) | Near-real-time index-on-completion (`ingest_conversation_run` after the done-save; ~1 embed call off the stream; `RAG_CONVERSATION_INDEX_ON_COMPLETE` default **true**) + a real bug fix: the incremental window keyed on `started_at`, so a run started before the 11-min cron window but finished inside it was **never** indexed — now keys on `finished_at`. Verified live: a done run is searchable in the lane within ~0.3s. |
+| **A1** GraphRAG | **EXTENDED** (api #17, #18) | (a) Multi-hop frontier walk, default **2 hops** on a clean A/B (2-hop case recall 0→1.0, one-hop + gibberish guards unaffected); (b) direction provenance `graph:dependency:downstream/:upstream` + `RAG_GRAPH_REVERSE_WEIGHT` (default 1.0 = legacy); (c) vector-only entry: probe shipped but the lever is honestly OFF — **measured blocker:** RRF flattens similarity to rank, so gibberish noise at vector rank 1 scores identically (0.0328) to a genuine cross-lingual rank-1 hit; the red `graph_native_crosslingual_vector_entry` case is the target for plumbing raw kNN cosine through fusion. (d) Membership rosters reactive-first: `list_project_members` + `list_channel_members` tools + routing + disambiguation guard (both behavior cases PASS). Retrieval-native person indexing remains future work. |
+| **D2** score fusion | Done previously (Q2.1) — unchanged | Per-class weights await F2 data. |
+| **D5** natural-prose citations | **COMPLETED** (api #9/#11, frontend #14) | Emission + rendering shipped earlier; #11 adds the measurement the doc scoped: deterministic `prose_citation_rate` (adoption) + **nullable** judge axis `prose_faithfulness` (the hallucinated-prose gotcha; None ≠ 0.0 is load-bearing), a PROSE_CITATIONS judge block, `AgentRunJudgement.prose_faithfulness` (migration 0013) written by the **already-live hourly F2 sampler** + a `prose` column in `--report`. First live case: rate=1.000, prose=1.00 — the model genuinely follows the link form. |
+
+## New flags (all in `apis/settings.py`, flip criteria in their comments)
+
+| Flag | Default | Flip criterion |
+|---|---|---|
+| `RAG_PLANNING_MODEL` | `""` (off) | full behavior-suite A/B parity under a pro synthesis baseline |
+| `RAG_PARALLEL_TOOLS` (+`_MAX_WORKERS` 4) | false | suite parity + compound-case duration win (recorded: −24%) |
+| `RAG_SESSION_TOOL_CACHE` (+`_TTL_S` 300) | false | multi-turn parity + dogfood freshness |
+| `RAG_CONVERSATION_INDEX_ON_COMPLETE` | **true** | on by design (post-stream, cron backstop) |
+| `RAG_GRAPH_MAX_HOPS` | **2** | flipped on the recorded A/B (recall 0→1.0, no regressions) |
+| `RAG_GRAPH_REVERSE_WEIGHT` | 1.0 (= legacy) | per-class A/B when F2 data warrants |
+| `RAG_GRAPH_VECTOR_FLOOR` | `""` (off) | **cannot be calibrated on the RRF scale (measured)** — needs raw-cosine plumbing first |
+
+## Standing red targets (deliberate, documented)
+
+- `graph_native_crosslingual_vector_entry` — vector-only relational entry;
+  needs raw kNN similarity through fusion.
+- `title_exact_q3_okrs`, `title_exact_competitor_analysis` — the true raw
+  title-exact ranking backlog (production still reranks these green).
+- `gibberish_returns_few_or_nothing` — pre-existing since the Vertex embedding
+  migration shifted the noise band; the `RAG_MIN_SCORE` band was calibrated on
+  OpenAI embeddings and needs a re-sweep (independent of everything above).
+
+## What Tier 3 gating looks like from here
+
+F1 now collects on the primary surface and F2 samples hourly with the new
+prose axis — the reward signals D4 (fine-tuning) and F3 (bandit routing)
+require are finally accumulating. The flag-gated Tier 1 levers (B3/E1/C3) have
+recorded flip criteria; flipping them is a config change backed by the A/B
+tables in their PRs, not new engineering.
