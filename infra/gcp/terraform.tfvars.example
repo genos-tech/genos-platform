@@ -34,3 +34,14 @@ opensearch_image = "asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/gen
 #   sockets  = "ws.genosai.dev"
 #   collab   = "collab.genosai.dev"
 # }
+
+# Optional: enable OAuth login (Google / GitHub) in this env. Set a provider's
+# client ID here to wire it into the api service; leave empty to keep it off
+# (initiate returns 503 "…not configured"). BEFORE apply with a non-empty ID,
+# seed the matching secret VERSIONS or the api revision won't start (see README
+# "Optional feature secrets"): genos-<provider>-oauth-secret + genos-oauth-token-key.
+# The provider's callback URL to register is https://<api-domain>/api/v2/oauth/<provider>/callback/.
+# oauth = {
+#   google_client_id = "1234567890-abc.apps.googleusercontent.com"
+#   github_client_id = "Iv1abc123def456"
+# }

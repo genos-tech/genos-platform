@@ -162,6 +162,68 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+
+      # --- OAuth login (optional; inert unless a client ID is set in var.oauth).
+      # Each provider is wired ONLY when its client ID is non-empty, so by
+      # default this references no Secret Manager version — critical, because a
+      # secret_key_ref to an unseeded (versionless) secret makes the revision
+      # fail to start. Enabling a provider therefore requires, in order:
+      # (1) seed genos-<p>-oauth-secret + genos-oauth-token-key versions,
+      # (2) set var.oauth.<p>_client_id in tfvars, (3) `terraform apply` — this
+      # change does NOT ride the image-only CI deploy. See README + variables.tf.
+      dynamic "env" {
+        for_each = var.oauth.google_client_id != "" ? [1] : []
+        content {
+          name  = "GOOGLE_OAUTH_CLIENT_ID"
+          value = var.oauth.google_client_id
+        }
+      }
+      dynamic "env" {
+        for_each = var.oauth.google_client_id != "" ? [1] : []
+        content {
+          name = "GOOGLE_OAUTH_CLIENT_SECRET"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-google-oauth-secret"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+      dynamic "env" {
+        for_each = var.oauth.github_client_id != "" ? [1] : []
+        content {
+          name  = "GITHUB_OAUTH_CLIENT_ID"
+          value = var.oauth.github_client_id
+        }
+      }
+      dynamic "env" {
+        for_each = var.oauth.github_client_id != "" ? [1] : []
+        content {
+          name = "GITHUB_OAUTH_CLIENT_SECRET"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-github-oauth-secret"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+      # Fernet key for tokens stored at rest. REQUIRED by the login callback
+      # (crypto.encrypt runs on every OAuth sign-in), not connect-only — wire it
+      # whenever EITHER provider is enabled.
+      dynamic "env" {
+        for_each = (var.oauth.google_client_id != "" || var.oauth.github_client_id != "") ? [1] : []
+        content {
+          name = "OAUTH_TOKEN_ENCRYPTION_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-oauth-token-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
     }
   }
 

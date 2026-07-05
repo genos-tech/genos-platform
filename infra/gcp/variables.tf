@@ -125,6 +125,31 @@ variable "domains" {
   }
 }
 
+# Server-side OAuth login providers (handled by genos-api). Leave a client ID
+# empty to keep that provider OFF in this env: with no env wired, the initiate
+# endpoint returns 503 "…not configured on this server." and the frontend
+# button no-ops. Set a client ID to wire that provider's ID (plain env) + its
+# client secret (from Secret Manager) into the api Cloud Run service.
+#
+# ⚠️ Enabling a provider requires seeding secret VERSIONS *before* apply:
+#     - genos-<provider>-oauth-secret   (that provider's client secret)
+#     - genos-oauth-token-key           (shared Fernet key — the login callback
+#                                        encrypts provider tokens on EVERY OAuth
+#                                        sign-in, so it's required, not just for
+#                                        the connect flow)
+#   Cloud Run will NOT start a revision that references an unversioned secret,
+#   so seed first. See README "Optional feature secrets".
+variable "oauth" {
+  type = object({
+    google_client_id = string
+    github_client_id = string
+  })
+  default = {
+    google_client_id = "" # from Google Cloud Console → OAuth 2.0 Client ID
+    github_client_id = "" # from GitHub → Developer settings → OAuth Apps
+  }
+}
+
 # GitHub "owner/repo" allowed to deploy via Workload Identity Federation.
 # Used by iam.tf to let CI mint tokens for the deploy SA (no JSON key).
 variable "github_repos" {
