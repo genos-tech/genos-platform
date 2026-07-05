@@ -45,3 +45,8 @@ opensearch_image = "asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/gen
 #   google_client_id = "1234567890-abc.apps.googleusercontent.com"
 #   github_client_id = "Iv1abc123def456"
 # }
+
+# Optional: enable the agent's live web search (Tavily) on the api service.
+# Seed the genos-tavily-api-key secret version BEFORE apply. Free tier is
+# 1000 searches/mo (per-use, no idle cost).
+# tavily_enabled = true
