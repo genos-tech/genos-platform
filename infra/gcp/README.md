@@ -91,15 +91,50 @@ terraform output       # service URLs, DB/Redis/OpenSearch IPs, WIF provider
   (docs flag a past 1536-vs-3072 mismatch → silent vector-search failure; see
   `docs/OPENSEARCH_COMMANDS.md`).
 - **Optional feature secrets** (stack boots without them; only that feature
-  degrades):
+  degrades). The secret **containers** already exist (`manual_secrets` in
+  `secrets.tf`); you add the **versions**:
   ```bash
-  # Fernet key for encrypted OAuth tokens (Calendar / GitHub agent tools):
+  # Fernet key for OAuth tokens stored at rest. Shared by BOTH the agent tools
+  # (Calendar / GitHub) AND OAuth *login* — the login callback encrypts the
+  # provider token on every sign-in, so this is required for login, not just
+  # the connect flow:
   KEY=$(python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())")
   printf '%s' "$KEY" | gcloud secrets versions add genos-oauth-token-key --data-file=-
   printf '%s' "$TAVILY_KEY" | gcloud secrets versions add genos-tavily-api-key --data-file=-
   ```
-  Then wire them into the api service env (add `env{value_source…}` blocks) and
-  redeploy.
+  For the agent-tool keys above, then wire them into the api service env (add
+  `env{value_source…}` blocks) and redeploy.
+
+- **OAuth login (Google / GitHub sign-in buttons)** — off by default; a
+  `terraform apply` turns it on once you've done all three of:
+  1. **Register the OAuth apps** and set their callback URLs to exactly
+     `https://<api-domain>/api/v2/oauth/<provider>/callback/` (with the domains
+     in `tfvars`, that's `https://api.gcp.genosai.dev/api/v2/oauth/google/callback/`
+     and `…/github/callback/`). Google also needs the frontend origin
+     (`https://gcp.genosai.dev`) as an Authorized JavaScript origin. This yields
+     a **client ID** (public) + **client secret** (sensitive) per provider.
+  2. **Seed the secret versions** (client secrets + the shared Fernet key above):
+     ```bash
+     printf '%s' "$GOOGLE_OAUTH_CLIENT_SECRET" | gcloud secrets versions add genos-google-oauth-secret --data-file=-
+     printf '%s' "$GITHUB_OAUTH_CLIENT_SECRET" | gcloud secrets versions add genos-github-oauth-secret --data-file=-
+     # + genos-oauth-token-key from the block above if not already seeded
+     ```
+  3. **Set the client IDs** in `tfvars` and apply:
+     ```hcl
+     oauth = {
+       google_client_id = "…apps.googleusercontent.com"
+       github_client_id = "Iv1…"
+     }
+     ```
+     ```bash
+     terraform apply   # wires GOOGLE/GITHUB_OAUTH_CLIENT_ID/SECRET +
+                       # OAUTH_TOKEN_ENCRYPTION_KEY into the api service
+     ```
+  Wiring is conditional on a non-empty client ID (`cloudrun.tf`), so an empty
+  provider stays completely off. ⚠️ **Seed the secret versions *before* apply** —
+  Cloud Run will not start a revision whose `secret_key_ref` points at a
+  versionless secret. This change does **not** ride the image-only CI deploy;
+  it needs an explicit `terraform apply`.
 - **Custom domains** (recommended): `gcloud run domain-mappings create --service genos-frontend --domain genosai.dev` (repeat per service) and add the shown DNS records. Set `domains` in tfvars + re-apply so inter-service URLs are wired.
 - **Vertex region:** if a required Gemini model isn't served in `asia-northeast1`, set `vertex_location = "us-central1"`. ⚠️ `vertex_location` also drives the Vertex **embedder** + reindex job — moving it re-regions embeddings and can silently break retrieval. To fix *only* the agent LLM (e.g. reach a `*-preview` model), set `vertex_llm_location = "global"` instead (maps to `GEMINI_LLM_LOCATION`), which leaves embeddings on `vertex_location`.
 
