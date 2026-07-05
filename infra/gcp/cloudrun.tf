@@ -241,6 +241,81 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+
+      # --- Feature-parity secrets mirrored from Railway (each gated on its own
+      # var.<feature>_enabled; seed the secret version FIRST). ---
+
+      # Transactional email (Resend). Off ⇒ api uses the console backend (no send).
+      dynamic "env" {
+        for_each = var.email_enabled ? [1] : []
+        content {
+          name  = "EMAIL_BACKEND"
+          value = "anymail.backends.resend.EmailBackend"
+        }
+      }
+      dynamic "env" {
+        for_each = var.email_enabled ? [1] : []
+        content {
+          name  = "DEFAULT_FROM_EMAIL"
+          value = var.email_from
+        }
+      }
+      dynamic "env" {
+        for_each = var.email_enabled ? [1] : []
+        content {
+          name = "RESEND_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-resend-api-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
+      # Anthropic Claude (user-selectable model). Model + max-tokens use code
+      # defaults; only the key is wired.
+      dynamic "env" {
+        for_each = var.claude_enabled ? [1] : []
+        content {
+          name = "CLAUDE_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-claude-api-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
+      # Web Push (VAPID). Public key + admin email are plain; private key is a
+      # secret. The public key MUST equal the frontend's VITE_VAPID_PUBLIC_KEY.
+      dynamic "env" {
+        for_each = var.webpush_enabled ? [1] : []
+        content {
+          name  = "WEBPUSH_VAPID_PUBLIC_KEY"
+          value = var.webpush_vapid_public_key
+        }
+      }
+      dynamic "env" {
+        for_each = var.webpush_enabled ? [1] : []
+        content {
+          name  = "WEBPUSH_VAPID_ADMIN_EMAIL"
+          value = var.webpush_vapid_admin_email
+        }
+      }
+      dynamic "env" {
+        for_each = var.webpush_enabled ? [1] : []
+        content {
+          name = "WEBPUSH_VAPID_PRIVATE_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-webpush-vapid-private-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
     }
   }
 
