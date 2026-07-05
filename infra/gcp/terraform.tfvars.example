@@ -50,3 +50,12 @@ opensearch_image = "asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/gen
 # Seed the genos-tavily-api-key secret version BEFORE apply. Free tier is
 # 1000 searches/mo (per-use, no idle cost).
 # tavily_enabled = true
+
+# Optional feature-parity secrets (mirror Railway). Seed the matching secret
+# version(s) BEFORE apply. Values from `railway variables -s backend-django`.
+# email_enabled = true
+# email_from    = "Genos Support <noreply@genosai.dev>"   # a Resend-verified domain
+# claude_enabled = true                                    # CLAUDE_API_KEY → 'claude' model works
+# webpush_enabled = true                                   # browser push (also needs the frontend build arg)
+# webpush_vapid_public_key  = "B...."                      # MUST equal the frontend VITE_VAPID_PUBLIC_KEY
+# webpush_vapid_admin_email = "genos.support@genosai.dev"

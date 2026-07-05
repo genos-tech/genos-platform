@@ -165,6 +165,45 @@ variable "tavily_enabled" {
   default = false
 }
 
+# Feature-parity toggles for optional secrets Railway has but GCP lacked. Each
+# wires env onto the api ONLY when enabled; seed the matching secret version(s)
+# BEFORE apply. Mirror Railway's values: `railway variables -s backend-django`.
+
+# Transactional email via Resend (verification, team invites, password reset).
+# When false the api falls back to Django's console backend → emails aren't sent.
+variable "email_enabled" {
+  type    = bool
+  default = false
+}
+variable "email_from" {
+  type        = string
+  default     = ""
+  description = "DEFAULT_FROM_EMAIL, e.g. 'Genos Support <noreply@genosai.dev>' (a Resend-verified domain)."
+}
+
+# Anthropic Claude — needed because the model is user-selectable per request
+# (LLM_PROVIDER stays gemini). Without CLAUDE_API_KEY, picking 'claude' errors.
+variable "claude_enabled" {
+  type    = bool
+  default = false
+}
+
+# Web Push (browser notifications). public_key here MUST match the frontend's
+# VITE_VAPID_PUBLIC_KEY, and the private key (genos-webpush-vapid-private-key
+# secret) must be its pair — use the SAME keypair as Railway.
+variable "webpush_enabled" {
+  type    = bool
+  default = false
+}
+variable "webpush_vapid_public_key" {
+  type    = string
+  default = ""
+}
+variable "webpush_vapid_admin_email" {
+  type    = string
+  default = ""
+}
+
 # GitHub "owner/repo" allowed to deploy via Workload Identity Federation.
 # Used by iam.tf to let CI mint tokens for the deploy SA (no JSON key).
 variable "github_repos" {
