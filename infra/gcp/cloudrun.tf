@@ -224,6 +224,23 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+      # Tavily API key for the agent's `search_web` tool. Optional — the tool is
+      # always registered but no-ops with a "not configured" ToolError when the
+      # key is absent. Wired only when var.tavily_enabled; seed the
+      # genos-tavily-api-key secret version FIRST (Cloud Run won't start a
+      # revision referencing an unversioned secret). See README.
+      dynamic "env" {
+        for_each = var.tavily_enabled ? [1] : []
+        content {
+          name = "TAVILY_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-tavily-api-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
     }
   }
 

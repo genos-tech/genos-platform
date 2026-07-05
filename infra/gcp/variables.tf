@@ -154,6 +154,17 @@ variable "oauth" {
   }
 }
 
+# Enable the agent's live web search (Tavily) on the api service. When true,
+# wires TAVILY_API_KEY from the genos-tavily-api-key secret. Seed that secret
+# version BEFORE apply (Cloud Run won't start a revision referencing an
+# unversioned secret). Default false ⇒ the search_web tool no-ops with a
+# "not configured" message. Tavily free tier is 1000 searches/mo; per-use, no
+# idle cost.
+variable "tavily_enabled" {
+  type    = bool
+  default = false
+}
+
 # GitHub "owner/repo" allowed to deploy via Workload Identity Federation.
 # Used by iam.tf to let CI mint tokens for the deploy SA (no JSON key).
 variable "github_repos" {
