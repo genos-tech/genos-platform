@@ -48,8 +48,12 @@ variable "db_tier" {
 }
 
 variable "db_version" {
-  type    = string
-  default = "POSTGRES_15" # match docker-compose (postgres:15)
+  type = string
+  # Prod GCP Cloud SQL was upgraded 15 -> 18 (2026-07-05) to match the Railway
+  # source DB for a data sync: Railway runs PG 18 and pg_dump/restore does not
+  # support the 18 -> 15 downgrade direction. Local docker-compose stays on
+  # postgres:15, so prod is intentionally ahead of local dev here.
+  default = "POSTGRES_18"
 }
 
 variable "db_name" {
