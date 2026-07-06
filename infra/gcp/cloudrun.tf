@@ -41,7 +41,11 @@ resource "google_cloud_run_v2_service" "api" {
       image = var.images.api
 
       resources {
-        limits            = { cpu = "2", memory = "2Gi" }
+        # 1 vCPU / 1GB — right-sized for the parallel demo env's light traffic
+        # (was 2/2Gi; downsized 2026-07-07 for cost). Kept warm via min=1 below
+        # because the serving CMD runs migrate+collectstatic on cold start; the
+        # startup CPU boost still gives full CPU for that boot burst.
+        limits            = { cpu = "1", memory = "1Gi" }
         startup_cpu_boost = true # full CPU during the migrate/collectstatic boot burst
       }
 
@@ -409,8 +413,12 @@ resource "google_cloud_run_v2_service" "collab" {
       egress    = "PRIVATE_RANGES_ONLY" # reach Cloud SQL private IP
     }
 
+    # Scale to zero: collab (Hocuspocus/Yjs note editing) tolerates a cold
+    # start cleanly — the first note-open after an idle period pays it, which
+    # is fine for the parallel demo env. Was min=1; changed 2026-07-07 for cost
+    # (an always-on instance for occasional note editing is the clearest waste).
     scaling {
-      min_instance_count = 1
+      min_instance_count = 0
       max_instance_count = 3
     }
     timeout = "3600s"
