@@ -94,9 +94,13 @@ resource "google_cloud_run_v2_job" "cron" {
       max_retries     = 0 # match Railway restartPolicyType=NEVER; the next tick is the retry
       timeout         = "900s"
 
+      # Direct VPC egress (no connector) — reaches Cloud SQL / Redis (PSA) +
+      # OpenSearch (subnet) directly. Matches the api/collab services.
       vpc_access {
-        connector = google_vpc_access_connector.connector.id
-        egress    = "PRIVATE_RANGES_ONLY" # reach Cloud SQL / Redis / OpenSearch private IPs
+        network_interfaces {
+          subnetwork = google_compute_subnetwork.subnet.id
+        }
+        egress = "PRIVATE_RANGES_ONLY"
       }
 
       containers {
