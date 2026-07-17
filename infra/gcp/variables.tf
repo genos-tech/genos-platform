@@ -174,6 +174,16 @@ variable "tavily_enabled" {
   default = false
 }
 
+# Enable the chat GIF picker's search proxy (GIPHY) on the api service. When
+# true, wires GIPHY_API_KEY from the genos-giphy-api-key secret. Seed that
+# secret version BEFORE apply. Default false ⇒ /api/v2/gif/search/ answers a
+# clean 503 and the frontend picker shows "not configured". Key is free at
+# developers.giphy.com; per-use, no idle cost.
+variable "giphy_enabled" {
+  type    = bool
+  default = false
+}
+
 # Feature-parity toggles for optional secrets Railway has but GCP lacked. Each
 # wires env onto the api ONLY when enabled; seed the matching secret version(s)
 # BEFORE apply. Mirror Railway's values: `railway variables -s backend-django`.

@@ -101,6 +101,7 @@ terraform output       # service URLs, DB/Redis/OpenSearch IPs, WIF provider
   KEY=$(python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())")
   printf '%s' "$KEY" | gcloud secrets versions add genos-oauth-token-key --data-file=-
   printf '%s' "$TAVILY_KEY" | gcloud secrets versions add genos-tavily-api-key --data-file=-
+  printf '%s' "$GIPHY_KEY" | gcloud secrets versions add genos-giphy-api-key --data-file=-
   ```
   For the agent-tool keys above, then wire them into the api service env (add
   `env{value_source…}` blocks) and redeploy.

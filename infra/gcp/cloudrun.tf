@@ -244,6 +244,23 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
 
+      # GIPHY API key for the chat GIF picker's search proxy
+      # (/api/v2/gif/search/). Optional — the endpoint answers a clean 503
+      # when the key is absent. Wired only when var.giphy_enabled; seed the
+      # genos-giphy-api-key secret version FIRST.
+      dynamic "env" {
+        for_each = var.giphy_enabled ? [1] : []
+        content {
+          name = "GIPHY_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-giphy-api-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
       # --- Feature-parity secrets mirrored from Railway (each gated on its own
       # var.<feature>_enabled; seed the secret version FIRST). ---
 

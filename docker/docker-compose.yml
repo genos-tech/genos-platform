@@ -131,6 +131,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      GIPHY_API_KEY: ${GIPHY_API_KEY:-}
       # Stripe billing (self-serve subscription tiers). All empty by default:
       # billing then reports enabled:false and Settings → Plan & Usage keeps
       # its "coming soon" placeholder — the tier system still works via

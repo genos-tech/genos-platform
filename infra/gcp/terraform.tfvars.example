@@ -51,6 +51,10 @@ opensearch_image = "asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/gen
 # 1000 searches/mo (per-use, no idle cost).
 # tavily_enabled = true
 
+# Optional: enable the chat GIF picker's GIPHY search proxy on the api
+# service. Seed the genos-giphy-api-key secret version BEFORE apply.
+# giphy_enabled = true
+
 # Optional feature-parity secrets (mirror Railway). Seed the matching secret
 # version(s) BEFORE apply. Values from `railway variables -s backend-django`.
 # email_enabled = true
