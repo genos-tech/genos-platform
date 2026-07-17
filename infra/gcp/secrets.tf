@@ -46,6 +46,7 @@ locals {
     "genos-google-oauth-secret",       # Google OAuth client secret
     "genos-github-oauth-secret",       # GitHub OAuth client secret
     "genos-tavily-api-key",            # Tavily (agent web_search tool)
+    "genos-giphy-api-key",             # GIPHY (chat GIF picker search proxy)
     "genos-resend-api-key",            # Resend API key (transactional email: verification / invites / password reset)
     "genos-claude-api-key",            # Anthropic Claude API key (user-selectable "claude" model)
     "genos-webpush-vapid-private-key", # Web Push VAPID private key (browser push)
