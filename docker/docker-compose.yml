@@ -146,6 +146,9 @@ services:
       STRIPE_PRICE_PRO: ${STRIPE_PRICE_PRO:-}
       STRIPE_PRICE_MAX: ${STRIPE_PRICE_MAX:-}
       STRIPE_AUTOMATIC_TAX: ${STRIPE_AUTOMATIC_TAX:-}
+      # Requires the account's terms-of-service URL in the Stripe
+      # dashboard first (Settings -> Business -> Public details).
+      STRIPE_TOS_CONSENT: ${STRIPE_TOS_CONSENT:-}
       # Vertex AI path (GCP-consistent). All empty by default so the OpenAI +
       # AI-Studio path above is unaffected; set these in .env to run local on
       # Vertex like GCP prod (one SA key drives BOTH embeddings and the Gemini
