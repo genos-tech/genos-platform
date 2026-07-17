@@ -131,6 +131,21 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      # Stripe billing (self-serve subscription tiers). All empty by default:
+      # billing then reports enabled:false and Settings → Plan & Usage keeps
+      # its "coming soon" placeholder — the tier system still works via
+      # `feature_access set-tier`. Use TEST-mode values here (sk_test_… and
+      # test-mode price ids — test and live are separate object worlds); a
+      # live key in this file would charge real cards from localhost.
+      # STRIPE_WEBHOOK_SECRET comes from `stripe listen --forward-to
+      # localhost:8890/api/v2/billing/stripe/webhook/` — Stripe can't reach
+      # localhost, and the CLI mints its own secret per session. See
+      # genos-docs operations/SUBSCRIPTION_TIERS.md §8.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRICE_PRO: ${STRIPE_PRICE_PRO:-}
+      STRIPE_PRICE_MAX: ${STRIPE_PRICE_MAX:-}
+      STRIPE_AUTOMATIC_TAX: ${STRIPE_AUTOMATIC_TAX:-}
       # Vertex AI path (GCP-consistent). All empty by default so the OpenAI +
       # AI-Studio path above is unaffected; set these in .env to run local on
       # Vertex like GCP prod (one SA key drives BOTH embeddings and the Gemini
