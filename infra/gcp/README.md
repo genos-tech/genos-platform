@@ -149,7 +149,7 @@ truth for infra, not for the app version.
 
 ## Scheduled maintenance jobs
 
-Three recurring jobs mirror the Railway cron services (`jobs.tf`). Each is a
+Four recurring jobs mirror the Railway cron services (`jobs.tf`). Each is a
 **Cloud Run Job** (the api image, serving CMD overridden to a management
 command) triggered by a **Cloud Scheduler** job on the same cadence Railway
 used. They run AS the `genos-run` runtime SA (so they already have Vertex,
@@ -161,6 +161,7 @@ Secret Manager and Cloud SQL access); a dedicated `genos-scheduler` SA holds
 | `genos-reindexer` | `*/10 * * * *` | `opensearch_setup && opensearch_reindex --since-minutes 11` | The app writes to Postgres only; this makes new/changed content **searchable**. Without it, search silently goes stale. |
 | `genos-demo-cleanup` | `0 3 * * *` | `cleanup_demo_users` | Sweeps `is_demo=True` users >24 h old + their team data + OpenSearch chunks. |
 | `genos-judge-sampler` | `0 * * * *` | `agent_judge_sample` | Samples ~10 % of recent grounded agent runs for the online LLM-as-judge quality trend. |
+| `genos-os-maintenance` | `0 5 * * *` | `opensearch_maintain` | Logs chunk-index health and expunges accumulated deleted docs (≥ 5 % share) — the index is update-heavy, and deleted vectors slow the k-NN lane until merged away. |
 
 > **Reindexer embedding provider must match the api.** The reindexer writes
 > *document* vectors; the api embeds the *query* at search time. Both are pinned
