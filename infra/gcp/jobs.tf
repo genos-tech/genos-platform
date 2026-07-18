@@ -1,6 +1,7 @@
 # =========================================================================== #
-# Scheduled maintenance jobs — the GCP equivalent of the three Railway crons  #
-# (opensearch-reindexer / demo-user-cleanup / agent-judge-sampler).           #
+# Scheduled maintenance jobs — the GCP equivalent of the four Railway crons  #
+# (opensearch-reindexer / demo-user-cleanup / agent-judge-sampler /          #
+# opensearch-maintenance).                                                   #
 #                                                                             #
 # Pattern: one Cloud Run *Job* per cron (the same api image, with the serving #
 # CMD overridden to the management command) + one Cloud Scheduler job that    #
@@ -65,6 +66,23 @@ locals {
       # cleanup fires post_delete cache-invalidation signals on the SAME Redis
       # the api uses, so it needs REDIS_URL (the reindexer/judge jobs don't).
       extra_secret_env = { REDIS_URL = "genos-redis-url" }
+    }
+    opensearch_maintenance = {
+      job_name = "genos-os-maintenance"
+      # Daily 05:00 UTC — staggered after demo_cleanup (03:00) and
+      # judge_sampler (04:00) so the background jobs don't stack. Logs chunk-
+      # index health (docs / deleted ratio / segments / disk) and runs
+      # `_forcemerge?only_expunge_deletes=true` when the deleted-doc share is
+      # >= 5% — the index is update-heavy (re-ingests and purges are Lucene
+      # delete + re-add), and deleted vectors slow the k-NN lane until merged
+      # away. See genos-api origin/search_engine/maintenance.py.
+      #
+      # The shared 900s job timeout is fine here: at this corpus size merges
+      # finish in seconds, and even if a huge merge outlived the container the
+      # merge continues server-side — only the execution record would go red.
+      schedule         = "0 5 * * *"
+      command          = ["python", "manage.py", "opensearch_maintain"]
+      extra_secret_env = {}
     }
     judge_sampler = {
       job_name = "genos-judge-sampler"
