@@ -223,6 +223,40 @@ variable "webpush_vapid_admin_email" {
   default = ""
 }
 
+# Stripe subscription billing (self-serve tiers). When true, wires six STRIPE_*
+# env onto the api: the two SECRETS (STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET)
+# from Secret Manager — seed genos-stripe-secret-key + genos-stripe-webhook-secret
+# versions BEFORE apply (Cloud Run won't start a revision referencing an
+# unversioned secret) — plus the four non-secret config values below. Off ⇒ the
+# billing API reports enabled:false and checkout/portal 503. Use TEST-mode
+# values (sk_test_… + test price ids) unless you intend to charge real cards.
+# Mirror Railway: `railway variables -s backend-django`. See genos-docs
+# operations/SUBSCRIPTION_TIERS.md §8.
+variable "stripe_enabled" {
+  type    = bool
+  default = false
+}
+variable "stripe_price_pro" {
+  type        = string
+  default     = ""
+  description = "STRIPE_PRICE_PRO — Stripe Price id (price_…) for the Pro tier."
+}
+variable "stripe_price_max" {
+  type        = string
+  default     = ""
+  description = "STRIPE_PRICE_MAX — Stripe Price id (price_…) for the Max tier."
+}
+variable "stripe_automatic_tax" {
+  type        = string
+  default     = ""
+  description = "STRIPE_AUTOMATIC_TAX — 'true' to enable Stripe Tax at checkout (needs a Stripe Tax registration)."
+}
+variable "stripe_tos_consent" {
+  type        = string
+  default     = ""
+  description = "STRIPE_TOS_CONSENT — 'true' to collect ToS consent at checkout (needs a ToS URL set in the Stripe dashboard)."
+}
+
 # GitHub "owner/repo" allowed to deploy via Workload Identity Federation.
 # Used by iam.tf to let CI mint tokens for the deploy SA (no JSON key).
 variable "github_repos" {

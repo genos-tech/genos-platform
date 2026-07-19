@@ -335,6 +335,64 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+
+      # Stripe subscription billing. Off ⇒ the billing API reports enabled:false
+      # and checkout/portal endpoints 503. Wired only when var.stripe_enabled;
+      # seed genos-stripe-secret-key + genos-stripe-webhook-secret versions FIRST
+      # (Cloud Run won't start a revision referencing an unversioned secret). The
+      # price ids / tax / ToS flags are non-secret config from tfvars.
+      dynamic "env" {
+        for_each = var.stripe_enabled ? [1] : []
+        content {
+          name = "STRIPE_SECRET_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-stripe-secret-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+      dynamic "env" {
+        for_each = var.stripe_enabled ? [1] : []
+        content {
+          name = "STRIPE_WEBHOOK_SECRET"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-stripe-webhook-secret"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+      dynamic "env" {
+        for_each = var.stripe_enabled ? [1] : []
+        content {
+          name  = "STRIPE_PRICE_PRO"
+          value = var.stripe_price_pro
+        }
+      }
+      dynamic "env" {
+        for_each = var.stripe_enabled ? [1] : []
+        content {
+          name  = "STRIPE_PRICE_MAX"
+          value = var.stripe_price_max
+        }
+      }
+      dynamic "env" {
+        for_each = var.stripe_enabled ? [1] : []
+        content {
+          name  = "STRIPE_AUTOMATIC_TAX"
+          value = var.stripe_automatic_tax
+        }
+      }
+      dynamic "env" {
+        for_each = var.stripe_enabled ? [1] : []
+        content {
+          name  = "STRIPE_TOS_CONSENT"
+          value = var.stripe_tos_consent
+        }
+      }
     }
   }
 
