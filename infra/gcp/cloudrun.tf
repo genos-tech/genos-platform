@@ -399,7 +399,11 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [google_secret_manager_secret_version.managed, google_project_iam_member.run]
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image] # CI owns the image tag
+    # image: CI owns the tag. scaling: google provider 6.x materializes a
+    # service-level `scaling` block this config doesn't declare (min/manual =
+    # 0), producing a permanent no-op 0↔null diff; ignore it so `plan` stays
+    # clean. NB this is the SERVICE-level scaling, not template.scaling (min=1).
+    ignore_changes = [template[0].containers[0].image, scaling]
   }
 }
 
@@ -465,7 +469,9 @@ resource "google_cloud_run_v2_service" "sockets" {
   depends_on = [google_secret_manager_secret_version.managed, google_project_iam_member.run]
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image]
+    # scaling: ignore the google-6.x service-level scaling perpetual diff
+    # (see the api service for the full rationale).
+    ignore_changes = [template[0].containers[0].image, scaling]
   }
 }
 
@@ -553,7 +559,9 @@ resource "google_cloud_run_v2_service" "collab" {
   depends_on = [google_secret_manager_secret_version.managed, google_project_iam_member.run]
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image]
+    # scaling: ignore the google-6.x service-level scaling perpetual diff
+    # (see the api service for the full rationale).
+    ignore_changes = [template[0].containers[0].image, scaling]
   }
 }
 
@@ -582,7 +590,9 @@ resource "google_cloud_run_v2_service" "frontend" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image]
+    # scaling: ignore the google-6.x service-level scaling perpetual diff
+    # (see the api service for the full rationale).
+    ignore_changes = [template[0].containers[0].image, scaling]
   }
 }
 
