@@ -50,6 +50,8 @@ locals {
     "genos-resend-api-key",            # Resend API key (transactional email: verification / invites / password reset)
     "genos-claude-api-key",            # Anthropic Claude API key (user-selectable "claude" model)
     "genos-webpush-vapid-private-key", # Web Push VAPID private key (browser push)
+    "genos-stripe-secret-key",         # Stripe API secret key (sk_live_… / sk_test_…) — subscription billing
+    "genos-stripe-webhook-secret",     # Stripe webhook signing secret (whsec_…)
   ]
 }
 
