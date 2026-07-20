@@ -210,3 +210,85 @@ resource "google_cloud_scheduler_job" "cron" {
     google_project_service.enabled,
   ]
 }
+
+# --- On-demand: seed the global default emoji catalog -------------------- #
+# NOT a cron (no scheduler). Syncs the curated default emoji (team=NULL rows)
+# to genos-api's bundled fixtures/default_emoji.zip AND writes the images into
+# the media bucket — so it MUST mount that bucket at the SAME path as the api
+# service (`/mnt/media`), because seed_default_emoji writes via the FileField
+# (paths relative to MEDIA_ROOT). Idempotent. Run after apply, and after any
+# change to the bundle (re-pin its image to the new build first, like the crons):
+#   gcloud run jobs execute genos-seed-emoji --region asia-northeast1 --wait
+resource "google_cloud_run_v2_job" "seed_emoji" {
+  name                = "genos-seed-emoji"
+  location            = var.region
+  deletion_protection = false
+
+  template {
+    template {
+      service_account       = google_service_account.run.email
+      max_retries           = 0
+      timeout               = "600s"
+      execution_environment = "EXECUTION_ENVIRONMENT_GEN2" # required for the GCS volume
+
+      vpc_access {
+        network_interfaces {
+          subnetwork = google_compute_subnetwork.subnet.id
+        }
+        egress = "PRIVATE_RANGES_ONLY"
+      }
+
+      volumes {
+        name = "media"
+        gcs {
+          bucket    = google_storage_bucket.media.name
+          read_only = false
+        }
+      }
+
+      containers {
+        image   = var.images.api
+        command = ["python", "manage.py", "seed_default_emoji"]
+
+        resources {
+          limits = { cpu = "1", memory = "1Gi" }
+        }
+
+        volume_mounts {
+          name       = "media"
+          mount_path = "/mnt/media"
+        }
+        env {
+          name  = "DJANGO_MEDIA_ROOT"
+          value = "/mnt/media"
+        }
+
+        dynamic "env" {
+          for_each = local.job_env
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
+        dynamic "env" {
+          for_each = local.job_secret_env
+          content {
+            name = env.key
+            value_source {
+              secret_key_ref {
+                secret  = google_secret_manager_secret.managed[env.value].secret_id
+                version = "latest"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  depends_on = [
+    google_secret_manager_secret_version.managed,
+    google_project_iam_member.run,
+    google_storage_bucket_iam_member.run_media,
+  ]
+}

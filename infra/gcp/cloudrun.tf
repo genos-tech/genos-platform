@@ -20,6 +20,11 @@ resource "google_cloud_run_v2_service" "api" {
   template {
     service_account = google_service_account.run.email
 
+    # GEN2 execution environment — REQUIRED to mount the GCS media volume
+    # below (FUSE isn't available on gen1). Full Linux sandbox; startup is
+    # unaffected (collectstatic writes STATIC_ROOT, not the media mount).
+    execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
+
     # Direct VPC egress (no connector) — see the collab service for the full
     # rationale. Reaches Cloud SQL / Memorystore (PSA peering) + OpenSearch
     # (subnet) directly; public egress stays default. Migrated 2026-07-07.
@@ -33,6 +38,20 @@ resource "google_cloud_run_v2_service" "api" {
     scaling {
       min_instance_count = 1 # keep one warm — cold starts run migrate/collectstatic
       max_instance_count = 4
+    }
+
+    # Persistent shared media (avatars, task attachments, custom + default
+    # emoji). Django serves /media/* straight from MEDIA_ROOT (genos-api
+    # apis/urls.py serve_media, in prod too), so back MEDIA_ROOT with the media
+    # bucket via a GCS FUSE volume. Without it MEDIA_ROOT is Cloud Run's
+    # ephemeral per-instance disk — uploads vanish on redeploy and aren't shared
+    # across the up-to-4 instances. Mirrors Railway's persistent Volume.
+    volumes {
+      name = "media"
+      gcs {
+        bucket    = google_storage_bucket.media.name
+        read_only = false
+      }
     }
 
     containers {
@@ -60,7 +79,20 @@ resource "google_cloud_run_v2_service" "api" {
         failure_threshold = 30
       }
 
+      # Mount the media bucket at MEDIA_ROOT. mount_path === DJANGO_MEDIA_ROOT
+      # (below) === the genos-seed-emoji job's mount — the FileField stores
+      # paths RELATIVE to MEDIA_ROOT (e.g. team_emoji/global/…), so a divergent
+      # path means the job writes where the service can't read.
+      volume_mounts {
+        name       = "media"
+        mount_path = "/mnt/media"
+      }
+
       # --- plain env ---
+      env {
+        name  = "DJANGO_MEDIA_ROOT"
+        value = "/mnt/media"
+      }
       env {
         name  = "DJANGO_DEBUG"
         value = "false"
@@ -396,7 +428,13 @@ resource "google_cloud_run_v2_service" "api" {
     }
   }
 
-  depends_on = [google_secret_manager_secret_version.managed, google_project_iam_member.run]
+  # The IAM grant must land before this revision starts, or the FUSE mount
+  # can't authenticate and the revision fails to boot.
+  depends_on = [
+    google_secret_manager_secret_version.managed,
+    google_project_iam_member.run,
+    google_storage_bucket_iam_member.run_media,
+  ]
 
   lifecycle {
     # image: CI owns the tag. scaling: google provider 6.x materializes a
