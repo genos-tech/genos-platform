@@ -113,6 +113,15 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "LLM_PROVIDER"
         value = "gemini"
       }
+      # TEMPORARY (flip back to "false" ~2026-07-30): logs per-call
+      # usage_metadata (prompt/cached/candidate/thought tokens) for both
+      # the Gemini and Claude clients, gated behind this one flag — see
+      # LLM_TIER_COST_OPTIMIZATION.md §10. Turned on to replace the
+      # estimated per-ask cost figures with a real measured number.
+      env {
+        name  = "LLM_LOG_USAGE_METADATA"
+        value = "true"
+      }
       env {
         name  = "GEMINI_USE_VERTEX"
         value = "true"
