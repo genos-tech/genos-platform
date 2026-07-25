@@ -41,5 +41,20 @@ output "wif_provider" {
 
 # Scheduled maintenance jobs (Cloud Run Jobs triggered by Cloud Scheduler).
 output "scheduled_jobs" {
-  value = { for k, j in google_cloud_scheduler_job.cron : k => "${google_cloud_run_v2_job.cron[k].name} @ ${j.schedule}" }
+  # Both families, or this output quietly under-reports what is running:
+  # the cost dashboards live in ai-cost-reports.tf because they need a GCS
+  # volume, not because they are a different kind of thing.
+  value = merge(
+    { for k, j in google_cloud_scheduler_job.cron :
+      k => "${google_cloud_run_v2_job.cron[k].name} @ ${j.schedule}"
+    },
+    { for k, j in google_cloud_scheduler_job.ai_cost_dashboard :
+      "ai_cost_dashboard_${k}" => "${google_cloud_run_v2_job.ai_cost_dashboard[k].name} @ ${j.schedule}"
+    },
+  )
+}
+
+output "ai_cost_reports_bucket" {
+  description = "Private bucket holding the rendered cost dashboards (daily/weekly/monthly)."
+  value       = google_storage_bucket.ai_cost_reports.name
 }

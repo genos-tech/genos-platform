@@ -149,19 +149,54 @@ truth for infra, not for the app version.
 
 ## Scheduled maintenance jobs
 
-Four recurring jobs mirror the Railway cron services (`jobs.tf`). Each is a
+The recurring jobs live in `jobs.tf` (plus `ai-cost-reports.tf`). Each is a
 **Cloud Run Job** (the api image, serving CMD overridden to a management
-command) triggered by a **Cloud Scheduler** job on the same cadence Railway
-used. They run AS the `genos-run` runtime SA (so they already have Vertex,
-Secret Manager and Cloud SQL access); a dedicated `genos-scheduler` SA holds
-`roles/run.invoker` on each job — the minimum to execute it.
+command) triggered by a **Cloud Scheduler** job. They run AS the `genos-run`
+runtime SA (so they already have Vertex, Secret Manager and Cloud SQL access);
+a dedicated `genos-scheduler` SA holds `roles/run.invoker` on each job — the
+minimum to execute it.
 
 | Job | Schedule (UTC) | Command | Why it matters |
 | --- | --- | --- | --- |
-| `genos-reindexer` | `*/10 * * * *` | `opensearch_setup && opensearch_reindex --since-minutes 11` | The app writes to Postgres only; this makes new/changed content **searchable**. Without it, search silently goes stale. |
+| `genos-reindexer` | `0 * * * *` | `opensearch_setup && opensearch_reindex --since-minutes 61` | The app writes to Postgres only; this makes new/changed content **searchable**. Without it, search silently goes stale. |
 | `genos-demo-cleanup` | `0 3 * * *` | `cleanup_demo_users` | Sweeps `is_demo=True` users >24 h old + their team data + OpenSearch chunks. |
-| `genos-judge-sampler` | `0 * * * *` | `agent_judge_sample` | Samples ~10 % of recent grounded agent runs for the online LLM-as-judge quality trend. |
+| `genos-judge-sampler` | `0 4 * * *` | `agent_judge_sample` | Samples ~10 % of recent grounded agent runs for the online LLM-as-judge quality trend. |
 | `genos-os-maintenance` | `0 5 * * *` | `opensearch_maintain` | Logs chunk-index health and expunges accumulated deleted docs (≥ 5 % share) — the index is update-heavy, and deleted vectors slow the k-NN lane until merged away. |
+| `genos-stale-run-reaper` | `30 * * * *` | `reap_stale_agent_runs` | Closes agent runs abandoned mid-stream, so `running` rows don't poison every cost-per-request figure. |
+| `genos-ai-cost-report` | `0 6 * * *` | `ai_cost_report --days 1 --alert` | The **budget alarm**. Anthropic and OpenAI bill outside GCP, so a `google_billing_budget` is structurally blind to two of three providers — this is the only cross-provider one that can exist. Quiet until `AI_MONTHLY_BUDGET_JPY` is set. |
+| `genos-ai-cost-dashboard-daily` | `15 6 * * *` | `ai_cost_dashboard --days 1 …` | The **record**, not the alarm. See below. |
+| `genos-ai-cost-dashboard-weekly` | `30 6 * * 1` | `ai_cost_dashboard --days 7 …` | ″ |
+| `genos-ai-cost-dashboard-monthly` | `45 6 1 * *` | `ai_cost_dashboard --last-month …` | ″ |
+
+### AI cost dashboards (`ai-cost-reports.tf`)
+
+Three cadences render the cost ledger as a self-contained HTML page and write
+it into the **private** `${project_id}-ai-cost-reports` bucket, mounted via a
+GCS FUSE volume (which is why these jobs — and only these — run
+`EXECUTION_ENVIRONMENT_GEN2`). Each writes two objects into its own directory:
+
+```text
+gs://<project>-ai-cost-reports/{daily,weekly,monthly}/
+    ai-cost-YYYY-MM-DD.html   the immutable record; the date is the LAST DAY
+                              THE REPORT COVERS, not the day it ran
+    latest.html               a stable name a runbook can point at
+```
+
+Separate directories because all three produce a `latest.html`. The monthly job
+uses `--last-month` rather than `--days 31` because **provider invoices are
+calendar months** and reconciling against them is the ledger's purpose.
+
+The bucket is private with `public_access_prevention = enforced` and has **no
+lifecycle rule on purpose**: the pages look derived, but they are not
+reproducible — the command renders windows relative to *now*, so a deleted
+"last 7 days as of March" cannot be regenerated.
+
+⚠️ **These render an empty page until `AI_COST_METER = "true"` in
+`local.job_env` (jobs.tf) *and* `cloudrun.tf`.** The meter ships off and
+collects nothing while off; the empty page says so rather than looking broken.
+
+Download one without the console:
+`gcloud storage cp gs://<project>-ai-cost-reports/daily/latest.html .`
 
 > **Reindexer embedding provider must match the api.** The reindexer writes
 > *document* vectors; the api embeds the *query* at search time. Both are pinned
