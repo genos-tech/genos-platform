@@ -95,6 +95,29 @@ locals {
       command          = ["python", "manage.py", "agent_judge_sample"]
       extra_secret_env = {}
     }
+    stale_run_reaper = {
+      job_name = "genos-stale-run-reaper"
+      # Hourly, at :30 so it never lands on the reindexer's :00 tick.
+      #
+      # Closes AgentRun rows stuck in "running" — the worker process died
+      # mid-run (deploy, OOM, scale-in) so nothing was left alive to write
+      # the terminal state. Those rows never resolve on their own and
+      # nothing else looks at them: the chunkers and the judge sampler both
+      # filter status="done" exactly, so an abandoned row is invisible right
+      # up until it silently skews a cost-per-completed-run figure.
+      #
+      # Cheap and DB-only: one indexed SELECT plus at most one UPDATE. No
+      # LLM calls, no OpenSearch — unlike every other job in this map, it
+      # costs nothing per tick, which is why hourly is fine.
+      #
+      # The command's own --hours default (2) is deliberately far above the
+      # longest legitimate run: reaping a LIVE run marks a watching user's
+      # answer failed underneath them, which is much worse than a stale row
+      # living another hour.
+      schedule         = "30 * * * *"
+      command          = ["python", "manage.py", "reap_stale_agent_runs"]
+      extra_secret_env = {}
+    }
   }
 }
 
