@@ -127,6 +127,10 @@ services:
       # the AI/search-embedding features degrade. Fill these in .env.local.
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
+      # Internal AI cost meter. Unset locally = off (settings.py default).
+      # Set AI_COST_METER=true in docker/.env to exercise the ledger.
+      AI_COST_METER: ${AI_COST_METER:-}
+      AI_MONTHLY_BUDGET_JPY: ${AI_MONTHLY_BUDGET_JPY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # GPT chat models. Shares OPENAI_API_KEY with the embedder above.
       # NOTE: GPT does NOT route through Vertex (no GPT on Model Garden),

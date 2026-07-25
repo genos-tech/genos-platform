@@ -31,6 +31,13 @@ locals {
     GEMINI_PROJECT     = var.project_id
     GEMINI_LOCATION    = var.vertex_location
     EMBEDDING_PROVIDER = var.embedding_provider
+    # Cron jobs run the same code as the service, so the meter and its
+    # budget must agree across both. A job recording nothing — the judge
+    # sampler makes real LLM calls every night — would silently
+    # under-report total spend, and the daily cost report reads the
+    # budget from here. Keep both in lockstep with cloudrun.tf.
+    AI_COST_METER         = "false"
+    AI_MONTHLY_BUDGET_JPY = "0"
   }
 
   # Secret env shared by every job (env var name -> Secret Manager secret_id).
@@ -116,6 +123,27 @@ locals {
       # living another hour.
       schedule         = "30 * * * *"
       command          = ["python", "manage.py", "reap_stale_agent_runs"]
+      extra_secret_env = {}
+    }
+    ai_cost_report = {
+      job_name = "genos-ai-cost-report"
+      # Daily 06:00 UTC (15:00 JST) — after opensearch_maintenance at
+      # 05:00, so the background jobs stay staggered, and early enough
+      # that a runaway spend day is caught the next morning rather than
+      # at the end of the month.
+      #
+      # `--alert` compares the window against AI_MONTHLY_BUDGET_JPY,
+      # pro-rated, and logs at ERROR when over — which fails the run via
+      # CronCommand's tripwire and turns this job red. The budget is 0
+      # by default, meaning nothing is checked, so this is quiet until
+      # an operator sets one from real measured data.
+      #
+      # This is the ONLY cross-provider budget alarm that can exist:
+      # Anthropic and OpenAI bill outside GCP entirely, so a
+      # google_billing_budget is structurally blind to two of the three
+      # providers no matter how it is configured.
+      schedule         = "0 6 * * *"
+      command          = ["python", "manage.py", "ai_cost_report", "--days", "1", "--alert"]
       extra_secret_env = {}
     }
   }

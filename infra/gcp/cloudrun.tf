@@ -122,6 +122,25 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "LLM_LOG_USAGE_METADATA"
         value = "true"
       }
+      # Internal AI cost meter — writes the AiSpendEvent / AiRequestCost
+      # accounting ledger. Pure observation: it never changes which model
+      # answers or what a user may do. Ships false so the tables land
+      # before anything writes; flip to "true" once this revision is
+      # live, since the meter collects nothing while off and its whole
+      # purpose is replacing per-ask cost ESTIMATES with measurement.
+      env {
+        name  = "AI_COST_METER"
+        value = "false"
+      }
+      # Monthly AI budget in yen for `ai_cost_report --alert` (the daily
+      # cron). 0 = no budget configured and nothing is checked. Left at 0
+      # deliberately: a threshold guessed before the meter has produced
+      # real numbers would either cry wolf immediately or never fire.
+      # Set it from the first week of measured data.
+      env {
+        name  = "AI_MONTHLY_BUDGET_JPY"
+        value = "0"
+      }
       env {
         name  = "GEMINI_USE_VERTEX"
         value = "true"
