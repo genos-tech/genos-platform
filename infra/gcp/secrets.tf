@@ -49,6 +49,7 @@ locals {
     "genos-giphy-api-key",             # GIPHY (chat GIF picker search proxy)
     "genos-resend-api-key",            # Resend API key (transactional email: verification / invites / password reset)
     "genos-claude-api-key",            # Anthropic Claude API key (user-selectable "claude" model)
+    "genos-openai-api-key",            # OpenAI API key (user-selectable GPT models — direct, NOT via Vertex)
     "genos-webpush-vapid-private-key", # Web Push VAPID private key (browser push)
     "genos-stripe-secret-key",         # Stripe API secret key (sk_live_… / sk_test_…) — subscription billing
     "genos-stripe-webhook-secret",     # Stripe webhook signing secret (whsec_…)
