@@ -68,7 +68,16 @@ opensearch_image = "asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/gen
 # versions BEFORE apply: genos-stripe-secret-key + genos-stripe-webhook-secret.
 # Use TEST-mode values (sk_test_… + test price ids) unless charging real cards.
 # stripe_enabled       = true
-# stripe_price_pro     = "price_...."   # STRIPE_PRICE_PRO
-# stripe_price_max     = "price_...."   # STRIPE_PRICE_MAX
+# stripe_price_core    = "price_...."   # STRIPE_PRICE_CORE  (JPY1,200)
+# stripe_price_pro     = "price_...."   # STRIPE_PRICE_PRO   (JPY2,500)
+# stripe_price_max     = "price_...."   # STRIPE_PRICE_MAX   (JPY4,900)
+# Pre-repricing ids (comma-separated) — keep grandfathered subscribers on the
+# plan they bought. Omit these and their renewals log "unmapped price" and the
+# tier silently decays to free.
+# stripe_price_pro_legacy = "price_...."  # old JPY1,200 Pro
+# stripe_price_max_legacy = "price_...."  # old JPY2,500 Max
+# OpenAI GPT models (direct API — NOT Vertex; separate bill).
+# Put the key in Secret Manager as `genos-openai-api-key` first.
+# openai_enabled       = true           # OPENAI_API_KEY
 # stripe_automatic_tax = "true"         # needs a Stripe Tax registration
 # stripe_tos_consent   = "true"         # needs a ToS URL set in the Stripe dashboard

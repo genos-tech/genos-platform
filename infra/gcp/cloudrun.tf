@@ -348,6 +348,22 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
 
+      # OpenAI GPT (user-selectable model). Model + max-tokens use code
+      # defaults; only the key is wired. Unlike gemini/claude this does NOT
+      # go through Vertex — asks bill to OpenAI directly, outside this project.
+      dynamic "env" {
+        for_each = var.openai_enabled ? [1] : []
+        content {
+          name = "OPENAI_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.manual["genos-openai-api-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
       # Web Push (VAPID). Public key + admin email are plain; private key is a
       # secret. The public key MUST equal the frontend's VITE_VAPID_PUBLIC_KEY.
       dynamic "env" {
@@ -409,8 +425,30 @@ resource "google_cloud_run_v2_service" "api" {
       dynamic "env" {
         for_each = var.stripe_enabled ? [1] : []
         content {
+          name  = "STRIPE_PRICE_CORE"
+          value = var.stripe_price_core
+        }
+      }
+      dynamic "env" {
+        for_each = var.stripe_enabled ? [1] : []
+        content {
           name  = "STRIPE_PRICE_PRO"
           value = var.stripe_price_pro
+        }
+      }
+      # Grandfathered price ids — recognised on webhooks, never sold.
+      dynamic "env" {
+        for_each = var.stripe_enabled ? [1] : []
+        content {
+          name  = "STRIPE_PRICE_PRO_LEGACY"
+          value = var.stripe_price_pro_legacy
+        }
+      }
+      dynamic "env" {
+        for_each = var.stripe_enabled ? [1] : []
+        content {
+          name  = "STRIPE_PRICE_MAX_LEGACY"
+          value = var.stripe_price_max_legacy
         }
       }
       dynamic "env" {

@@ -207,6 +207,15 @@ variable "claude_enabled" {
   default = false
 }
 
+# OpenAI GPT — same shape as claude_enabled: the model is user-selectable per
+# request, so without OPENAI_API_KEY picking a GPT model errors. NOTE this is
+# the ONLY provider that does not route through Vertex (there is no GPT path on
+# Model Garden), so enabling it starts a billing line OUTSIDE this GCP project.
+variable "openai_enabled" {
+  type    = bool
+  default = false
+}
+
 # Web Push (browser notifications). public_key here MUST match the frontend's
 # VITE_VAPID_PUBLIC_KEY, and the private key (genos-webpush-vapid-private-key
 # secret) must be its pair — use the SAME keypair as Railway.
@@ -236,10 +245,25 @@ variable "stripe_enabled" {
   type    = bool
   default = false
 }
+variable "stripe_price_core" {
+  type        = string
+  default     = ""
+  description = "STRIPE_PRICE_CORE — Stripe Price id (price_…) for the Core tier."
+}
 variable "stripe_price_pro" {
   type        = string
   default     = ""
   description = "STRIPE_PRICE_PRO — Stripe Price id (price_…) for the Pro tier."
+}
+variable "stripe_price_pro_legacy" {
+  type        = string
+  default     = ""
+  description = "STRIPE_PRICE_PRO_LEGACY — comma-separated pre-repricing Price ids still granting Pro. Stripe never moves an existing subscription to a new price, so omitting these makes grandfathered subscribers decay to free on renewal."
+}
+variable "stripe_price_max_legacy" {
+  type        = string
+  default     = ""
+  description = "STRIPE_PRICE_MAX_LEGACY — comma-separated pre-repricing Price ids still granting Max."
 }
 variable "stripe_price_max" {
   type        = string
