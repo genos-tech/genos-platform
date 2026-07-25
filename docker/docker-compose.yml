@@ -176,6 +176,12 @@ services:
       GEMINI_LLM_LOCATION: ${GEMINI_LLM_LOCATION:-}
       GEMINI_SERVICE_ACCOUNT_FILE: ${GEMINI_SERVICE_ACCOUNT_FILE:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
+      # Claude's default model. Was MISSING here, so a CLAUDE_MODEL set in
+      # .env never reached the container and the app silently used the
+      # settings.py default — the "a var not enumerated here never
+      # arrives" trap this file warns about elsewhere. Harmless while
+      # LLM_PROVIDER=gemini; wrong the moment anyone picks Claude.
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       VERTEX_EMBEDDING_MODEL: ${VERTEX_EMBEDDING_MODEL:-}
       VERTEX_EMBEDDING_DIMENSIONS: ${VERTEX_EMBEDDING_DIMENSIONS:-}
       # OAuth (Google/GitHub). Empty => the initiate endpoint returns 503.
