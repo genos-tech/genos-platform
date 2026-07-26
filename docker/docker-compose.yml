@@ -172,6 +172,14 @@ services:
       STRIPE_PRICE_CORE: ${STRIPE_PRICE_CORE:-}
       STRIPE_PRICE_PRO: ${STRIPE_PRICE_PRO:-}
       STRIPE_PRICE_MAX: ${STRIPE_PRICE_MAX:-}
+      # The currency the three price ids above are denominated in, and
+      # the prices for every OTHER currency:
+      #   {"usd": {"core": "price_...", "pro": "...", "max": "..."}}
+      # Declared per currency, never converted — see
+      # genos-docs operations/CURRENCY.md. A currency only reaches the
+      # pricing page once all three of its prices exist.
+      STRIPE_DEFAULT_CURRENCY: ${STRIPE_DEFAULT_CURRENCY:-}
+      STRIPE_PRICES_BY_CURRENCY: ${STRIPE_PRICES_BY_CURRENCY:-}
       # Pre-repricing price ids (comma-separated). Stripe never moves an
       # existing subscription onto a new price, so renewals keep arriving
       # on the OLD id — without these the webhook logs "unmapped price"
