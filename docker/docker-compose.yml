@@ -150,6 +150,10 @@ services:
       # Per-effort Gemini thinking budgets (llm_models.yaml
       # efforts.*.thinking_budget). Requires AGENT_EFFORT_LEVELS.
       AGENT_THINKING_BUDGETS: ${AGENT_THINKING_BUDGETS:-}
+      # Explicit Gemini prefix cache (system + tools pinned server-side
+      # at the cached rate — implicit caching misses ~half the time).
+      GEMINI_EXPLICIT_CACHE: ${GEMINI_EXPLICIT_CACHE:-}
+      GEMINI_EXPLICIT_CACHE_TTL_S: ${GEMINI_EXPLICIT_CACHE_TTL_S:-}
       # Prod parity for the other ask-path flags that shape cost.
       RAG_SESSION_ROLLING_SUMMARY: ${RAG_SESSION_ROLLING_SUMMARY:-}
       # Per-call usage_metadata logging (implicit-cache observability).
