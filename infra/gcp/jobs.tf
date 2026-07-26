@@ -38,6 +38,12 @@ locals {
     # budget from here. Keep both in lockstep with cloudrun.tf.
     AI_COST_METER         = "false"
     AI_MONTHLY_BUDGET_JPY = "0"
+    # Shadow credits, same lockstep rule and the same reason: the judge
+    # sampler makes real LLM calls, and `ai_credit_report` reads what
+    # the request path posted. A service writing charges while the jobs
+    # do not would produce a ledger that disagrees with itself about
+    # which spend was billable.
+    AI_CREDITS_SHADOW = "false"
   }
 
   # Secret env shared by every job (env var name -> Secret Manager secret_id).
