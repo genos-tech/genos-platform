@@ -131,6 +131,21 @@ services:
       # Set AI_COST_METER=true in docker/.env to exercise the ledger.
       AI_COST_METER: ${AI_COST_METER:-}
       AI_MONTHLY_BUDGET_JPY: ${AI_MONTHLY_BUDGET_JPY:-}
+      # Shadow credits (Phase 1). Writes only — computes what a customer
+      # WOULD be charged and posts it to the credit ledger, while the
+      # daily ask limits stay authoritative and no user sees a number.
+      # Requires AI_COST_METER; without it there is no rollup to derive
+      # a charge from. Set both in docker/.env to exercise the engine.
+      AI_CREDITS_SHADOW: ${AI_CREDITS_SHADOW:-}
+      # Graded actions for the per-account monthly YEN ceilings (values
+      # live in genos-api/apis/credit_policy.yaml, not here — they are
+      # commercial numbers, versioned with the rest of the policy).
+      # Over the ceiling ALWAYS logs a warning; these escalate it, and
+      # both ship off. AI_CEILING_PAUSE is the strongest lever and
+      # should stay off until a human has read ai_cost_report --by-user.
+      AI_CEILING_ROUTE_CHEAPEST: ${AI_CEILING_ROUTE_CHEAPEST:-}
+      AI_CEILING_PAUSE: ${AI_CEILING_PAUSE:-}
+      AI_TEAM_MONTHLY_CEILING_JPY: ${AI_TEAM_MONTHLY_CEILING_JPY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # GPT chat models. Shares OPENAI_API_KEY with the embedder above.
       # NOTE: GPT does NOT route through Vertex (no GPT on Model Garden),

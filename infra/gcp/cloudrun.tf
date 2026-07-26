@@ -132,6 +132,40 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "AI_COST_METER"
         value = "false"
       }
+      # Shadow credits (Phase 1). Computes what a customer WOULD be
+      # charged and posts it to the immutable credit ledger; the daily
+      # ask limits stay authoritative and nothing is shown to anyone.
+      # Requires AI_COST_METER — without it there is no rollup to derive
+      # a charge from. Ships false so the tables land first; flip it
+      # here AND in jobs.tf, same lockstep rule as the meter.
+      env {
+        name  = "AI_CREDITS_SHADOW"
+        value = "false"
+      }
+      # Graded escalations for the per-account monthly yen ceilings.
+      # The CEILING VALUES are not here — they live in
+      # genos-api/apis/credit_policy.yaml, versioned with the rest of
+      # the commercial numbers. Over the ceiling always logs a warning;
+      # these two escalate it and both ship off. PAUSE 429s new asks and
+      # is the strongest lever we have: the metering strategy is
+      # explicit that blocking a real early user costs more than their
+      # spend does, so flip it only after reading ai_cost_report
+      # --by-user.
+      env {
+        name  = "AI_CEILING_ROUTE_CHEAPEST"
+        value = "false"
+      }
+      env {
+        name  = "AI_CEILING_PAUSE"
+        value = "false"
+      }
+      # Per-workspace monthly ceiling in yen — alert only, never blocks.
+      # 0 = off. Deliberately no blocking lever: pausing N users over one
+      # member's spend is a human decision, not a threshold's.
+      env {
+        name  = "AI_TEAM_MONTHLY_CEILING_JPY"
+        value = "0"
+      }
       # Monthly AI budget in yen for `ai_cost_report --alert` (the daily
       # cron). 0 = no budget configured and nothing is checked. Left at 0
       # deliberately: a threshold guessed before the meter has produced
