@@ -147,6 +147,9 @@ services:
       # or behavior measurement made in that state measured a config
       # that does not exist in production.
       AGENT_EFFORT_LEVELS: ${AGENT_EFFORT_LEVELS:-}
+      # Per-effort Gemini thinking budgets (llm_models.yaml
+      # efforts.*.thinking_budget). Requires AGENT_EFFORT_LEVELS.
+      AGENT_THINKING_BUDGETS: ${AGENT_THINKING_BUDGETS:-}
       # Prod parity for the other ask-path flags that shape cost.
       RAG_SESSION_ROLLING_SUMMARY: ${RAG_SESSION_ROLLING_SUMMARY:-}
       # Per-call usage_metadata logging (implicit-cache observability).
