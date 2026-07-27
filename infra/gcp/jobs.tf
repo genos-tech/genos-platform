@@ -22,15 +22,23 @@ locals {
   # two use different providers/models the vectors land in different embedding
   # spaces and the k-NN lane returns noise (only BM25 keeps working).
   job_env = {
-    DJANGO_DEBUG       = "false"
-    ALLOWED_HOSTS      = local.allowed_hosts
-    OPENSEARCH_HOST    = local.opensearch_host
-    OPENSEARCH_PORT    = "9200"
-    LLM_PROVIDER       = "gemini"
-    GEMINI_USE_VERTEX  = "true"
-    GEMINI_PROJECT     = var.project_id
-    GEMINI_LOCATION    = var.vertex_location
-    EMBEDDING_PROVIDER = var.embedding_provider
+    DJANGO_DEBUG      = "false"
+    ALLOWED_HOSTS     = local.allowed_hosts
+    OPENSEARCH_HOST   = local.opensearch_host
+    OPENSEARCH_PORT   = "9200"
+    LLM_PROVIDER      = "gemini"
+    GEMINI_USE_VERTEX = "true"
+    GEMINI_PROJECT    = var.project_id
+    GEMINI_LOCATION   = var.vertex_location
+    # LLM-only region override, same as the api service in cloudrun.tf.
+    # The judge sampler makes real Gemini LLM calls, and the current
+    # models (gemini-3.6-flash, gemini-3.5-flash-lite) are not served in
+    # asia-northeast1 — without this every judge call 404s NOT_FOUND
+    # while embeddings (regional gemini-embedding-001) keep working.
+    # Empty falls back to GEMINI_LOCATION in settings.py, so deploys
+    # that don't set var.vertex_llm_location are unchanged.
+    GEMINI_LLM_LOCATION = var.vertex_llm_location
+    EMBEDDING_PROVIDER  = var.embedding_provider
     # Cron jobs run the same code as the service, so the meter and its
     # budget must agree across both. A job recording nothing — the judge
     # sampler makes real LLM calls every night — would silently
