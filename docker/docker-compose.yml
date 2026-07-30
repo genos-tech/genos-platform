@@ -326,6 +326,20 @@ services:
       VITE_VAPID_PUBLIC_KEY: ${WEBPUSH_VAPID_PUBLIC_KEY:-}
     volumes:
       - ../../genos-frontend:/app
+      # ANONYMOUS VOLUME, and it masks the host's node_modules on purpose:
+      # the host tree is macOS/arm64 and the container is Linux, so sharing
+      # it would hand the container the wrong native binaries.
+      #
+      # The consequence to remember: `npm install` on the HOST does not
+      # reach this volume. It is populated by the `command:` above, which
+      # only runs at container START — so a branch that ADDS a dependency
+      # fails here with a Vite `Failed to resolve import "<pkg>"` even
+      # though `package.json` (bind-mounted, so current) lists it, and even
+      # though CI is green because CI installs from scratch.
+      #
+      #   docker compose restart frontend
+      #
+      # re-runs `npm install` and fixes it. Same shape for `collab` above.
       - /app/node_modules
     ports:
       - "3000:3000"
