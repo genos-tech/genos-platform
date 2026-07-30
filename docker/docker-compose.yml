@@ -123,6 +123,16 @@ services:
       REDIS_URL: redis://redis:6379/1
       OPENSEARCH_HOST: opensearch
       OPENSEARCH_PORT: "9200"
+      # Web push. The FRONTEND already receives the public key (as
+      # VITE_VAPID_PUBLIC_KEY, below), so the browser subscribes happily
+      # — but without these two Django's `vapid_configured()` is False
+      # and every push is dropped before it is sent. The result looks
+      # exactly like a broken feature: a subscription exists, the
+      # preference says yes, and nothing ever arrives. Values live in
+      # docker/.env; unset is still fine, it just means no push.
+      WEBPUSH_VAPID_PUBLIC_KEY: ${WEBPUSH_VAPID_PUBLIC_KEY:-}
+      WEBPUSH_VAPID_PRIVATE_KEY: ${WEBPUSH_VAPID_PRIVATE_KEY:-}
+      WEBPUSH_VAPID_ADMIN_EMAIL: ${WEBPUSH_VAPID_ADMIN_EMAIL:-admin@example.com}
       # AI/provider keys are optional — empty defaults let the stack boot; only
       # the AI/search-embedding features degrade. Fill these in .env.local.
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
