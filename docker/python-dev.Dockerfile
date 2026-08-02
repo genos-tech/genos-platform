@@ -24,3 +24,23 @@ WORKDIR /app
 # Source itself arrives via the bind mount in docker-compose.local.yml.
 COPY Pipfile Pipfile.lock ./
 RUN pipenv install --system --deploy
+
+# The test/lint tooling too — this is the DEV image, and running `ruff` or
+# `pytest` inside it is the documented workflow (HOW_TO_TEST.md). Without
+# this they exist only as an ad-hoc `pip install` that dies with the next
+# `docker compose up`, which recreates the container: the tools are there
+# all week and then silently gone, mid-task, with `ruff: not found` as the
+# only clue. Both python repos carry this file, and it installs ON TOP of
+# the locked prod deps rather than into Pipfile.lock, for the reason its
+# own header gives — re-locking would re-resolve "*"-pinned prod deps.
+# The bracket is not a typo: `requirements-dev.tx[t]` is the standard glob
+# trick for an OPTIONAL COPY — a pattern that matches nothing is not an
+# error, whereas a literal missing path fails the build. This image is
+# shared by both python repos, and a repo that has no dev manifest (or
+# excludes it via .dockerignore) must still build.
+COPY requirements-dev.tx[t] ./
+RUN if [ -f requirements-dev.txt ]; then \
+        pip install -r requirements-dev.txt; \
+    else \
+        echo "no requirements-dev.txt in this build context — skipping dev tooling"; \
+    fi
