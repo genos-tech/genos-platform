@@ -204,6 +204,9 @@ services:
       # pricing page once all three of its prices exist.
       STRIPE_DEFAULT_CURRENCY: ${STRIPE_DEFAULT_CURRENCY:-}
       STRIPE_PRICES_BY_CURRENCY: ${STRIPE_PRICES_BY_CURRENCY:-}
+      # One-off credit packs — a SEPARATE map from the subscription
+      # prices on purpose (tier_for_price must never resolve a pack).
+      STRIPE_CREDIT_PACK_PRICES: ${STRIPE_CREDIT_PACK_PRICES:-}
       # Pre-repricing price ids (comma-separated). Stripe never moves an
       # existing subscription onto a new price, so renewals keep arriving
       # on the OLD id — without these the webhook logs "unmapped price"
