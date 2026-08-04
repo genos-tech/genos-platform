@@ -123,6 +123,16 @@ services:
       REDIS_URL: redis://redis:6379/1
       OPENSEARCH_HOST: opensearch
       OPENSEARCH_PORT: "9200"
+      # The index the app reads and writes. Bumped when a mapping change
+      # forces a recreate+reindex, so a stale value here silently points
+      # local at the previous generation's vectors.
+      #
+      # Every default below MIRRORS the settings.py default rather than
+      # being blank: these are read with `os.environ.get(NAME, <default>)`,
+      # so forwarding an empty string OVERRIDES the default with "" instead
+      # of falling back to it. For the int() ones that is a ValueError at
+      # settings import — the container would not boot.
+      OPENSEARCH_INDEX: ${OPENSEARCH_INDEX:-knowledge_chunks_v1}
       # Web push. The FRONTEND already receives the public key (as
       # VITE_VAPID_PUBLIC_KEY, below), so the browser subscribes happily
       # — but without these two Django's `vapid_configured()` is False
@@ -161,6 +171,14 @@ services:
       RAG_SESSION_ROLLING_SUMMARY: ${RAG_SESSION_ROLLING_SUMMARY:-}
       # Per-call usage_metadata logging (implicit-cache observability).
       LLM_LOG_USAGE_METADATA: ${LLM_LOG_USAGE_METADATA:-}
+      # Retrieval reranking. RAG_USE_RERANKER defaults to TRUE in settings.py,
+      # so this must default to true as well — forwarding an empty string
+      # reads as "not true" and turns reranking off, which shows up only as
+      # quietly worse search results. The cohere provider needs COHERE_API_KEY;
+      # without it the `llm` provider is the working default.
+      RAG_USE_RERANKER: ${RAG_USE_RERANKER:-true}
+      RAG_RERANKER_PROVIDER: ${RAG_RERANKER_PROVIDER:-llm}
+      COHERE_API_KEY: ${COHERE_API_KEY:-}
       # Graded actions for the per-account monthly YEN ceilings (values
       # live in genos-api/apis/credit_policy.yaml, not here — they are
       # commercial numbers, versioned with the rest of the policy).
@@ -177,6 +195,11 @@ services:
       # GCP. See genos-docs operations/LLM_SPEND_MAP.md §1.
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_MAX_TOKENS: ${OPENAI_MAX_TOKENS:-}
+      # Embedding model + width for the OpenAI path. The width defines the
+      # vector space of the index, so it must match whatever the index was
+      # built with — mixing widths makes every similarity score meaningless.
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_EMBEDDING_DIMENSIONS: ${OPENAI_EMBEDDING_DIMENSIONS:-1536}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
@@ -236,6 +259,7 @@ services:
       # arrives" trap this file warns about elsewhere. Harmless while
       # LLM_PROVIDER=gemini; wrong the moment anyone picks Claude.
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      CLAUDE_MAX_TOKENS: ${CLAUDE_MAX_TOKENS:-4096}
       VERTEX_EMBEDDING_MODEL: ${VERTEX_EMBEDDING_MODEL:-}
       VERTEX_EMBEDDING_DIMENSIONS: ${VERTEX_EMBEDDING_DIMENSIONS:-}
       # OAuth (Google/GitHub). Empty => the initiate endpoint returns 503.
@@ -248,6 +272,19 @@ services:
       GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
       GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
       OAUTH_TOKEN_ENCRYPTION_KEY: ${OAUTH_TOKEN_ENCRYPTION_KEY:-}
+      # The OAuth callback host and the post-login bounce target. The
+      # defaults are the local ones the comment above describes; they are
+      # spelled out so a deployment that needs different hosts can set them
+      # without the empty-string trap.
+      BACKEND_BASE_URL: ${BACKEND_BASE_URL:-http://localhost:8890}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
+      # Outbound email. The console backend prints messages to the api log
+      # and sends nothing, which is what local wants; point EMAIL_BACKEND at
+      # the Resend backend plus a RESEND_API_KEY only to exercise real
+      # delivery. Password-reset and invite mail both ride this.
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.console.EmailBackend}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-Genos <noreply@example.com>}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
     volumes:
       - ../../genos-api:/app
       # GCP service-account key for the Vertex path, mounted read-only. Points
