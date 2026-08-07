@@ -197,7 +197,7 @@ variable "email_enabled" {
 variable "email_from" {
   type        = string
   default     = ""
-  description = "DEFAULT_FROM_EMAIL, e.g. 'Genos Support <noreply@genosai.dev>' (a Resend-verified domain)."
+  description = "DEFAULT_FROM_EMAIL, e.g. 'Genos <noreply@genosai.dev>' (a Resend-verified domain)."
 }
 
 # Anthropic Claude — needed because the model is user-selectable per request
