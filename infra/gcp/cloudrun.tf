@@ -205,6 +205,14 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "BACKEND_BASE_URL"
         value = local.api_url
       }
+      # update_task pushes a rewritten task body to collab so the editor's
+      # Yjs doc picks it up (MIP-694). The run.app URI, not the custom
+      # domain: it is service-to-service and exists without DNS. Collab's
+      # own env reads only vars (local.api_url), so this edge is acyclic.
+      env {
+        name  = "COLLAB_INTERNAL_URL"
+        value = google_cloud_run_v2_service.collab.uri
+      }
       env {
         name  = "FRONTEND_BASE_URL"
         value = local.frontend_url
