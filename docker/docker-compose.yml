@@ -278,6 +278,9 @@ services:
       # without the empty-string trap.
       BACKEND_BASE_URL: ${BACKEND_BASE_URL:-http://localhost:8890}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
+      # Where update_task pushes a rewritten task body so the editor's Yjs
+      # doc picks it up (MIP-694). The compose service name, http (not ws).
+      COLLAB_INTERNAL_URL: ${COLLAB_INTERNAL_URL:-http://collab:8891}
       # Outbound email. The console backend prints messages to the api log
       # and sends nothing, which is what local wants; point EMAIL_BACKEND at
       # the Resend backend plus a RESEND_API_KEY only to exercise real
