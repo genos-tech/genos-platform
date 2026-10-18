@@ -1,0 +1,5 @@
+# The repo root is a build context only for docker/opensearch (Railway and
+# docker-compose both build it from here). Send just that directory, so
+# docker/.env and anything else gitignored never reaches a build.
+*
+!docker/opensearch/

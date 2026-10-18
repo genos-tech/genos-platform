@@ -1,0 +1,20 @@
+---
+# The app's only role. It covers what genos-api's search_engine calls:
+# opensearch_setup (create index, alias, mapping), the reindexer (_bulk),
+# search, purge, and opensearch_maintain (stats, forcemerge). It can't touch
+# any other index, the cluster settings or the security config.
+_meta:
+  type: "roles"
+  config_version: 2
+genos_app:
+  reserved: false
+  description: "genos-api: read and write the knowledge_chunks indexes"
+  cluster_permissions:
+    - "cluster_monitor"
+    - "indices:data/read/scroll*"
+    - "indices:data/write/bulk"
+  index_permissions:
+    - index_patterns:
+        - "knowledge_chunks*"
+      allowed_actions:
+        - "indices_all"

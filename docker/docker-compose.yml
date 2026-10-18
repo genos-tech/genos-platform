@@ -42,8 +42,10 @@ services:
 
   opensearch:
     build:
-      context: ./opensearch
-      dockerfile: Dockerfile
+      # The repo root, as Railway builds it (the Dockerfile COPYs
+      # docker/opensearch/...).
+      context: ..
+      dockerfile: docker/opensearch/Dockerfile
     image: opensearch-multilingual:3.6.0
     container_name: genos-opensearch
     environment:
@@ -52,8 +54,10 @@ services:
       - discovery.type=single-node
       - bootstrap.memory_lock=true
       - OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g
-      # Local development only. Do not use this for production.
-      - DISABLE_INSTALL_DEMO_CONFIG=true
+      # Local development only: plain http, no login, so the api's
+      # DJANGO_DEBUG=true is what lets it connect. The entrypoint refuses
+      # this on Railway; production runs the security plugin (MIP-721,
+      # RAILWAY_DEPLOY.md §4.4).
       - DISABLE_SECURITY_PLUGIN=true
     ulimits:
       memlock:

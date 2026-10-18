@@ -20,7 +20,7 @@ The other repos:
 | Path                        | What it is                                                         |
 | --------------------------- | ------------------------------------------------------------------ |
 | `docker/docker-compose.yml` | Local dev stack — brings up all services + backing stores          |
-| `docker/opensearch/`        | Custom OpenSearch image (ICU + Kuromoji analyzers, multilingual)   |
+| `docker/opensearch/`        | Custom OpenSearch image (ICU + Kuromoji analyzers, multilingual); production security config + `make-certs.sh` |
 | `docker/python/`, `react/`, `ingestion/` | Build contexts / Dockerfiles for the compose stack    |
 | `infra/tf/`                 | Terraform (WarpStream virtual cluster, schema registry, …)         |
 | `infra/deployments/`        | Deployment configs (kafka, minio, warpstream)                      |
@@ -47,8 +47,8 @@ This starts:
 | backend (Django + Flask)| 8889, 8890     | genos-api (8890) + genos-sockets (8889)     |
 | collab (Hocuspocus)     | 8891           |                                             |
 | postgres                | 15432 → 5432   | db `origin`                                 |
-| opensearch              | 9200, 9600     | custom multilingual image                   |
-| opensearch-dashboards   | 5601           |                                             |
+| opensearch              | 9200, 9600     | custom multilingual image; security off (local only) |
+| opensearch-dashboards   | 5601           | local only, never deployed                  |
 | redis                   | 16379 → 6379   |                                             |
 
 Secrets (VAPID keys, OAuth client secrets, GCP service-account key, provider API
