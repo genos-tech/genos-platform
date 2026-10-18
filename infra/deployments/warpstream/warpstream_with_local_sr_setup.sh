@@ -21,8 +21,10 @@ kubectl create namespace minio-dev
 kubectl apply -f minio-pv.yaml -n minio-dev
 kubectl apply -f minio-pvclaim.yaml -n minio-dev
 
-# the secrete 'minio123' is from: echo -n ‘minio123’ | base64
-kubectl apply -f minio-secret.yaml -n minio-dev
+# The password is $MINIO_ROOT_PASSWORD (see ../README.md); kubectl base64-encodes it.
+kubectl create secret generic minio-secret -n minio-dev \
+  --from-literal=minio-password="$MINIO_ROOT_PASSWORD" \
+  --dry-run=client -o yaml | kubectl apply -f -
 
 kubectl apply -f minio-sts.yaml -n minio-dev
 kubectl apply -f minio-headless-service.yaml -n minio-dev
@@ -33,8 +35,8 @@ kubectl port-forward service/minio-service -n minio-dev 6543:6543 --address='0.0
 # for API
 kubectl port-forward service/minio -n minio-dev 9001:9000 --address='0.0.0.0'
 
-export AWS_ACCESS_KEY_ID="minio"
-export AWS_SECRET_ACCESS_KEY="minio123"
+export AWS_ACCESS_KEY_ID="$MINIO_ROOT_USER"
+export AWS_SECRET_ACCESS_KEY="$MINIO_ROOT_PASSWORD"
 
 # Check the bucket in Minio by aws cli
 aws --endpoint-url http://localhost:9000 s3 ls
@@ -46,7 +48,11 @@ aws --endpoint-url http://localhost:9000 s3 ls
 # Deploy Warpstream agents (for Kafka stuff).
 helm repo add warpstream https://warpstreamlabs.github.io/charts
 helm repo update
-helm upgrade --install warpstream-agent warpstream/warpstream-agent -f warpstream-values.yaml
+helm upgrade --install warpstream-agent warpstream/warpstream-agent -f warpstream-values.yaml \
+  --set config.agentKey="$WARPSTREAM_AGENT_KEY" \
+  --set config.virtualClusterID="$WARPSTREAM_VIRTUAL_CLUSTER_ID" \
+  --set "extraEnv[0].value=$MINIO_ROOT_USER" \
+  --set "extraEnv[1].value=$MINIO_ROOT_PASSWORD"
 
 #####################
 # 3. deploy local schema-registry
@@ -112,7 +118,7 @@ curl -X GET http://localhost:8083/connectors/avro-postgres-connector-005/status
 # Connector to send transformed CDC logs from PG
 curl -X POST http://localhost:8083/connectors \
   -H "Content-Type: application/json" \
-  -d @connector_configs/local-sr-debezium.json
+  -d @<(envsubst '$PG_PASSWORD $MINIO_ROOT_USER $MINIO_ROOT_PASSWORD' < connector_configs/local-sr-debezium.json)
 
 
 # Check the connect status
@@ -120,13 +126,13 @@ curl http://localhost:8084/connectors/avro-postgres-connector-5/status
 
 # Delete topics
 curl https://api.warpstream.com/api/v1/delete_topic \
--H 'warpstream-api-key: aks_914247dc092c5efd69196cc802a1f4ebfaacfe1eb4d8a7d8297164414263a1e1' \
+-H "warpstream-api-key: $WARPSTREAM_API_KEY" \
 -H 'Content-Type: application/json' \
 -d '{"virtual_cluster_id": "vci_8cc023a0_08da_4189_9c20_d5f5e0950ebe", "topic_name": "debezium-connect-configs", "soft_delete": false}'
 
 # Get all topics
 curl https://api.warpstream.com/api/v1/list_topics \
--H 'warpstream-api-key: aks_914247dc092c5efd69196cc802a1f4ebfaacfe1eb4d8a7d8297164414263a1e1' \
+-H "warpstream-api-key: $WARPSTREAM_API_KEY" \
 -H 'Content-Type: application/json' \
 -d '{"virtual_cluster_id": "vci_8cc023a0_08da_4189_9c20_d5f5e0950ebe", "include_recently_deleted": false}'
 
@@ -150,7 +156,7 @@ curl -X DELETE http://localhost:8084/connectors/minio-s3-sink-parquet-01
 # create a connect
 curl -X POST http://localhost:8084/connectors \
   -H "Content-Type: application/json" \
-  -d @connector_configs/local-sr-minio-s3-sink.json
+  -d @<(envsubst '$PG_PASSWORD $MINIO_ROOT_USER $MINIO_ROOT_PASSWORD' < connector_configs/local-sr-minio-s3-sink.json)
 
 # Check the connect status
 curl http://localhost:8084/connectors/s3-sink-parquet-1/status

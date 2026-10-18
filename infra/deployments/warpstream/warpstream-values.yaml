@@ -1,14 +1,14 @@
 config:
   bucketURL: s3://warpstream-volume?region=ap-northeast-1&s3ForcePathStyle=true&endpoint=http://minio.minio-dev.svc.cluster.local:9000
-  agentKey: aks_22b093e0f9dbb7215fb996390ca1b447fc5a9af8f905903294f57cc9c92f2629
-  virtualClusterID: vci_39dde0c6_7c51_411c_8c14_238fa2aa95e6
+  agentKey: ""  # --set config.agentKey="$WARPSTREAM_AGENT_KEY"
+  virtualClusterID: ""  # --set config.virtualClusterID="$WARPSTREAM_VIRTUAL_CLUSTER_ID"
   region: ap-northeast-1
 
 extraEnv:
   - name: AWS_ACCESS_KEY_ID
-    value: minio
+    value: ""  # set at install, see warpstream_setup.sh
   - name: AWS_SECRET_ACCESS_KEY
-    value: minio123
+    value: ""  # set at install, see warpstream_setup.sh
 # Add additional environment settings to the pod. Can be useful in proxy
 # environments
 

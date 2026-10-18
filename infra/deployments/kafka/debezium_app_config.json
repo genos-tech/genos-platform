@@ -6,7 +6,7 @@
         "database.hostname": "postgres-service",
         "database.port": "5432",
         "database.user": "debezium",
-        "database.password": "dbz",
+        "database.password": "${PG_PASSWORD}",
         "database.dbname": "mydatabase",
         "database.server.name": "pgserver", // used as Kafka topic prefix
         "slot.name": "debezium_slot",

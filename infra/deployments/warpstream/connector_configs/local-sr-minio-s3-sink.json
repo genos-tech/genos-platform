@@ -35,8 +35,8 @@
         "transforms.TimestampConverter.format": "yyyy-MM-dd HH:mm:ss:SSS",
         "transforms.TimestampConverter.target.type": "string",
         "store.url": "http://minio.minio-dev.svc.cluster.local:9000",
-        "aws.access.key.id": "minio",
-        "aws.secret.access.key": "minio123",
+        "aws.access.key.id": "${MINIO_ROOT_USER}",
+        "aws.secret.access.key": "${MINIO_ROOT_PASSWORD}",
         "behavior.on.null.values": "ignore"
     }
 }
