@@ -1,0 +1,30 @@
+---
+# Replaces the stock demo config. One authentication domain: HTTP basic
+# against the internal users file. No anonymous access, no proxy or
+# client-certificate login.
+_meta:
+  type: "config"
+  config_version: 2
+config:
+  dynamic:
+    # A request naming an alias but no index (`GET _alias/knowledge_chunks_current`,
+    # as opensearch_setup and opensearch_maintain send) resolves against every
+    # index and gets a 403 under the role. This narrows it to the indices the
+    # role may see instead. It filters what comes back; it grants nothing.
+    do_not_fail_on_forbidden: true
+    http:
+      anonymous_auth_enabled: false
+      xff:
+        enabled: false
+    authc:
+      basic_internal_auth_domain:
+        description: "HTTP basic against internal_users.yml"
+        http_enabled: true
+        transport_enabled: true
+        order: 0
+        http_authenticator:
+          type: basic
+          challenge: true
+        authentication_backend:
+          type: intern
+    authz: {}

@@ -1,0 +1,6 @@
+---
+# Shipped empty: the stock file's demo users have published password
+# hashes. The entrypoint replaces this with the genos_app user at boot.
+_meta:
+  type: "internalusers"
+  config_version: 2

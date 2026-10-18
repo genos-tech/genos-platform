@@ -1,0 +1,26 @@
+---
+# Replaces the stock file, which ignores the demo `kibanaserver` user.
+# Successful logins and granted requests aren't logged: the app makes
+# thousands an hour. Failed logins and refused requests are.
+_meta:
+  type: "audit"
+  config_version: 2
+config:
+  enabled: true
+  audit:
+    enable_rest: true
+    disabled_rest_categories:
+      - AUTHENTICATED
+      - GRANTED_PRIVILEGES
+    enable_transport: true
+    disabled_transport_categories:
+      - AUTHENTICATED
+      - GRANTED_PRIVILEGES
+    ignore_users: []
+    ignore_requests: []
+    resolve_bulk_requests: false
+    log_request_body: false
+    resolve_indices: true
+    exclude_sensitive_headers: true
+  compliance:
+    enabled: false

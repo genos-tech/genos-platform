@@ -1,0 +1,5 @@
+---
+# The stock file only holds demo entries.
+_meta:
+  type: "tenants"
+  config_version: 2
