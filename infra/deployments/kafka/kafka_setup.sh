@@ -113,13 +113,13 @@ curl -X GET http://localhost:8083/connectors/
 cd infra/deployments/kafka_connect_configs || exit
 curl -X POST http://localhost:8083/connectors \
   -H "Content-Type: application/json" \
-  -d @debezium-avro-connector.json
+  -d @<(envsubst '$PG_PASSWORD $MINIO_ROOT_USER $MINIO_ROOT_PASSWORD' < debezium-avro-connector.json)
 
 # Connector to send all raw CDC logs from PG
 cd infra/deployments/kafka_connect_configs || exit
 curl -X POST http://localhost:8083/connectors \
   -H "Content-Type: application/json" \
-  -d @debezium-avro-connector-full-cdc-log.json
+  -d @<(envsubst '$PG_PASSWORD $MINIO_ROOT_USER $MINIO_ROOT_PASSWORD' < debezium-avro-connector-full-cdc-log.json)
 
 # Check the connect status
 curl http://localhost:8084/connectors/avro-postgres-connector-5/status
@@ -153,11 +153,11 @@ curl -X DELETE http://localhost:8084/connectors/minio-s3-sink-parquet-1
 cd infra/deployments/kafka_connect_configs || exit
 curl -X POST http://localhost:8084/connectors \
   -H "Content-Type: application/json" \
-  -d @minio-s3-sink-parquet-connector.json
+  -d @<(envsubst '$PG_PASSWORD $MINIO_ROOT_USER $MINIO_ROOT_PASSWORD' < minio-s3-sink-parquet-connector.json)
 
 curl -X PUT http://localhost:8084/connectors/s3-sink-parquet-10/config \
   -H "Content-Type: application/json" \
-  -d @minio-s3-sink-parquet-connector.json
+  -d @<(envsubst '$PG_PASSWORD $MINIO_ROOT_USER $MINIO_ROOT_PASSWORD' < minio-s3-sink-parquet-connector.json)
 
 # Check the connect status
 curl http://localhost:8084/connectors/s3-sink-parquet-1/status
@@ -179,8 +179,10 @@ kubectl create namespace minio-dev
 kubectl apply -f minio-pv.yaml -n minio-dev
 kubectl apply -f minio-pvclaim.yaml -n minio-dev
 
-# the secrete 'minio123' is from: echo -n ‘minio123’ | base64
-kubectl apply -f minio-secret.yaml -n minio-dev
+# The password is $MINIO_ROOT_PASSWORD (see ../README.md); kubectl base64-encodes it.
+kubectl create secret generic minio-secret -n minio-dev \
+  --from-literal=minio-password="$MINIO_ROOT_PASSWORD" \
+  --dry-run=client -o yaml | kubectl apply -f -
 
 kubectl apply -f minio-sts.yaml -n minio-dev
 kubectl apply -f minio-headless-service.yaml -n minio-dev
@@ -191,8 +193,8 @@ kubectl port-forward service/minio-service -n minio-dev 6543:6543 --address='0.0
 # for API
 kubectl port-forward service/minio -n minio-dev 9002:9000 --address='0.0.0.0'
 
-export AWS_ACCESS_KEY_ID="minio"
-export AWS_SECRET_ACCESS_KEY="minio123"
+export AWS_ACCESS_KEY_ID="$MINIO_ROOT_USER"
+export AWS_SECRET_ACCESS_KEY="$MINIO_ROOT_PASSWORD"
 
 # Check the bucket in Minio by aws cli
 aws --endpoint-url http://localhost:9002 s3 ls
