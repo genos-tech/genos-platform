@@ -1,0 +1,18 @@
+# Dependabot (MIP-727).
+#
+# github-actions: every action in .github/workflows is pinned to a commit
+# SHA with its release as a comment (`@<sha> # v4.4.0`). Dependabot reads
+# that comment and opens a PR that moves both, so pins don't go stale.
+#
+# Nothing else: the images under docker/ are the local dev stack, and the
+# app repos' own lockfiles are covered in those repos.
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
