@@ -48,5 +48,7 @@ exact (each has caused a real 404/blank bug):
 - `VITE_DJANGO_URL` = Django host **root** (no `/api/v*`); v3 helpers add `/api/v3/...`.
 - `VITE_MEDIA_ROOT_DJANGO` = must **end in `/media`** (API returns bare storage paths).
 - `VITE_WS_BASE_URL` = sockets host; `VITE_COLLAB_URL` = collab ws URL.
-- **JWT**: `JWT_SECRET_KEY` identical across api + sockets; collab uses the same
-  value under the name `JWT_SECRET`. Divergence breaks cross-service auth.
+- **JWT**: collab's `JWT_SECRET` must equal api's `JWT_SECRET_KEY`. Divergence
+  breaks cross-service auth. sockets has no JWT key (it forwards tokens to api).
+  `COLLAB_INTERNAL_SECRET` (api's body push to collab) is the same on api +
+  collab and must differ from the JWT key.

@@ -285,6 +285,9 @@ services:
       # Where update_task pushes a rewritten task body so the editor's Yjs
       # doc picks it up (MIP-694). The compose service name, http (not ws).
       COLLAB_INTERNAL_URL: ${COLLAB_INTERNAL_URL:-http://collab:8891}
+      # Signs that push, and nothing else (MIP-621). Same value on collab
+      # below; must differ from JWT_SECRET_KEY or both services refuse it.
+      COLLAB_INTERNAL_SECRET: ${COLLAB_INTERNAL_SECRET:-dev-only-collab-internal-secret}
       # Outbound email. The console backend prints messages to the api log
       # and sends nothing, which is what local wants; point EMAIL_BACKEND at
       # the Resend backend plus a RESEND_API_KEY only to exercise real
@@ -320,9 +323,6 @@ services:
     environment:
       PORT: "8889"
       DJANGO_BASEURL: http://api:8890/api/v2
-      # Must equal genos-api's JWT_SECRET_KEY (Django validates the token
-      # Flask forwards).
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-shared-jwt-secret}
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-dev-flask-secret}
       CORS_ORIGINS: http://localhost:3000
     volumes:
@@ -342,8 +342,14 @@ services:
       # Same VALUE as genos-api's JWT_SECRET_KEY (note the different name).
       JWT_SECRET: ${JWT_SECRET_KEY:-dev-shared-jwt-secret}
       DJANGO_BASE_URL: http://api:8890/api/v2
+      # The api's body push (MIP-694) is signed with this, not the JWT key
+      # (MIP-621). Same value as the api's.
+      COLLAB_INTERNAL_SECRET: ${COLLAB_INTERNAL_SECRET:-dev-only-collab-internal-secret}
       # Same Postgres instance as genos-api (for Yjs doc persistence).
       PG_HOST: pg
+      # The dev Postgres has no TLS, and collab defaults to requiring it
+      # (MIP-621). `disable` is allowed only to loopback or a compose name.
+      PG_SSLMODE: disable
       PG_PORT: "5432"
       PG_DATABASE: origin
       PG_USER: postgres
