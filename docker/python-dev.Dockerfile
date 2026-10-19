@@ -16,7 +16,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --upgrade pip pipenv
+# Pinned (MIP-727), the same version as both repos' CI and prod images,
+# so the dev stack installs the lock the way production does.
+RUN pip install pipenv==2026.7.1
 
 WORKDIR /app
 
