@@ -267,15 +267,23 @@ services:
       VERTEX_EMBEDDING_MODEL: ${VERTEX_EMBEDDING_MODEL:-}
       VERTEX_EMBEDDING_DIMENSIONS: ${VERTEX_EMBEDDING_DIMENSIONS:-}
       # OAuth (Google/GitHub). Empty => the initiate endpoint returns 503.
-      # To enable Google login set GOOGLE_OAUTH_CLIENT_ID/SECRET + a Fernet
-      # OAUTH_TOKEN_ENCRYPTION_KEY in .env (login persists encrypted tokens).
+      # To enable Google login set GOOGLE_OAUTH_CLIENT_ID/SECRET in .env.
       # BACKEND_BASE_URL (callback) and FRONTEND_BASE_URL (success bounce)
       # default to localhost:8890 / localhost:3000, already correct for local.
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
       GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
       GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
-      OAUTH_TOKEN_ENCRYPTION_KEY: ${OAUTH_TOKEN_ENCRYPTION_KEY:-}
+      # The two keyrings (MIP-619). Since then email is looked up through
+      # a blind index and stored encrypted, so neither sign-in nor signup
+      # works without both, DEBUG or not. The defaults are dev-only keys
+      # (base64 of readable ASCII). FIELD_ENCRYPTION_KEYS falls back to the
+      # old single-key name first, so a .env that only sets
+      # OAUTH_TOKEN_ENCRYPTION_KEY keeps reading what it already encrypted.
+      # Never change either on a database with data in it: rotate with
+      # `rotate_field_keys` (genos-docs operations/SECRETS_INVENTORY.md).
+      FIELD_ENCRYPTION_KEYS: ${FIELD_ENCRYPTION_KEYS:-${OAUTH_TOKEN_ENCRYPTION_KEY:-ZGV2LW9ubHktZmllbGQtZW5jcnlwdGlvbi1rZXktMzI=}}
+      BLIND_INDEX_KEYS: ${BLIND_INDEX_KEYS:-ZGV2LW9ubHktYmxpbmQtaW5kZXgta2V5LTMyYnl0ZXM=}
       # The OAuth callback host and the post-login bounce target. The
       # defaults are the local ones the comment above describes; they are
       # spelled out so a deployment that needs different hosts can set them
