@@ -1,0 +1,81 @@
+import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
+
+// The four WEB services (MIP-862). Railway's Config as Code is deprecated:
+// existing files stop being read on 2026-12-01. Until then each of these reads
+// its build and start settings from a `railway.toml` in its own repo, and what
+// Railway STORES for them is only the default (Railpack, no commands, no
+// healthcheck). Without this file, the next deploy after that date builds with
+// defaults: backend-django would stop using its Dockerfile, the frontend would
+// lose its build and start commands, sockets and collab their start commands
+// and healthchecks.
+//
+// A NAMED PARTIAL, `web`: it owns only the four services it declares. The cron
+// services are the partial `crons` in genos-api `.railway/railway.ts`, and the
+// databases and OpenSearch are in neither. An unnamed whole-project file would
+// delete every resource it omits.
+//
+// Variables are `preserve()`d: existing values are kept, no secret is written to
+// source, and rotating a secret is still done in Railway. A variable ADDED to a
+// service must also be listed here or `plan` refuses.
+//
+// Domains, replicas and resource limits are copied from the live state, because
+// omitting a service's domain would remove it.
+//
+// Builders are kept as each toml says (NIXPACKS for sockets, collab and the
+// frontend), not switched to Railpack: that is a separate decision.
+export const partial = "web";
+
+export default defineRailway(() => {
+  const genosApi = github("genos-tech/genos-api", { branch: "main", checkSuites: false });
+
+  // backend-django's uploads volume. It already exists; this only mounts it.
+  const backendDjangoVolume = volume("backend-django-volume", { alerts: { usage: { "100": {}, "80": {}, "95": {} } }, allowOnlineResize: true, region: "asia-southeast1-eqsg3a", sizeMB: 5000 });
+
+  // From genos-api/railway.toml (read until 2026-12-01).
+  const backendDjango = service("backend-django", {
+    source: genosApi,
+    build: { buildEnvironment: "V3", builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
+    healthcheck: "/api/v2/health/",
+    healthcheckTimeout: 300,
+    replicas: { "asia-southeast1-eqsg3a": 1 },
+    deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } }, restartPolicyType: "ON_FAILURE" },
+    domains: ["api.genosai.dev"],
+    volumeMounts: { "/app/backend_django/uploads": backendDjangoVolume },
+    env: { AGENT_EFFORT_LEVELS: preserve(), AGENT_TWO_TIER_LOOP: preserve(), AI_CEILING_PAUSE: preserve(), AI_CEILING_ROUTE_CHEAPEST: preserve(), AI_COST_METER: preserve(), AI_CREDITS_AUTHORITATIVE: preserve(), AI_CREDITS_SHADOW: preserve(), ALLOWED_HOSTS: preserve(), ANYMAIL_RESEND_SIGNING_SECRET: preserve(), API_PUBLIC_BASE_URL: preserve(), BACKEND_BASE_URL: preserve(), BLIND_INDEX_KEYS: preserve(), CLAUDE_API_KEY: preserve(), CLAUDE_MAX_TOKENS: preserve(), CLAUDE_MODEL: preserve(), COLLAB_INTERNAL_SECRET: preserve(), COLLAB_INTERNAL_URL: preserve(), CORS_ALLOWED_ORIGINS: preserve(), CSRF_TRUSTED_ORIGINS: preserve(), DATABASE_URL: preserve(), DEFAULT_FROM_EMAIL: preserve(), DJANGO_DEBUG: preserve(), DJANGO_MEDIA_ROOT: preserve(), DJANGO_SECRET_KEY: preserve(), EMAIL_BACKEND: preserve(), EMAIL_NOTIFICATIONS_ENABLED: preserve(), EMBEDDING_PROVIDER: preserve(), FIELD_ENCRYPTION_KEYS: preserve(), FRONTEND_BASE_URL: preserve(), GEMINI_EXPLICIT_CACHE: preserve(), GEMINI_LOCATION: preserve(), GEMINI_MODEL: preserve(), GEMINI_PROJECT: preserve(), GEMINI_SA_BASE64: preserve(), GEMINI_SERVICE_ACCOUNT_FILE: preserve(), GEMINI_USE_VERTEX: preserve(), GIPHY_API_KEY: preserve(), GITHUB_OAUTH_CLIENT_ID: preserve(), GITHUB_OAUTH_CLIENT_SECRET: preserve(), GOOGLE_OAUTH_CLIENT_ID: preserve(), GOOGLE_OAUTH_CLIENT_SECRET: preserve(), JWT_SECRET_KEY: preserve(), LLM_LOG_USAGE_METADATA: preserve(), LLM_PROVIDER: preserve(), LOG_FORMAT: preserve(), OPENAI_API_KEY: preserve(), OPENAI_EMBEDDING_DIMENSIONS: preserve(), OPENAI_EMBEDDING_MODEL: preserve(), OPENSEARCH_CA_CERT: preserve(), OPENSEARCH_HOST: preserve(), OPENSEARCH_INDEX: preserve(), OPENSEARCH_PASSWORD: preserve(), OPENSEARCH_PORT: preserve(), OPENSEARCH_USERNAME: preserve(), OPENSEARCH_USE_SSL: preserve(), OPS_HEALTH_TOKEN: preserve(), RAG_SESSION_ROLLING_SUMMARY: preserve(), REDIS_URL: preserve(), RESEND_API_KEY: preserve(), STRIPE_CREDIT_PACK_PRICES: preserve(), STRIPE_PRICES_BY_CURRENCY: preserve(), STRIPE_PRICE_CORE: preserve(), STRIPE_PRICE_MAX: preserve(), STRIPE_PRICE_MAX_LEGACY: preserve(), STRIPE_PRICE_PRO: preserve(), STRIPE_PRICE_PRO_LEGACY: preserve(), STRIPE_SECRET_KEY: preserve(), STRIPE_TOS_CONSENT: preserve(), STRIPE_WEBHOOK_SECRET: preserve(), TAVILY_API_KEY: preserve(), VERTEX_EMBEDDING_DIMENSIONS: preserve(), VERTEX_EMBEDDING_MODEL: preserve(), WEBPUSH_MEDIA_BASE_URL: preserve(), WEBPUSH_VAPID_ADMIN_EMAIL: preserve(), WEBPUSH_VAPID_PRIVATE_KEY: preserve(), WEBPUSH_VAPID_PUBLIC_KEY: preserve() },
+  });
+  // From genos-sockets/railway.toml (read until 2026-12-01).
+  const backendFlask = service("backend-flask", {
+    source: github("genos-tech/genos-sockets", { branch: "main", checkSuites: false }),
+    build: { buildEnvironment: "V3", builder: "NIXPACKS" },
+    start: "python app.py",
+    healthcheck: "/health",
+    healthcheckTimeout: 30,
+    replicas: { "asia-southeast1-eqsg3a": 1 },
+    deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } }, restartPolicyType: "ON_FAILURE" },
+    domains: ["app.genosai.dev"],
+    env: { ALLOWED_HOSTS: preserve(), CORS_ALLOWED_ORIGINS: preserve(), CORS_ORIGINS: preserve(), CSRF_TRUSTED_ORIGINS: preserve(), DJANGO_BASEURL: preserve(), FLASK_SECRET_KEY: preserve(), FRONTEND_BASE_URL: preserve(), GITHUB_OAUTH_CLIENT_ID: preserve(), GITHUB_OAUTH_CLIENT_SECRET: preserve(), GITHUB_WEBHOOK_SECRET: preserve(), GOOGLE_OAUTH_CLIENT_ID: preserve(), GOOGLE_OAUTH_CLIENT_SECRET: preserve(), LOG_FORMAT: preserve() },
+  });
+  // From genos-collab/railway.toml (read until 2026-12-01).
+  const backendCollab = service("backend-collab", {
+    source: github("genos-tech/genos-collab", { branch: "main", checkSuites: false, rootDirectory: "/" }),
+    build: { buildEnvironment: "V3", builder: "NIXPACKS", buildCommand: "npm ci --omit=dev" },
+    start: "node server.js",
+    healthcheck: "/",
+    healthcheckTimeout: 120,
+    replicas: { "asia-southeast1-eqsg3a": 1 },
+    deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } }, restartPolicyType: "ON_FAILURE" },
+    env: { COLLAB_INTERNAL_SECRET: preserve(), DJANGO_BASE_URL: preserve(), JWT_SECRET: preserve(), LOG_FORMAT: preserve(), PG_DATABASE: preserve(), PG_HOST: preserve(), PG_PASSWORD: preserve(), PG_PORT: preserve(), PG_USER: preserve() },
+  });
+  // From genos-frontend/railway.toml (read until 2026-12-01).
+  const frontend = service("frontend", {
+    source: github("genos-tech/genos-frontend", { branch: "main", checkSuites: false, rootDirectory: "/" }),
+    build: { buildEnvironment: "V3", builder: "NIXPACKS", buildCommand: "npm install --no-audit --no-fund && npm run build" },
+    start: "npx serve -s dist -l $PORT",
+    replicas: { "asia-southeast1-eqsg3a": 1 },
+    deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } }, restartPolicyType: "ON_FAILURE" },
+    domains: ["genosai.dev"],
+    env: { CORS_ALLOWED_ORIGINS: preserve(), FIELD_ENCRYPTION_KEYS: preserve(), VITE_API_BASE_URL: preserve(), VITE_API_DJANGO_BASE_URL: preserve(), VITE_COLLAB_URL: preserve(), VITE_DJANGO_URL: preserve(), VITE_MEDIA_ROOT_DJANGO: preserve(), VITE_POSTHOG_HOST: preserve(), VITE_POSTHOG_KEY: preserve(), VITE_VAPID_PUBLIC_KEY: preserve(), VITE_WS_BASE_URL: preserve() },
+  });
+
+  return project("genos", { resources: [backendDjango, backendFlask, backendCollab, frontend] });
+});
