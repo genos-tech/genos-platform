@@ -72,6 +72,36 @@ done
 > ```
 Uncomment + fill the `images` map in `terraform.tfvars`.
 
+**3b. Seed the required keyrings** (`genos-field-encryption-keys`,
+`genos-blind-index-keys`). Unlike the optional secrets below, genos-api **will
+not boot** without them (`validate_web_config`), and Cloud Run won't start a
+revision that references a secret with no version — so create the containers,
+seed both, *then* run the full apply:
+```bash
+terraform apply -target=google_secret_manager_secret.manual    # empty containers
+```
+The values must be **production's keyrings**, byte for byte — not freshly
+generated ones. A new `FIELD_ENCRYPTION_KEYS` can't decrypt the OAuth tokens,
+webhook secrets and push keys already stored, and a new `BLIND_INDEX_KEYS`
+stops every existing email lookup (sign-in, invites) from matching. Pipe them
+across without printing them (`railway variables` shows every secret on the
+service):
+```bash
+for pair in FIELD_ENCRYPTION_KEYS:genos-field-encryption-keys BLIND_INDEX_KEYS:genos-blind-index-keys; do
+  railway variables --service backend-django --environment production --json \
+    | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)[sys.argv[1]])' "${pair%%:*}" \
+    | gcloud secrets versions add "${pair##*:}" --data-file=-
+done
+```
+Each is a comma-separated keyring, newest first (first key encrypts, every key
+decrypts). After a rotation on Railway, add a new version here with the same
+value and redeploy so both environments hold the same keyring. For a brand-new
+environment with no data to read back, generate them: a Fernet key
+(`python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"`)
+and, for the blind index, 32 random bytes in url-safe base64
+(`python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"`)
+— the two must differ.
+
 **4. Full apply:**
 ```bash
 terraform apply

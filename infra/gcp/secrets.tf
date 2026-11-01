@@ -42,6 +42,13 @@ locals {
   # see README). Optional AI/OAuth keys — the stack boots without them; only
   # the matching feature degrades.
   manual_secrets = [
+    # REQUIRED, unlike the optional keys below: genos-api refuses to boot with
+    # DJANGO_DEBUG=false when either is missing or malformed, so the stack does
+    # NOT come up without them. The VALUES must be the production keyrings
+    # (Railway's), or ciphertext already written cannot be read. Seed both
+    # before the first full apply — see README "Required keyrings".
+    "genos-field-encryption-keys",     # FIELD_ENCRYPTION_KEYS: Fernet keyring (OAuth tokens, webhook secrets, push keys at rest)
+    "genos-blind-index-keys",          # BLIND_INDEX_KEYS: HMAC keyring behind email lookups (MIP-619)
     "genos-oauth-token-key",           # Fernet key for encrypted OAuth tokens (Calendar/GitHub tools)
     "genos-google-oauth-secret",       # Google OAuth client secret
     "genos-github-oauth-secret",       # GitHub OAuth client secret
@@ -54,6 +61,17 @@ locals {
     "genos-stripe-secret-key",         # Stripe API secret key (sk_live_… / sk_test_…) — subscription billing
     "genos-stripe-webhook-secret",     # Stripe webhook signing secret (whsec_…)
   ]
+}
+
+locals {
+  # secret_id by name across BOTH groups. The jobs take their secret env as a
+  # name -> secret map (`job_secret_env`), and the encryption keyrings are
+  # `manual` secrets while the rest are `managed`; indexing only one group
+  # fails at plan time for a name that lives in the other.
+  secret_ids = merge(
+    { for name, s in google_secret_manager_secret.managed : name => s.secret_id },
+    { for name, s in google_secret_manager_secret.manual : name => s.secret_id },
+  )
 }
 
 resource "google_secret_manager_secret" "managed" {

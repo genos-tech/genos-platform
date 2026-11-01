@@ -266,6 +266,31 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+      # Encryption keyrings (MIP-618 / MIP-619). REQUIRED: `validate_web_config`
+      # refuses to boot this service without them, so unlike the optional
+      # secrets below they are wired unconditionally — seed both secret
+      # versions BEFORE the first apply (Cloud Run won't start a revision that
+      # references an unversioned secret). Each holds a comma-separated
+      # keyring, newest first; the values must match Railway's. FIELD_ENCRYPTION_KEYS
+      # wins over the legacy OAUTH_TOKEN_ENCRYPTION_KEY wired further down.
+      env {
+        name = "FIELD_ENCRYPTION_KEYS"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.manual["genos-field-encryption-keys"].secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "BLIND_INDEX_KEYS"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.manual["genos-blind-index-keys"].secret_id
+            version = "latest"
+          }
+        }
+      }
 
       # --- OAuth login (optional; inert unless a client ID is set in var.oauth).
       # Each provider is wired ONLY when its client ID is non-empty, so by
