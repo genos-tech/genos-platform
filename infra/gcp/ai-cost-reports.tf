@@ -141,7 +141,7 @@ resource "google_cloud_run_v2_job" "ai_cost_dashboard" {
             name = env.key
             value_source {
               secret_key_ref {
-                secret  = google_secret_manager_secret.managed[env.value].secret_id
+                secret  = local.secret_ids[env.value]
                 version = "latest"
               }
             }

@@ -59,6 +59,12 @@ locals {
     DATABASE_URL      = "genos-database-url"
     DJANGO_SECRET_KEY = "genos-django-secret"
     JWT_SECRET_KEY    = "genos-jwt-secret"
+    # The same keyrings as the api service (cloudrun.tf): a job that decrypts a
+    # stored token or looks an email up (demo cleanup, the reindexer) reads
+    # them too, and a keyring that differs from the api's cannot read what the
+    # api wrote.
+    FIELD_ENCRYPTION_KEYS = "genos-field-encryption-keys"
+    BLIND_INDEX_KEYS      = "genos-blind-index-keys"
   }
 
   # One entry per Railway cron: schedule + the management command + any extra
@@ -213,7 +219,7 @@ resource "google_cloud_run_v2_job" "cron" {
             name = env.key
             value_source {
               secret_key_ref {
-                secret  = google_secret_manager_secret.managed[env.value].secret_id
+                secret  = local.secret_ids[env.value]
                 version = "latest"
               }
             }
@@ -341,7 +347,7 @@ resource "google_cloud_run_v2_job" "seed_emoji" {
             name = env.key
             value_source {
               secret_key_ref {
-                secret  = google_secret_manager_secret.managed[env.value].secret_id
+                secret  = local.secret_ids[env.value]
                 version = "latest"
               }
             }
