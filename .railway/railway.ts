@@ -23,6 +23,15 @@ import { defineRailway, github, preserve, project, service, volume } from "railw
 //
 // Builders are kept as each toml says (NIXPACKS for sockets, collab and the
 // frontend), not switched to Railpack: that is a separate decision.
+//
+// NOT here, on purpose (MIP-939): the `opensearch` service builds from THIS repo
+// (docker/opensearch/Dockerfile), so every merge to `main` here used to redeploy it
+// and take search down (about 96 s, measured once), even for a change to this file. Its watch path
+// is set on the service itself, outside this file: `watchPatterns: ["/docker/opensearch/**"]`
+// (set 2026-11-02 through the API, `serviceInstanceUpdate`; read it with `railway api`,
+// query `serviceInstance { watchPatterns }`). OpenSearch is in no IaC partial, because
+// declaring it here would mean owning its volume and variables in a file where
+// omitting something deletes it. Patterns are anchored at the repo root.
 export const partial = "web";
 
 export default defineRailway(() => {
