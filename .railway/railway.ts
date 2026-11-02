@@ -38,7 +38,11 @@ export default defineRailway(() => {
     healthcheck: "/api/v2/health/",
     healthcheckTimeout: 300,
     replicas: { "asia-southeast1-eqsg3a": 1 },
-    deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } }, restartPolicyType: "ON_FAILURE" },
+    // overlapSeconds / drainingSeconds (MIP-921): callers get 502s from api.genosai.dev while this
+    // service swaps deployments, which collab logs as "access check ... status=502". The old
+    // deployment now keeps serving for 15 s after the new one is active, and gets 30 s after SIGTERM
+    // (the same as gunicorn's --graceful-timeout) instead of Railway's default before SIGKILL.
+    deploy: { drainingSeconds: 30, limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } }, overlapSeconds: 15, restartPolicyType: "ON_FAILURE" },
     domains: ["api.genosai.dev"],
     volumeMounts: { "/app/backend_django/uploads": backendDjangoVolume },
     env: { AGENT_EFFORT_LEVELS: preserve(), AGENT_TWO_TIER_LOOP: preserve(), AI_CEILING_PAUSE: preserve(), AI_CEILING_ROUTE_CHEAPEST: preserve(), AI_COST_METER: preserve(), AI_CREDITS_AUTHORITATIVE: preserve(), AI_CREDITS_SHADOW: preserve(), ALLOWED_HOSTS: preserve(), ANYMAIL_RESEND_SIGNING_SECRET: preserve(), API_PUBLIC_BASE_URL: preserve(), BACKEND_BASE_URL: preserve(), BLIND_INDEX_KEYS: preserve(), CLAUDE_API_KEY: preserve(), CLAUDE_MAX_TOKENS: preserve(), CLAUDE_MODEL: preserve(), COLLAB_INTERNAL_SECRET: preserve(), COLLAB_INTERNAL_URL: preserve(), CORS_ALLOWED_ORIGINS: preserve(), CSRF_TRUSTED_ORIGINS: preserve(), DATABASE_URL: preserve(), DEFAULT_FROM_EMAIL: preserve(), DJANGO_DEBUG: preserve(), DJANGO_MEDIA_ROOT: preserve(), DJANGO_SECRET_KEY: preserve(), EMAIL_BACKEND: preserve(), EMAIL_NOTIFICATIONS_ENABLED: preserve(), EMBEDDING_PROVIDER: preserve(), FIELD_ENCRYPTION_KEYS: preserve(), FRONTEND_BASE_URL: preserve(), GEMINI_EXPLICIT_CACHE: preserve(), GEMINI_LOCATION: preserve(), GEMINI_MODEL: preserve(), GEMINI_PROJECT: preserve(), GEMINI_SA_BASE64: preserve(), GEMINI_SERVICE_ACCOUNT_FILE: preserve(), GEMINI_USE_VERTEX: preserve(), GIPHY_API_KEY: preserve(), GITHUB_OAUTH_CLIENT_ID: preserve(), GITHUB_OAUTH_CLIENT_SECRET: preserve(), GOOGLE_OAUTH_CLIENT_ID: preserve(), GOOGLE_OAUTH_CLIENT_SECRET: preserve(), JWT_SECRET_KEY: preserve(), LLM_LOG_USAGE_METADATA: preserve(), LLM_PROVIDER: preserve(), LOG_FORMAT: preserve(), OPENAI_API_KEY: preserve(), OPENAI_EMBEDDING_DIMENSIONS: preserve(), OPENAI_EMBEDDING_MODEL: preserve(), OPENSEARCH_CA_CERT: preserve(), OPENSEARCH_HOST: preserve(), OPENSEARCH_INDEX: preserve(), OPENSEARCH_PASSWORD: preserve(), OPENSEARCH_PORT: preserve(), OPENSEARCH_USERNAME: preserve(), OPENSEARCH_USE_SSL: preserve(), OPS_HEALTH_TOKEN: preserve(), RAG_SESSION_ROLLING_SUMMARY: preserve(), REDIS_URL: preserve(), RESEND_API_KEY: preserve(), STRIPE_CREDIT_PACK_PRICES: preserve(), STRIPE_PRICES_BY_CURRENCY: preserve(), STRIPE_PRICE_CORE: preserve(), STRIPE_PRICE_MAX: preserve(), STRIPE_PRICE_MAX_LEGACY: preserve(), STRIPE_PRICE_PRO: preserve(), STRIPE_PRICE_PRO_LEGACY: preserve(), STRIPE_SECRET_KEY: preserve(), STRIPE_TOS_CONSENT: preserve(), STRIPE_WEBHOOK_SECRET: preserve(), TAVILY_API_KEY: preserve(), VERTEX_EMBEDDING_DIMENSIONS: preserve(), VERTEX_EMBEDDING_MODEL: preserve(), WEBPUSH_MEDIA_BASE_URL: preserve(), WEBPUSH_VAPID_ADMIN_EMAIL: preserve(), WEBPUSH_VAPID_PRIVATE_KEY: preserve(), WEBPUSH_VAPID_PUBLIC_KEY: preserve() },
@@ -70,7 +74,10 @@ export default defineRailway(() => {
   const frontend = service("frontend", {
     source: github("genos-tech/genos-frontend", { branch: "main", checkSuites: false, rootDirectory: "/" }),
     build: { buildEnvironment: "V3", builder: "NIXPACKS", buildCommand: "npm run build" },
-    start: "npx serve -s dist -l $PORT",
+    // `exec` + the local binary instead of `npx`: npm sat between Railway and `serve` and logged
+    // "npm error signal SIGTERM" on every deploy (MIP-921). `serve` is a dependency, so it is
+    // installed by the `npm ci` of the build.
+    start: "exec ./node_modules/.bin/serve -s dist -l $PORT",
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } }, restartPolicyType: "ON_FAILURE" },
     domains: ["genosai.dev"],
