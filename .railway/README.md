@@ -35,8 +35,28 @@ service that still reads a config file, so those two need a cutover first. It is
 
 ### Collab and frontend (no cutover needed)
 
-Apply; the stored values equal the toml values, so nothing changes yet, and
-nothing breaks on 2026-12-01.
+**`railway config apply` on this file does NOT work yet**: it declares all four
+services, so it fails with `already managed by /railway.toml` until
+`backend-django` and `backend-flask` are cut over. To apply just these two now,
+make a throwaway copy of `railway.ts` that keeps only `backendCollab` and
+`frontend`, and do not commit it:
+
+- delete the `genosApi` and `backendDjangoVolume` consts and the `backendDjango`
+  and `backendFlask` services (in #50 that is lines 29 to 57);
+- change the last line to `return project("genos", { resources: [backendCollab, frontend] });`;
+- drop `volume` from the `railway/iac` import (it is then unused).
+
+Save it as `.railway/railway.collab-frontend.tmp.ts`, then from the repo root:
+
+```bash
+railway config plan  --file .railway/railway.collab-frontend.tmp.ts   # expect 0 add, 4 change, 0 destroy
+railway config apply --file .railway/railway.collab-frontend.tmp.ts
+rm .railway/railway.collab-frontend.tmp.ts
+```
+
+The stored values equal the toml values, so nothing changes in behaviour yet,
+and nothing breaks on 2026-12-01. Once both cutovers below are done, the full
+file applies and this copy is no longer needed.
 
 ### backend-django and backend-flask
 
