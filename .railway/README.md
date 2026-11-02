@@ -27,66 +27,32 @@ cd .railway && npm ci --ignore-scripts && cd ..     # pinned SDK, railway@3.16.0
 railway config plan                                  # read-only
 ```
 
-`plan` will **refuse for `backend-django` and `backend-flask`** with
-`already managed by /railway.toml`. That is expected: IaC will not manage a
-service that still reads a config file, so those two need a cutover first. It is
-**not** an error in the file. `backend-collab` and `frontend` plan cleanly
-(0 to add, 4 to change, 0 to destroy; the changes are exactly their toml values).
+**Status: applied 2026-11-02.** All four services are stored in IaC and healthy.
+Collab and frontend were applied first (from a temporary copy); then
+`backend-django`, then `backend-flask`, each with `railway config migrate cutover
+--service X --yes`, a read of `railway config plan`, and `railway config apply`.
+The full-file `railway config plan` is now clean apart from four apparently cosmetic
+`deploy.restartPolicyType (null -> ON_FAILURE)` lines that did not stick after the
+collab, frontend and django applies;
+do not apply for those, because an apply redeploys all four services.
 
-### Collab and frontend (no cutover needed)
+## Never apply a trimmed copy of this file
 
-**`railway config apply` on this file does NOT work yet**: it declares all four
-services, so it fails with `already managed by /railway.toml` until
-`backend-django` and `backend-flask` are cut over. To apply just these two now,
-make a throwaway copy of `railway.ts` that keeps only `backendCollab` and
-`frontend`, and do not commit it:
+The partial `web` removes every service it omits. Before the cutovers a copy
+listing only collab and frontend was safe, because the other two were still owned
+by `railway.toml`. **Now it is not**: a django-only copy planned
+`Delete service frontend` and `Delete service backend-collab`, and a copy without
+`backend-django` should be assumed to delete it (not tested). Always plan and apply the full `railway.ts`, and read the plan for any
+`Delete` line before applying.
 
-- delete the `genosApi` and `backendDjangoVolume` consts and the `backendDjango`
-  and `backendFlask` services (in #50 that is lines 29 to 57);
-- change the last line to `return project("genos", { resources: [backendCollab, frontend] });`;
-- drop `volume` from the `railway/iac` import (it is then unused).
+## Adding a fifth web service
 
-Save it as `.railway/railway.collab-frontend.tmp.ts`, then from the repo root:
-
-```bash
-railway config plan  --file .railway/railway.collab-frontend.tmp.ts   # expect 0 add, 4 change, 0 destroy
-railway config apply --file .railway/railway.collab-frontend.tmp.ts
-rm .railway/railway.collab-frontend.tmp.ts
-```
-
-The stored values equal the toml values, so nothing changes in behaviour yet,
-and nothing breaks on 2026-12-01. Once both cutovers below are done, the full
-file applies and this copy is no longer needed.
-
-### backend-django and backend-flask
-
-These are the user-facing services. Do them **one at a time, at a quiet moment**.
-The risk is a deploy landing between the two steps and building with defaults
-(for the api that means Railpack instead of its Dockerfile), so run the two
-commands together and do not merge anything to that repo meanwhile:
-
-```bash
-railway config migrate cutover --service backend-django --yes \
-  && railway config plan                      # READ IT
-```
-
-Stop and run `railway config migrate undo --yes` if the plan shows **anything
-other than** `build.builder`, `build.dockerfilePath`, `deploy.healthcheck*`,
-`deploy.restartPolicyType`, `deploy.startCommand` moving from null to the toml
-value. In particular, any line mentioning a **domain**, a **volume**, a
-**replica** count or a **variable** means stop. Then:
-
-```bash
-railway config apply --yes
-```
-
-The apply redeploys the service (about 30 to 40 seconds of 502s for the api).
-Check `curl https://api.genosai.dev/api/v2/health/` and the deployment status.
-Repeat for `backend-flask` (check `https://app.genosai.dev/health`).
-
-Not rehearsed: the plan for these two could not be produced without the cutover
-(it has no dry run), so the domain and volume-mount lines for them are written
-from the exported live state but unverified.
+Add it to `railway.ts` with `preserve()` for every variable and plan. A service
+created after 2026-08-28 cannot use Config as Code at all, so IaC is the only route.
+If an existing service must be moved off a `railway.toml`, cut it over first
+(`railway config migrate cutover --service X --yes`; undo with `migrate undo --yes`),
+then plan and apply straight away, because until the apply Railway holds only default
+build settings for it. Do not paste `# comments` after commands into zsh.
 
 ## After 2026-12-01
 
