@@ -69,7 +69,7 @@ export default defineRailway(() => {
   // From genos-frontend/railway.toml (read until 2026-12-01).
   const frontend = service("frontend", {
     source: github("genos-tech/genos-frontend", { branch: "main", checkSuites: false, rootDirectory: "/" }),
-    build: { buildEnvironment: "V3", builder: "NIXPACKS", buildCommand: "npm install --no-audit --no-fund && npm run build" },
+    build: { buildEnvironment: "V3", builder: "NIXPACKS", buildCommand: "npm run build" },
     start: "npx serve -s dist -l $PORT",
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } }, restartPolicyType: "ON_FAILURE" },
