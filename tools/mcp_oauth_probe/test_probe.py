@@ -658,6 +658,32 @@ class TestFlags(unittest.TestCase):
         self.assertNotIn("client_id_metadata_document_supported", doc)
         self.assertIn("registration_endpoint", doc)
 
+    def test_like_genos_serves_the_metadata_genos_api_serves(self):
+        base = self.serve("--like-genos")
+        _, _, doc = self.get(base, "/.well-known/oauth-authorization-server")
+        self.assertEqual(doc["token_endpoint_auth_methods_supported"], ["none"])
+        self.assertEqual(doc["revocation_endpoint_auth_methods_supported"], ["none"])
+        self.assertEqual(doc["scopes_supported"], ["mcp:destructive", "mcp:read", "mcp:write"])
+        self.assertIs(doc["client_id_metadata_document_supported"], False)
+        self.assertIn("registration_endpoint", doc)
+        _, _, resource = self.get(base, "/.well-known/oauth-protected-resource/mcp")
+        self.assertEqual(resource["scopes_supported"], ["mcp:destructive", "mcp:read", "mcp:write"])
+
+    def test_like_genos_has_no_openid_configuration_but_still_counts_the_ask(self):
+        base = self.serve("--like-genos")
+        status, _, _ = self.get(base, "/.well-known/openid-configuration")
+        self.assertEqual(status, 404)
+        status, _, summary = self.get(base, "/_probe/summary")
+        self.assertIn("/.well-known/openid-configuration", summary["as_metadata_requests_in_order"])
+
+    def test_without_like_genos_the_probe_still_offers_everything(self):
+        base = self.serve()
+        _, _, doc = self.get(base, "/.well-known/oauth-authorization-server")
+        self.assertIn("client_secret_post", doc["token_endpoint_auth_methods_supported"])
+        self.assertIn("offline_access", doc["scopes_supported"])
+        status, _, _ = self.get(base, "/.well-known/openid-configuration")
+        self.assertEqual(status, 200)
+
     def test_no_resource_metadata_header_makes_the_401_bare(self):
         base = self.serve("--no-resource-metadata-header")
         status, headers, _ = self.get(base, "/mcp", "POST", b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}', {"Content-Type": "application/json"})
