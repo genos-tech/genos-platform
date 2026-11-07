@@ -1,0 +1,25 @@
+{
+    "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+    "mcpServers": {
+        "genos": {
+            "type": "streamable-http",
+            "url": "https://api.genosai.dev/api/public/v1/mcp",
+            "extensions": {
+                "com.openai": {
+                    "auth": {
+                        "type": "oauth",
+                        "client": {
+                            "mode": "dcr"
+                        },
+                        "baseScopes": [
+                            "mcp:read",
+                            "mcp:write",
+                            "mcp:destructive"
+                        ],
+                        "oidcEnabled": false
+                    }
+                }
+            }
+        }
+    }
+}
