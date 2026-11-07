@@ -103,6 +103,7 @@ Each flag changes what the probe offers; restart it with the flag and repeat the
 | --- | --- |
 | `--no-dcr` | Does the client manage with CIMD alone? |
 | `--no-cimd` | Does it manage with DCR alone? (Claude: choose **Register automatically**) |
+| `--like-genos` | What does the client ask for when the metadata is exactly Genos's (auth method `none` only, the three `mcp:*` scopes, no CIMD, no `openid-configuration`)? Use it for the run that predicts how the real server will be called. |
 | `--no-resource-metadata-header` | Does it still find the metadata through the well-known paths when the 401 has no `resource_metadata`? |
 
 Optional bonus, since you use it: **Claude Code**: `claude mcp add --transport http probe https://…/mcp`, then `/mcp` → authenticate.

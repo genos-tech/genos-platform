@@ -152,6 +152,9 @@ def redacted_target(path: str, query_pairs: list[tuple[str, str]]) -> str:
 # --------------------------------------------------------------------------- #
 
 
+# The scopes genos-api advertises, in the order it lists them.
+GENOS_SCOPES = ["mcp:destructive", "mcp:read", "mcp:write"]
+
 class UnsafeURL(Exception):
     """A URL this probe will not fetch, with the reason."""
 
@@ -616,6 +619,9 @@ class Handler(BaseHTTPRequestHandler):
             return 200, {}, self._protected_resource_metadata()
         if "/.well-known/oauth-authorization-server" in path or "/.well-known/openid-configuration" in path:
             self.probe.note("as_metadata_requests", path)
+            if self.probe.args.like_genos and "/.well-known/openid-configuration" in path:
+                # genos-api serves only the RFC 8414 document; its OIDC one is a 404.
+                return 404, {}, {"error": "not_found"}
             return 200, {}, self._authorization_server_metadata()
         if path == "/register":
             return self._register(ctx)
@@ -643,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
         return {
             "resource": f"{base}/mcp",
             "authorization_servers": [base],
-            "scopes_supported": ["read", "write"],
+            "scopes_supported": GENOS_SCOPES if self.probe.args.like_genos else ["read", "write"],
             "bearer_methods_supported": ["header"],
             "resource_name": "MCP OAuth probe",
         }
@@ -665,9 +671,16 @@ class Handler(BaseHTTPRequestHandler):
             "scopes_supported": ["read", "write", "offline_access"],
             "authorization_response_iss_parameter_supported": True,
         }
+        if args.like_genos:
+            # What genos-api really advertises (checked against its own /.well-known output):
+            # public clients only, its three scopes, no metadata documents.
+            doc["token_endpoint_auth_methods_supported"] = ["none"]
+            doc["revocation_endpoint_auth_methods_supported"] = ["none"]
+            doc["scopes_supported"] = GENOS_SCOPES
+            doc["client_id_metadata_document_supported"] = False
         if not args.no_dcr:
             doc["registration_endpoint"] = f"{base}/register"
-        if not args.no_cimd:
+        if not args.no_cimd and not args.like_genos:
             doc["client_id_metadata_document_supported"] = True
         return doc
 
@@ -946,7 +959,9 @@ class Handler(BaseHTTPRequestHandler):
             fields.append(f'error="{error}"')
         if not self.probe.args.no_resource_metadata_header:
             fields.append(f'resource_metadata="{base}/.well-known/oauth-protected-resource/mcp"')
-        fields.append('scope="read write"')
+        if not self.probe.args.like_genos:
+            # genos-api's 401 carries no scope hint, so a client falls back to scopes_supported.
+            fields.append('scope="read write"')
         return {"WWW-Authenticate": parts[0] + " " + ", ".join(fields)}
 
     def _mcp(self, ctx):
@@ -1067,6 +1082,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     p.add_argument("--fetch-cimd", action="store_true", help="fetch a CIMD client's metadata document (SSRF-guarded) and log it")
     p.add_argument("--no-dcr", action="store_true", help="do not offer dynamic client registration (forces CIMD where the client supports it)")
     p.add_argument("--no-cimd", action="store_true", help="do not advertise CIMD support (forces DCR)")
+    p.add_argument("--like-genos", action="store_true", help="serve metadata exactly like genos-api (auth method none only, the three mcp:* scopes, no CIMD, no openid-configuration), to see what a client asks for against the real thing; still approves everything")
     p.add_argument("--no-resource-metadata-header", action="store_true", help="answer 401 without resource_metadata, to see if the client falls back to the well-known paths")
     p.add_argument("--quiet", action="store_true", help="do not echo each request to stdout (the log file is still written)")
     p.add_argument("--allow-any-redirect", action="store_true", help="approve ANY redirect_uri (an open redirector while the tunnel is up: only to observe an unknown client)")
