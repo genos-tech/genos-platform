@@ -959,7 +959,9 @@ class Handler(BaseHTTPRequestHandler):
             fields.append(f'error="{error}"')
         if not self.probe.args.no_resource_metadata_header:
             fields.append(f'resource_metadata="{base}/.well-known/oauth-protected-resource/mcp"')
-        fields.append('scope="read write"')
+        if not self.probe.args.like_genos:
+            # genos-api's 401 carries no scope hint, so a client falls back to scopes_supported.
+            fields.append('scope="read write"')
         return {"WWW-Authenticate": parts[0] + " " + ", ".join(fields)}
 
     def _mcp(self, ctx):

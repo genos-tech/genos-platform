@@ -669,6 +669,18 @@ class TestFlags(unittest.TestCase):
         _, _, resource = self.get(base, "/.well-known/oauth-protected-resource/mcp")
         self.assertEqual(resource["scopes_supported"], ["mcp:destructive", "mcp:read", "mcp:write"])
 
+    def test_like_genos_401_has_no_scope_hint_as_genos_has_none(self):
+        base = self.serve("--like-genos")
+        status, headers, _ = self.get(base, "/mcp", "POST", b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}', {"Content-Type": "application/json"})
+        self.assertEqual(status, 401)
+        self.assertIn("resource_metadata", headers["WWW-Authenticate"])
+        self.assertNotIn("scope=", headers["WWW-Authenticate"])
+
+    def test_the_default_401_still_hints_at_scopes(self):
+        base = self.serve()
+        _, headers, _ = self.get(base, "/mcp", "POST", b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}', {"Content-Type": "application/json"})
+        self.assertIn('scope="read write"', headers["WWW-Authenticate"])
+
     def test_like_genos_has_no_openid_configuration_but_still_counts_the_ask(self):
         base = self.serve("--like-genos")
         status, _, _ = self.get(base, "/.well-known/openid-configuration")
