@@ -31,6 +31,7 @@
                     "Comment on tasks and edit with change access"
                 ],
                 "websiteURL": "https://genosai.dev",
+                "supportURL": "https://genosai.dev/support",
                 "privacyPolicyURL": "https://genosai.dev/privacy",
                 "termsOfServiceURL": "https://genosai.dev/terms",
                 "defaultPrompt": [

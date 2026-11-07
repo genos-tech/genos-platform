@@ -32,22 +32,18 @@ square icon.
 
 ## Not ready to upload yet
 
-The script prints `NOT READY` while any of these stands:
+The script prints `NOT READY` until the terms page exists (it cannot check: every path answers 200):
 
-1. **`supportURL` is left out on purpose.** OpenAI requires an HTTPS customer
-   support page for an MCP plugin. genosai.dev has none. The only support contact
-   on the site is the address `genos.support@genosai.dev` (landing page,
-   `/privacy`, `/legal`). A mailto link is not an HTTPS page. Either build a
-   `/support` page, or use `/legal` for now (it shows the address). Add the chosen
-   URL to `interface` in `plugin.json`, then rebuild.
-2. **`termsOfServiceURL` points at a page that does not exist.**
+1. **`termsOfServiceURL` points at a page that does not exist yet.** (`supportURL` is
+   `https://genosai.dev/support`, built in genos-frontend #712 and accepted by Ken
+   on 2026-11-07.)
    `https://genosai.dev/terms` answers HTTP 200, but only because the frontend's
    `serve.json` rewrites every path to `index.html`; the app has no `/terms`
    route, so the visitor sees the not-found page. `legal/TERMS_OF_SERVICE_DRAFT.md`
    in genos-docs is a draft marked not for publication before counsel reviews it.
    The URL is kept because that draft names `/terms` as its home. The portal
    fetches these URLs, so publish the page first.
-3. Prerequisites outside this repo are in the docs page's checklist: the
+2. Prerequisites outside this repo are in the docs page's checklist: the
    domain-verification route (genos-api #636) must be merged and set, OAuth must be
    switched on, and the live ChatGPT check (MIP-1080) must have run.
 

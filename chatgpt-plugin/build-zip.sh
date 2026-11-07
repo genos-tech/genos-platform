@@ -60,7 +60,7 @@ for case in cases["positive"]:
     assert case["prompt"] and case["tools_triggered"] and case["expected_behavior"]
 
 # Every https listing URL, and the one server.
-for key in ("websiteURL", "privacyPolicyURL", "termsOfServiceURL"):
+for key in ("websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"):
     assert iface[key].startswith("https://"), key
 assert len(mcp["mcpServers"]) == 1
 server = next(iter(mcp["mcpServers"].values()))
@@ -73,10 +73,10 @@ for key in ("composerIcon", "logo"):
     width, height = struct.unpack(">II", data[16:24])
     assert data[:8] == b"\x89PNG\r\n\x1a\n" and width == height >= 48, (key, width, height)
 
-missing = [k for k in ("supportURL",) if k not in iface]
-if missing:
-    print("NOT READY: missing", ", ".join(missing), "(see README)")
 print("manifest checks passed")
+# The portal fetches these URLs, and genosai.dev answers 200 for EVERY path (the app shell), so a
+# 200 proves nothing: someone has to look. /terms is not published until counsel approves it.
+print("NOT READY until you have opened", iface["termsOfServiceURL"], "and seen the real terms (README item 1)")
 PY
 
 zip_path="$out/genos-chatgpt-plugin.zip"
