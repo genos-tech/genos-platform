@@ -51,4 +51,6 @@ exact (each has caused a real 404/blank bug):
 - **JWT**: collab's `JWT_SECRET` must equal api's `JWT_SECRET_KEY`. Divergence
   breaks cross-service auth. sockets has no JWT key (it forwards tokens to api).
   `COLLAB_INTERNAL_SECRET` (api's body push to collab) is the same on api +
-  collab and must differ from the JWT key.
+  collab and must differ from the JWT key. `SOCKETS_INTERNAL_SECRET` (api's
+  task-comment push to sockets, MIP-1336) is the same on api + sockets and must
+  differ from both of those.
