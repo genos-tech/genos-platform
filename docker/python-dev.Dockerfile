@@ -1,6 +1,6 @@
 # Dev image for the Python services (genos-api / genos-sockets).
 #
-# Used only by docker-compose.local.yml. The build context is the TARGET repo
+# Used only by docker-compose.yml. The build context is the TARGET repo
 # (so we install that repo's own locked deps); the live source is bind-mounted
 # over /app at runtime for hot reload. Deps install to SYSTEM python — NOT a
 # venv — so the source mount can't shadow them (the prod images use an in-repo
@@ -23,7 +23,7 @@ RUN pip install pipenv==2026.7.1
 WORKDIR /app
 
 # Only the manifests — installs the repo's locked runtime deps to system python.
-# Source itself arrives via the bind mount in docker-compose.local.yml.
+# Source itself arrives via the bind mount in docker-compose.yml.
 COPY Pipfile Pipfile.lock ./
 RUN pipenv install --system --deploy
 
@@ -46,3 +46,10 @@ RUN if [ -f requirements-dev.txt ]; then \
     else \
         echo "no requirements-dev.txt in this build context — skipping dev tooling"; \
     fi
+
+# What this image was built from, so dev-sync-deps.sh (run at container start, see
+# docker-compose.yml) can tell when the lock the container will RUN has moved on and install
+# the difference. Hashed the same way the script hashes /app; computed here from the files
+# this build just installed. Without it, a `git pull` that changes the lock left the old
+# packages in place and the api died on import (MIP-1427).
+RUN cat Pipfile.lock requirements-dev.txt 2>/dev/null | sha256sum | cut -d' ' -f1 > /opt/dev-deps.sha256

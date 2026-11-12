@@ -29,7 +29,7 @@ Full multi-repo dev stack (bind-mounts each sibling repo for hot reload):
 
 ```
 cd docker
-docker compose up -d --build          # reads docker/.env (gitignored — secrets)
+docker compose up -d --build --wait   # --wait fails, naming the container, if one dies; docker/.env is optional (gitignored — secrets)
 ```
 
 Ports: frontend **3000**, sockets **8889**, api **8890**, collab **8891**,
