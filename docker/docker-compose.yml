@@ -8,14 +8,16 @@
 #
 # Usage:
 #   cd genos-platform/docker
-#   cp .env.local.example .env.local        # then edit as needed
-#   docker compose -f docker-compose.local.yml --env-file .env.local up --build
+#   docker compose up -d --build --wait
 #
-# Recommended first run (bring up the data tier alone, confirm healthy):
-#   docker compose -f docker-compose.local.yml --env-file .env.local up -d pg opensearch redis opensearch-dashboards
+# `--wait` makes the command fail, and say which service, when a container exits or never
+# becomes healthy; without it compose prints "Started" for a container that dies a second later.
+# `docker/.env` is optional (gitignored; every value has a dev default) and holds the keys that
+# switch features on (AI providers, Stripe, Web Push...).
 #
-# Then add the app tier (api first — everything depends on it):
-#   docker compose -f docker-compose.local.yml --env-file .env.local up api sockets collab frontend
+# Python services (api, sockets) install their locked dependencies at start when the image is
+# behind the repo's lockfile (dev-sync-deps.sh), as the Node services do with `npm install`, so
+# a `git pull` no longer needs a manual rebuild to keep working. `--build` still bakes them in.
 #
 # Ports (host -> container): frontend 3000, sockets 8889, api 8890,
 # collab 8891, postgres 15432->5432, opensearch 9200/9600, dashboards 5601,
@@ -114,10 +116,13 @@ services:
       dockerfile: ../genos-platform/docker/python-dev.Dockerfile
     container_name: genos-api
     working_dir: /app
+    # `exec`: the server becomes PID 1, so `docker compose stop` reaches it (under a bare `sh -c`
+    # the signal stopped at the shell and every stop waited 10 s for SIGKILL: exit 137).
     command: >
-      sh -c "python manage.py migrate --noinput &&
+      sh -c "/usr/local/bin/dev-sync-deps.sh &&
+             python manage.py migrate --noinput &&
              (python manage.py opensearch_setup || echo '[compose] opensearch_setup skipped') &&
-             python manage.py runserver 0.0.0.0:8890"
+             exec python manage.py runserver 0.0.0.0:8890"
     environment:
       DJANGO_DEBUG: "true"
       ALLOWED_HOSTS: "localhost,127.0.0.1,api"
@@ -313,6 +318,7 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
     volumes:
       - ../../genos-api:/app
+      - ./dev-sync-deps.sh:/usr/local/bin/dev-sync-deps.sh:ro
       # GCP service-account key for the Vertex path, mounted read-only. Points
       # at GEMINI_SA_HOST_FILE on the host (an absolute path outside the repo —
       # keep it out of git). Defaults to /dev/null (an empty, ignored file) so
@@ -321,6 +327,18 @@ services:
       - ${GEMINI_SA_HOST_FILE:-/dev/null}:/secrets/gcp-sa.json:ro
     ports:
       - "8890:8890"
+    # Healthy = the deploy-readiness probe answers (it pings the database). The long start period
+    # covers a first-start dependency install, the migrations and the OpenSearch setup.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8890/api/v2/health/', timeout=4)"
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 240s
     depends_on:
       pg:
         condition: service_healthy
@@ -335,7 +353,7 @@ services:
       dockerfile: ../genos-platform/docker/python-dev.Dockerfile
     container_name: genos-sockets
     working_dir: /app
-    command: python app.py
+    command: sh -c "/usr/local/bin/dev-sync-deps.sh && exec python app.py"
     environment:
       PORT: "8889"
       DJANGO_BASEURL: http://api:8890/api/v2
@@ -345,8 +363,19 @@ services:
       SOCKETS_INTERNAL_SECRET: ${SOCKETS_INTERNAL_SECRET:-dev-only-sockets-internal-secret}
     volumes:
       - ../../genos-sockets:/app
+      - ./dev-sync-deps.sh:/usr/local/bin/dev-sync-deps.sh:ro
     ports:
       - "8889:8889"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8889/health', timeout=4)"
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 240s
     depends_on:
       - api
 
@@ -354,7 +383,7 @@ services:
     image: node:22-slim
     container_name: genos-collab
     working_dir: /app
-    command: sh -c "npm install && node server.js"
+    command: sh -c "npm install && exec node server.js"
     environment:
       PORT: "8891"
       # Same VALUE as genos-api's JWT_SECRET_KEY (note the different name).
@@ -377,6 +406,18 @@ services:
       - /app/node_modules
     ports:
       - "8891:8891"
+    # The node image has no curl: ask over http from node itself. Hocuspocus answers any plain
+    # GET with 200. The start period covers `npm install`.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:8891/', (r) => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 180s
     depends_on:
       pg:
         condition: service_healthy
@@ -385,7 +426,7 @@ services:
     image: node:22-slim
     container_name: genos-frontend
     working_dir: /app
-    command: sh -c "npm install && npm run dev"
+    command: sh -c "npm install && exec npm run dev"
     environment:
       # macOS bind mounts don't propagate fs events into Linux containers, so
       # Vite's watcher needs polling or edits won't hot-reload.
@@ -424,6 +465,16 @@ services:
       - /app/node_modules
     ports:
       - "3000:3000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:3000/', (r) => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 180s
     depends_on:
       - api
 

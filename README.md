@@ -27,17 +27,29 @@ The other repos:
 
 ## Local development
 
-The compose stack expects the service repos checked out alongside this one and
-referenced via env vars (`GIT_HOME`, the `IP_*` static addresses, provider keys,
-etc.). Copy the example env into `docker/.env`, fill in the values, then:
+The stack bind-mounts the service repos, so check them out as siblings of this one
+(`genos-api`, `genos-sockets`, `genos-collab`, `genos-frontend` next to `genos-platform`):
 
 ```bash
-# the compose network is external — create it once
-docker network create shared-network
-
-cd docker
-docker compose up --build
+cd genos-platform/docker
+docker compose up -d --build --wait
 ```
+
+- **`--wait`** blocks until every container is healthy and **fails, naming the container**, when one
+  exits or never becomes healthy. Without it compose prints "Started" for a container that dies a
+  second later (the api used to, after a `git pull`).
+- **First run** pulls images and builds the api and sockets dev images; allow a few minutes. Later
+  runs take about half a minute.
+- **No `.env` is needed.** `docker/.env` is gitignored and optional: every value has a dev default,
+  and the file only holds what switches features on (AI providers, Stripe, Web Push, a GCP key).
+- **After a `git pull`**, just run the command again, or restart. The Node services run `npm install`
+  at every start, and the Python ones (api, sockets) now install their locked dependencies at start
+  when the image is behind the repo's lockfile (`docker/dev-sync-deps.sh`). `--build` bakes them into the
+  image, which skips that step.
+- **When something is not healthy:** `docker compose ps -a`, then `docker compose logs <service>`.
+  The status column shows `(healthy)`, `(unhealthy)` or `Exited (n)`.
+- **Stop it:** `docker compose stop` keeps your data; `docker compose down` removes the containers
+  (named volumes, including the database, stay unless you add `-v`).
 
 This starts:
 
