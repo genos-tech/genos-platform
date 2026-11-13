@@ -5,6 +5,7 @@
 
 # System
 .env
+docker/test.env
 .env.local
 .env.*.local
 .venv

@@ -67,6 +67,23 @@ Secrets (VAPID keys, OAuth client secrets, GCP service-account key, provider API
 keys) are supplied via `docker/.env` and mounted files — all gitignored. See the
 `environment:` block in `docker/docker-compose.yml` for the full list.
 
+## Run the api tests without live credentials
+
+The compose `api` environment carries the real model and billing keys, so a test container made from it
+could make a BILLED call the moment a test forgot to stub one. Use the key-free runner instead:
+
+```
+cd genos-platform/docker
+docker compose up -d pg redis opensearch        # once; the api image must be built once too
+./dt.sh ~/git/genos-split/genos-api mine 'python manage.py test origin.tests.test_foo --noinput'
+```
+
+`docker/test.env` is generated from the compose file by `make-test-env.sh` (no credentials, no
+dev-only AI flags, gitignored). Give each concurrent run its own `<db-suffix>` (`mine` above): two
+`manage.py test` on the same suffix destroy each other's database. genos-api's `settings_test`
+also refuses a `manage.py test` run that has a live key in its environment (opt out on purpose with
+`ALLOW_LIVE_LLM_IN_TESTS=1`).
+
 ## Infrastructure
 
 `infra/tf/` holds the Terraform for the streaming/eventing infra (WarpStream
