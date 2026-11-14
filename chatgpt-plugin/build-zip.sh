@@ -62,6 +62,20 @@ for case in cases["positive"]:
 # Every https listing URL, and the one server.
 for key in ("websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"):
     assert iface[key].startswith("https://"), key
+
+# The listing URLs are exactly these pages of the public site. The terms URL is the dedicated
+# /terms page (genos-frontend src/lp/TermsPage.tsx), never /legal: /legal is the 特定商取引法
+# notice, which is not the terms, and the portal fetches this URL during review.
+expected_urls = {
+    "websiteURL": "https://genosai.dev",
+    "supportURL": "https://genosai.dev/support",
+    "privacyPolicyURL": "https://genosai.dev/privacy",
+    "termsOfServiceURL": "https://genosai.dev/terms",
+}
+for key, url in expected_urls.items():
+    assert iface[key] == url, f"{key} is {iface[key]!r}, expected {url!r}"
+assert plugin["homepage"] == expected_urls["websiteURL"], "homepage must match websiteURL"
+assert plugin["author"]["url"] == expected_urls["websiteURL"], "author.url must match websiteURL"
 assert len(mcp["mcpServers"]) == 1
 server = next(iter(mcp["mcpServers"].values()))
 assert server["type"] == "streamable-http" and server["url"].startswith("https://")

@@ -43,6 +43,10 @@ The script prints `NOT READY` until the terms page exists (it cannot check: ever
    in genos-docs is a draft marked not for publication before counsel reviews it.
    The URL is kept because that draft names `/terms` as its home. The portal
    fetches these URLs, so publish the page first.
+   The page itself is built in genos-frontend (`src/lp/TermsPage.tsx`, text in
+   `src/lp/termsContent.ts`) behind the build flag `VITE_SHOW_TERMS_PAGE`, off until
+   counsel's text is in. `build-zip.sh` checks that the four listing URLs are exactly
+   `https://genosai.dev`, `/support`, `/privacy` and `/terms` (not `/legal`).
 2. Prerequisites outside this repo are in the docs page's checklist: the
    domain-verification route (genos-api #636) must be merged and set, OAuth must be
    switched on, and the live ChatGPT check (MIP-1080) must have run.
