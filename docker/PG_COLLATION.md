@@ -16,7 +16,7 @@ Text indexes built under the old glibc *can* be wrong under the new one, which i
 | Fact | Result |
 | --- | --- |
 | Databases with a mismatch | Only `chat_app` (2.36 vs 2.41). `origin`, `origin_perf904`, `eval_paid`, `postgres`, `template1` and all `test_origin_*` are 2.41 |
-| Who uses `chat_app` | Nothing in the compose stack: collab's `PG_DATABASE` is `origin`, the api uses `origin`. The only references are genos-collab's *defaults* (`server.js`, `orphanSweep.js`) and its README, which tell a local run outside compose to use `chat_app` |
+| Who uses `chat_app` | Nothing in the compose stack: collab's `PG_DATABASE` is `origin`, the api uses `origin`. Until genos-collab #31 (MIP-1638) merged, the only references were genos-collab's *defaults* (`server.js`, `orphanSweep.js`) and its README, which told a local run outside compose to use `chat_app`; its default is now `origin`. Railway sets `PG_DATABASE` explicitly on `backend-collab` (to `railway`), so it never used the default |
 | Contents | 1 table, `yjs_documents` (381 rows, 1.2 MB, last write 2026-06-06), no extensions |
 | Collation-dependent indexes | One: `yjs_documents_pkey`, btree on `document_name varchar(255)`, default collation |
 | Is that index wrong? | No evidence. `bt_index_check(..., heapallindexed)` passed on every btree index of `chat_app` and `origin` on a physical copy (below): the stored order matches what glibc 2.41 produces, which is the property that matters. Corroborating: all 381 keys are ASCII (`task-body:N`, `chat-note:N`, ...) and sort the same under `en_US.utf8` and `C` (measured), so the old and new glibc had little room to disagree |
@@ -48,7 +48,7 @@ can be run while connected to any database (tried on a throwaway container: it l
    ```
    (empty output = no mismatch). If you want to rebuild anyway first, `docker exec genos-pg psql -U postgres -d chat_app
    -c "REINDEX DATABASE chat_app"` and then the refresh above. `REINDEX` locks `yjs_documents` for a moment.
-3. **Back up, then drop.** Only if nobody follows genos-collab's README with `PG_DATABASE=chat_app`:
+3. **Back up, then drop.** Only if nobody still runs genos-collab with `PG_DATABASE=chat_app` (its README and defaults say `origin` since #31):
    ```bash
    docker exec genos-pg pg_dump -U postgres -Fc chat_app > ~/chat_app-2026-11-16.dump \
      && docker exec -i genos-pg pg_restore -l < ~/chat_app-2026-11-16.dump | grep -c yjs_documents   # 2+ = readable
