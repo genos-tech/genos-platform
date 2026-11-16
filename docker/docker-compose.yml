@@ -60,6 +60,45 @@ services:
       timeout: 5s
       retries: 12
 
+  # Throwaway Postgres for api test runs (MIP-1639), NOT started by a plain `compose up` (profile `test`):
+  #   docker compose --profile test up -d --wait pg-test
+  # The data directory is RAM (tmpfs) and durability is off, so a test run writes nothing to the Mac SSD.
+  # Why, and the measurements: README, "Keep the test database off the SSD". Never put app data here: a
+  # stop, a crash or a Docker restart empties it. `genos-pg` (the app's data) is untouched.
+  # `docker/dt.sh` uses it when it is running (DT_DB=tmpfs starts it); see the README.
+  pg-test:
+    profiles: ["test"]
+    image: postgres:15-trixie
+    container_name: genos-pg-test
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: origin
+    tmpfs:
+      # Holds every test database that exists at once (one is about 50-60 MB) plus WAL: ~2 GB is far more
+      # than needed, and a leftover database from a killed run only costs RAM until the next restart.
+      - /var/lib/postgresql/data:size=2g
+    # tmpfs pages count against this limit, with shared_buffers, backends and WAL on top of the data.
+    mem_limit: 4g
+    shm_size: 256m
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - max_wal_size=512MB
+    healthcheck:
+      # Over TCP, not the socket: the tmpfs is empty on every start, so the image's entrypoint runs initdb and
+      # a temporary server that listens on the socket only, which a socket check would report as healthy.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   opensearch:
     build:
       # The repo root, as Railway builds it (the Dockerfile COPYs
