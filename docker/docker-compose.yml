@@ -36,6 +36,20 @@ services:
       - "15432:5432"
     volumes:
       - db-store:/var/lib/postgresql/data
+    # Diagnostics for the unexplained "server process (PID n) exited with exit code 2" crash-restarts
+    # (MIP-1636, see README "Dev Postgres: reading a crash"). log_connections / log_disconnections name
+    # the client of the dying PID. recovery_init_sync_method=syncfs makes crash recovery flush the
+    # filesystem once instead of fsyncing every file (it took 5-10 min here). None of the three needs a
+    # restart (all can be set with ALTER SYSTEM + pg_reload_conf()); these flags are the durable copy.
+    # NOTE: changing this block recreates genos-pg the next time anyone runs `docker compose up`.
+    command:
+      - postgres
+      - -c
+      - log_connections=on
+      - -c
+      - log_disconnections=on
+      - -c
+      - recovery_init_sync_method=syncfs
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
