@@ -84,6 +84,12 @@ dev-only AI flags, gitignored). Give each concurrent run its own `<db-suffix>` (
 also refuses a `manage.py test` run that has a live key in its environment (opt out on purpose with
 `ALLOW_LIVE_LLM_IN_TESTS=1`).
 
+If the dev Postgres (`genos-pg`) crashes or restarts mid-run, a test run used to end with ~1,500
+`setUpClass ... in recovery mode` errors (MIP-1633). Now genos-api's test runner stops at the first
+such error and says so, and `dt.sh` checks the `genos-pg` log after the run and exits 3 with a
+"POSTGRES CRASHED/RESTARTED" message when it saw a restart (`DT_PG=<name>` for another container).
+Either message means the results are not valid: re-run.
+
 ## Infrastructure
 
 `infra/tf/` holds the Terraform for the streaming/eventing infra (WarpStream
