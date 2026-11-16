@@ -165,6 +165,43 @@ such error and says so, and `dt.sh` checks the `genos-pg` log after the run and 
 "POSTGRES CRASHED/RESTARTED" message when it saw a restart (`DT_PG=<name>` for another container).
 Either message means the results are not valid: re-run.
 
+### Keep the test database off the SSD (`genos-pg-test`, MIP-1639)
+
+Running the api suite on the shared `genos-pg` writes a lot to the Mac SSD. Measured on a throwaway Postgres
+of the same image (15) on a Docker volume, 17,177 tests, one suite alone:
+
+| What | Result |
+| --- | --- |
+| Creating and migrating one test database | about 48 MB of container block writes (about 35 s) |
+| All plain `TestCase` tests (first 17 min) | 0.95 GB container block writes |
+| The `TransactionTestCase` classes Django runs last (the next 7.5 min) | 5.4 GB, 99 % of the backend buffer writes. In the sampled Postgres these were `TRUNCATE` of every table (Django's flush after each such test) and the `post_migrate` re-inserts |
+| 198 of those tests (undo, resume, decide, mention modules) | Docker VM disk (`/proc/diskstats vda`): **6,839 MB** disk-backed; 477 MB with `fsync=off, synchronous_commit=off, full_page_writes=off`; **4 MB** on tmpfs with the same flags. Wall time 136 s, 66 s, 59 s |
+
+`docker stats` BlockIO counts about a quarter of what the VM disk saw (1.79 GB against 6.84 GB for the 198
+tests; the other containers wrote 0.2 GB meanwhile), so use the VM counter when you measure this. The phase split is a time-window
+correlation from 5 s samples, not a per-statement attribution.
+
+`pg-test` is a second Postgres (`genos-pg-test`) whose data directory is tmpfs (RAM) and whose durability is
+off. It is not started by `docker compose up` (profile `test`) and `genos-pg`, which holds the app's data, is
+untouched.
+
+```bash
+cd genos-platform/docker
+docker compose --profile test up -d --wait pg-test     # once; ~2 GB RAM at most (tmpfs size 2g, mem_limit 3g)
+./dt.sh ~/git/genos-split/genos-api mine 'python manage.py test origin.tests.test_foo --noinput'
+```
+
+`dt.sh` picks the database with `DT_DB`: `auto` (default) uses `genos-pg-test` when it is running and the
+shared `genos-pg` otherwise, so nothing changes until you start it; `tmpfs` starts it for you; `shared`
+always uses `genos-pg`. It says which one it used. The crash check (`DT_PG`) then watches `genos-pg-test`.
+
+Limits, on purpose: the data is gone when the container stops, crashes or Docker restarts (fine for test
+databases, never put anything else there); a run that is killed leaves its `test_origin_<suffix>` database in
+RAM until `docker compose --profile test restart pg-test`; it still shares redis and opensearch with the rest
+of the stack. A full suite measured identical on both (17,177 tests, OK); it is not shown to be faster
+(1,704 s against 1,476 s, other agents were running), the 198-test subset was 2.3x faster. Stop it with
+`docker compose --profile test stop pg-test` (not checked: whether a plain `docker compose down` removes it).
+
 ## Infrastructure
 
 `infra/tf/` holds the Terraform for the streaming/eventing infra (WarpStream
