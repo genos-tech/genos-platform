@@ -67,6 +67,81 @@ Secrets (VAPID keys, OAuth client secrets, GCP service-account key, provider API
 keys) are supplied via `docker/.env` and mounted files — all gitignored. See the
 `environment:` block in `docker/docker-compose.yml` for the full list.
 
+## Dev Postgres: reading a crash (`genos-pg`)
+
+`genos-pg` has crash-restarted four times in two days (2026-11-14 22:12, 11-15 11:21, 11-16 01:51 and
+02:17 UTC): `server process (PID n) exited with exit code 2`, then `terminating any other active server
+processes`, then recovery. The cause is **not found** (MIP-1636). It is not an OOM kill (that logs
+`terminated by signal 9`), not shared memory, not laptop sleep. Exit code 2 is what a backend returns
+when it takes SIGQUIT. In all four crashes that line is the FIRST thing logged, before `terminating any
+other active server processes`, so the postmaster had not yet started the shutdown that sends SIGQUIT to
+the other children: something else signalled that one backend (assumed, not shown). Every crash also came
+with a stalled disk.
+
+**Turn the diagnostics on without a restart.** All three settings are reloadable (`pg_settings.context`
+is `superuser-backend` for the two `log_*` ones and `sighup` for `recovery_init_sync_method`, checked on
+15.18), so this needs no recreate and no downtime; it only affects connections opened afterwards:
+
+```bash
+docker exec genos-pg psql -U postgres \
+  -c "ALTER SYSTEM SET log_connections = on" \
+  -c "ALTER SYSTEM SET log_disconnections = on" \
+  -c "ALTER SYSTEM SET recovery_init_sync_method = syncfs" \
+  -c "SELECT pg_reload_conf()"
+```
+
+`ALTER SYSTEM` writes `postgresql.auto.conf` in the `db-store` volume, so it survives a recreate. Undo with
+`ALTER SYSTEM RESET <name>` plus `pg_reload_conf()`, **but only until the compose flags are merged**: the
+`command:` flags on the `pg` service in `docker/docker-compose.yml` say the same thing and win over
+`postgresql.auto.conf`, so afterwards you change them in the compose file. They are the durable copy for a
+fresh volume, not a requirement.
+**Merging a change to the `pg` service means the next `docker compose up` recreates `genos-pg`**, which
+stops every test run on it: merge it when nothing is running.
+
+The container log is unrotated, and each connection now adds about three lines. The compose healthcheck
+(`pg_isready` every 5 s, over the local socket) logs `host=[local]` lines too; the commands below skip them
+with `grep -v 'host=\[local\]'` where it matters.
+
+`recovery_init_sync_method=syncfs` flushes the whole filesystem under the data directory, which in the Docker
+VM is shared with the other containers' volumes. It replaces one fsync per file with one flush; it has not been
+tried on a stalled disk, so treat it as an experiment (undo as above). Needs Linux 5.8+ (the VM runs 7.0).
+
+**After a crash, read it in this order:**
+
+```bash
+# 1. The crash and what led up to it (PID n is the one named in "server process (PID n) exited")
+docker logs --since 2h genos-pg 2>&1 | grep -E -B10 -A20 'exited with exit code|terminating any other|starting PostgreSQL'
+# 2. Who that PID was: its "connection received: host=... port=..." line (logged before the startup
+#    packet is read, so it exists even when the backend died silently), and the database it asked for.
+#    Bound it by time: PIDs are reused. Replace 12345 and the times with the crash's.
+docker logs --since 2026-11-16T01:40:00Z --until 2026-11-16T01:52:00Z genos-pg 2>&1 | grep -F '[12345]'
+# 3. Which container that client was (TCP clients from other containers show their 172.x address;
+#    clients on the Mac through port 15432 show the Docker gateway address instead).
+#    The network is <compose project>_default, `docker_default` for this directory.
+docker network inspect docker_default --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+# 4. How long recovery took, and whether the disk was the slow part
+docker logs genos-pg 2>&1 | grep -E 'SIGKILL to recalcitrant|all server processes terminated|syncing data directory|redo (starts|done)'
+```
+
+`syncing data directory (syncfs)` is only printed when the sync takes more than 10 s, so its absence is good.
+A long gap between `issuing SIGKILL to recalcitrant children` and `all server processes terminated`
+means processes were stuck in the kernel (disk), not busy.
+
+`docker events` keeps only the last 256 events in memory (measured on 29.9.2), so it cannot tell you
+afterwards who sent a signal. To catch it next time, start a recorder before the crash and keep it
+running; a `kill`/`exec_start` against `genos-pg` shows up with the signal or the command. It dies with
+the terminal and with a Docker Desktop restart, so start it again after either (`signal` is empty for
+actions other than `kill`):
+
+```bash
+nohup docker events --filter type=container --filter container=genos-pg \
+  --format '{{.Time}} {{.Action}} {{.Actor.Attributes.signal}}' >> ~/genos-pg-events.log 2>&1 &
+```
+
+The Mac side (not the log) tells the rest: `ls -lt /Library/Logs/DiagnosticReports | grep -E
+'Virtualization|docker|shutdown_stall'` lists the Docker VM's disk-write and CPU reports and any
+shutdown stall; `pmset -g log | grep -E ' (Sleep|Wake) '` lists sleeps.
+
 ## Run the api tests without live credentials
 
 The compose `api` environment carries the real model and billing keys, so a test container made from it
