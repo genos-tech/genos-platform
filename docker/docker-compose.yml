@@ -26,7 +26,11 @@
 services:
   # ---- Backing services (unchanged by the split) --------------------------
   pg:
-    image: postgres:15
+    # OS flavour pinned, not just `15`: a Debian jump changes glibc under the existing volume and
+    # Postgres then refuses CREATE DATABASE from a template with a stale collation version (MIP-1637,
+    # docker/PG_COLLATION.md). The local `postgres:15` is an older pull of the same flavour,
+    # so this pulls the tag and recreates genos-pg on the next `docker compose up`.
+    image: postgres:15-trixie
     container_name: genos-pg
     environment:
       POSTGRES_USER: postgres
