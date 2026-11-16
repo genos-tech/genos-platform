@@ -187,17 +187,17 @@ untouched.
 
 ```bash
 cd genos-platform/docker
-docker compose --profile test up -d --wait pg-test     # once; ~2 GB RAM at most (tmpfs size 2g, mem_limit 3g)
+docker compose --profile test up -d --wait pg-test     # once; RAM only as the test databases need it (tmpfs cap 2g, container cap 4g)
 ./dt.sh ~/git/genos-split/genos-api mine 'python manage.py test origin.tests.test_foo --noinput'
 ```
 
-`dt.sh` picks the database with `DT_DB`: `auto` (default) uses `genos-pg-test` when it is running and the
-shared `genos-pg` otherwise, so nothing changes until you start it; `tmpfs` starts it for you; `shared`
+`dt.sh` picks the database with `DT_DB`: `auto` (default) uses `genos-pg-test` when it is running and healthy and the
+shared `genos-pg` otherwise, so nothing changes until you start it (its network and name assume the default compose project, `docker_default`, like the rest of `dt.sh`); `tmpfs` starts it for you; `shared`
 always uses `genos-pg`. It says which one it used. The crash check (`DT_PG`) then watches `genos-pg-test`.
 
 Limits, on purpose: the data is gone when the container stops, crashes or Docker restarts (fine for test
 databases, never put anything else there); a run that is killed leaves its `test_origin_<suffix>` database in
-RAM until `docker compose --profile test restart pg-test`; it still shares redis and opensearch with the rest
+RAM (the next run with the same suffix and `--noinput` drops it; or `docker exec genos-pg-test psql -U postgres -c 'DROP DATABASE test_origin_<suffix>'`; do not restart `pg-test` while other runs use it); it still shares redis and opensearch with the rest
 of the stack. A full suite measured identical on both (17,177 tests, OK); it is not shown to be faster
 (1,704 s against 1,476 s, other agents were running), the 198-test subset was 2.3x faster. Stop it with
 `docker compose --profile test stop pg-test` (not checked: whether a plain `docker compose down` removes it).

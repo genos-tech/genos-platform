@@ -13,19 +13,16 @@
 #   so after the run and exits 3 when the command itself had succeeded: the results are not valid,
 #   re-run. Set DT_PG to the Postgres container's name if it is not genos-pg. (SIGINT/SIGTERM sent to
 #   this script are forwarded to the container, as when it was a plain `exec docker run`.)
-# * Where the test database lives (MIP-1639). On a disk-backed Postgres the api suite's TransactionTestCase
-#   tests (TRUNCATE of every table after each test, fsync'd) write gigabytes to the Mac SSD; a tmpfs
-#   Postgres with durability off writes none (README, "Run the api tests without live credentials"). DT_DB:
-#     auto (default)  use the tmpfs Postgres `genos-pg-test` (data in RAM, durability off) if it is running,
-#                     otherwise the shared genos-pg exactly as before
+# * Where the test database lives (MIP-1639; README, "Keep the test database off the SSD"). DT_DB:
+#     auto (default)  use the tmpfs Postgres `genos-pg-test` (data in RAM, durability off, writes nothing to the
+#                     SSD) if it is running and healthy, otherwise the shared genos-pg exactly as before
 #     tmpfs           use genos-pg-test, starting it first (`docker compose --profile test up -d --wait pg-test`)
 #     shared          always the shared genos-pg
-#   DT_TEST_DATABASE_URL overrides the URL used for genos-pg-test.
 # * Needs the dev stack's redis/opensearch up and the api image built once (`docker compose build api`);
 #   and pg (`docker compose up -d pg redis opensearch`) unless the tmpfs Postgres is used.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
-[ $# -ge 3 ] || { sed -n 2,26p "$0"; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,/^set -e/{/^set -e/!p;}' "$0"; exit 2; }
 WT="$1"; SUF="$2"; shift 2
 [ -f "$HERE/test.env" ] || "$HERE/make-test-env.sh"
 # Which Postgres: the shared one (test.env says `pg`) or the tmpfs one (DATABASE_URL overridden).
@@ -36,12 +33,12 @@ case "${DT_DB:-auto}" in
     (cd "$HERE" && docker compose --profile test up -d --wait pg-test >&2)
     USE_TMPFS=1 ;;
   auto)
-    if [ "$(docker inspect -f '{{.State.Running}}' genos-pg-test 2>/dev/null)" = true ]; then USE_TMPFS=1; fi ;;
+    if [ "$(docker inspect -f '{{.State.Health.Status}}' genos-pg-test 2>/dev/null)" = healthy ]; then USE_TMPFS=1; fi ;;
   *) echo "dt.sh: DT_DB must be auto, tmpfs or shared (got '$DT_DB')" >&2; exit 2 ;;
 esac
 DB_URL=
 if [ -n "$USE_TMPFS" ]; then
-  DB_URL="${DT_TEST_DATABASE_URL:-postgres://postgres:postgres@pg-test:5432/origin}"
+  DB_URL="postgres://postgres:postgres@pg-test:5432/origin"
   DT_PG="${DT_PG:-genos-pg-test}"
   echo "dt.sh: test database on the tmpfs Postgres genos-pg-test (DT_DB=shared for the shared genos-pg)" >&2
 fi

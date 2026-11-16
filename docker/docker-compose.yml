@@ -63,10 +63,8 @@ services:
   # Throwaway Postgres for api test runs (MIP-1639), NOT started by a plain `compose up` (profile `test`):
   #   docker compose --profile test up -d --wait pg-test
   # The data directory is RAM (tmpfs) and durability is off, so a test run writes nothing to the Mac SSD.
-  # Measured (README "Run the api tests without live credentials"): 198 TransactionTestCase tests wrote
-  # 6.8 GB to the Docker VM disk on a disk-backed Postgres, 0.5 GB with durability off, 4 MB with this
-  # service. Never put app data here: a stop, a crash or a Docker restart empties it. `genos-pg` (the
-  # app's data) is untouched.
+  # Why, and the measurements: README, "Keep the test database off the SSD". Never put app data here: a
+  # stop, a crash or a Docker restart empties it. `genos-pg` (the app's data) is untouched.
   # `docker/dt.sh` uses it when it is running (DT_DB=tmpfs starts it); see the README.
   pg-test:
     profiles: ["test"]
@@ -80,7 +78,8 @@ services:
       # Holds every test database that exists at once (one is about 50-60 MB) plus WAL: ~2 GB is far more
       # than needed, and a leftover database from a killed run only costs RAM until the next restart.
       - /var/lib/postgresql/data:size=2g
-    mem_limit: 3g
+    # tmpfs pages count against this limit, with shared_buffers, backends and WAL on top of the data.
+    mem_limit: 4g
     shm_size: 256m
     command:
       - postgres
@@ -93,7 +92,9 @@ services:
       - -c
       - max_wal_size=512MB
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      # Over TCP, not the socket: the tmpfs is empty on every start, so the image's entrypoint runs initdb and
+      # a temporary server that listens on the socket only, which a socket check would report as healthy.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 5s
       timeout: 5s
       retries: 12
