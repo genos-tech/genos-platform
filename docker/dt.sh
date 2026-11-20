@@ -6,6 +6,10 @@
 #
 # * The environment is docker/test.env (made by make-test-env.sh on first use): the compose env minus
 #   every credential. `settings_test` refuses a test run that has any.
+# * The api's push to genos-sockets is OFF here (SOCKETS_INTERNAL_URL/_SECRET empty, MIP-1723), as in CI: a
+#   test that expects "nothing is pushed" must pass in both, and a test that forgot to mock the post must
+#   not reach the live dev sockets. This is set after the env file so an older test.env cannot bring it
+#   back. A test that wants the push uses `override_settings`.
 # * Each caller picks its own <db-suffix>: the test database is `test_origin_<suffix>`, so several
 #   runs can share one Postgres. Never start two `manage.py test` with the same suffix.
 # * If the Postgres server crashed, restarted or was stopped while the command ran (MIP-1633: a backend
@@ -48,6 +52,7 @@ RUN=
 trap '[ -n "$RUN" ] && kill -TERM "$RUN" 2>/dev/null' INT TERM
 docker run --rm --network "${DT_NETWORK:-docker_default}" -v "$WT":/app -w /app \
   --env-file "$HERE/test.env" ${DB_URL:+-e DATABASE_URL="$DB_URL"} \
+  -e SOCKETS_INTERNAL_URL= -e SOCKETS_INTERNAL_SECRET= \
   -e DJANGO_SETTINGS_MODULE=apis.settings_test -e DJANGO_TEST_DB_NAME="test_origin_$SUF" \
   -e PYTHONDONTWRITEBYTECODE=1 "${DT_IMAGE:-docker-api:latest}" sh -c "$*" &
 RUN=$!
