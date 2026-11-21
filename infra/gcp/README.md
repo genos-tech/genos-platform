@@ -230,13 +230,25 @@ state**, so apply the rule to it with gcloud (no terraform needed):
 
 ```bash
 BUCKET=<project>-ai-cost-reports
-sed "s/__PURGE_BEFORE__/2026-11-24/" infra/gcp/ai-cost-reports-lifecycle.json > /tmp/lc.json
+sed "s/__PURGE_BEFORE__/<DAY_AFTER_DEPLOY, YYYY-MM-DD>/" infra/gcp/ai-cost-reports-lifecycle.json > /tmp/lc.json
 gcloud storage buckets update "gs://${BUCKET}" --lifecycle-file=/tmp/lc.json
 gcloud storage buckets describe "gs://${BUCKET}" --format="json(lifecycle_config)"
 ```
 
-Run it only AFTER the api change is deployed, and use the day after that deploy
-as the date. If the terraform is ever re-applied, `terraform import` the bucket
+Run it only AFTER the api change is deployed on **all three** cron services
+(`ai-cost-dashboard-daily/-weekly/-monthly`), and use the day after that deploy
+as the date (a page written on or after it is never purged, so it must already
+be totals only). Notes:
+
+- Rules take up to 24 h to act. Check after a day:
+  `gcloud storage ls -l "gs://${BUCKET}/**"` (nothing older than the date) and
+  confirm no remaining object contains "Top users".
+- The purge also deletes each folder's current `latest.html` and all dated
+  history (not regenerable). After the date, re-run the weekly and monthly
+  crons once so `latest.html` and `ai-cost-<last month>.html` exist again.
+- GCS soft delete keeps deleted objects 7 days by default; if that is not
+  acceptable, `gcloud storage buckets update "gs://${BUCKET}" --clear-soft-delete`.
+  Object versioning must stay off, or old copies would survive deletion. If the terraform is ever re-applied, `terraform import` the bucket
 first (`google_storage_bucket.ai_cost_reports`).
 
 ⚠️ **These render an empty page until `AI_COST_METER = "true"` in
