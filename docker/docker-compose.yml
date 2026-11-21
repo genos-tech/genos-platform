@@ -182,6 +182,12 @@ services:
              exec python manage.py runserver 0.0.0.0:8890"
     environment:
       DJANGO_DEBUG: "true"
+      # Local dev settings (MIP-1873): close DB connections per request (idle-connection leak) and
+      # restrict dev CORS to the listed origins. Production never sets this. apis/settings_dev.py
+      # refuses to load without DEBUG and refuses `manage.py test` (MIP-1881): run tests through
+      # docker/dt.sh. Merge genos-api's apis/settings_dev.py (with that guard) first, or this
+      # container will not start.
+      DJANGO_SETTINGS_MODULE: apis.settings_dev
       ALLOWED_HOSTS: "localhost,127.0.0.1,api"
       DATABASE_URL: postgres://postgres:postgres@pg:5432/origin
       DJANGO_SECRET_KEY: dev-only-change-me
