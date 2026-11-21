@@ -216,10 +216,28 @@ Separate directories because all three produce a `latest.html`. The monthly job
 uses `--last-month` rather than `--days 31` because **provider invoices are
 calendar months** and reconciling against them is the ledger's purpose.
 
-The bucket is private with `public_access_prevention = enforced` and has **no
-lifecycle rule on purpose**: the pages look derived, but they are not
-reproducible — the command renders windows relative to *now*, so a deleted
-"last 7 days as of March" cannot be regenerated.
+The bucket is private with `public_access_prevention = enforced`. The pages
+are **totals only**: `--by-user` is not passed and the command refuses it with
+`--archive-dir` (MIP-1791), because the bucket keeps pages after account
+deletion. Retention is a lifecycle rule: delete after **400 days** (the pages
+are not reproducible — the command renders windows relative to *now* — so they
+are the only history, kept for a year of invoice reconciliation), plus a
+one-time purge of everything created before `var.ai_cost_purge_before` (pages
+written while they still carried user ids).
+
+The production bucket survived the 2026-07-30 destroy **outside terraform
+state**, so apply the rule to it with gcloud (no terraform needed):
+
+```bash
+BUCKET=<project>-ai-cost-reports
+sed "s/__PURGE_BEFORE__/2026-11-24/" infra/gcp/ai-cost-reports-lifecycle.json > /tmp/lc.json
+gcloud storage buckets update "gs://${BUCKET}" --lifecycle-file=/tmp/lc.json
+gcloud storage buckets describe "gs://${BUCKET}" --format="json(lifecycle_config)"
+```
+
+Run it only AFTER the api change is deployed, and use the day after that deploy
+as the date. If the terraform is ever re-applied, `terraform import` the bucket
+first (`google_storage_bucket.ai_cost_reports`).
 
 ⚠️ **These render an empty page until `AI_COST_METER = "true"` in
 `local.job_env` (jobs.tf) *and* `cloudrun.tf`.** The meter ships off and

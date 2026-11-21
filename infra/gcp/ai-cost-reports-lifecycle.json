@@ -1,0 +1,12 @@
+{
+    "rule": [
+        {
+            "action": {"type": "Delete"},
+            "condition": {"age": 400}
+        },
+        {
+            "action": {"type": "Delete"},
+            "condition": {"createdBefore": "__PURGE_BEFORE__"}
+        }
+    ]
+}

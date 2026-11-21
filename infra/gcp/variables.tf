@@ -287,3 +287,9 @@ variable "github_repos" {
   type    = list(string)
   default = ["genos-tech/genos-api", "genos-tech/genos-sockets", "genos-tech/genos-collab", "genos-tech/genos-frontend"]
 }
+
+variable "ai_cost_purge_before" {
+  description = "RFC 3339 date (YYYY-MM-DD). The ai-cost-reports bucket deletes every object created before this day (MIP-1791: one-time purge of pages written when they still carried per-user spend). Set it to the day after the api change dropping --by-user from the archive was deployed."
+  type        = string
+  default     = "2026-11-24"
+}

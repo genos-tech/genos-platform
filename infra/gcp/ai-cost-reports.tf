@@ -16,8 +16,9 @@
 # =========================================================================== #
 
 # --- The bucket ------------------------------------------------------------ #
-# PRIVATE, and it must stay that way: these pages carry user ids, per-user
-# spend and internal yen figures. Deliberately NOT the media bucket, whose
+# PRIVATE, and it must stay that way: these pages carry internal yen figures
+# (since MIP-1791 they no longer carry user ids: no `--by-user`, and the
+# command refuses it together with `--archive-dir`). Deliberately NOT the media bucket, whose
 # contents are reachable through Django's `serve_media` view.
 resource "google_storage_bucket" "ai_cost_reports" {
   name                        = "${var.project_id}-ai-cost-reports"
@@ -25,13 +26,35 @@ resource "google_storage_bucket" "ai_cost_reports" {
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
 
-  # No lifecycle rule, on purpose. The obvious instinct is "these are
-  # derived from the ledger, expire them" — but they are NOT reproducible:
-  # `ai_cost_dashboard` renders windows relative to NOW, so there is no way
-  # to re-render "the last 7 days as they stood on 2026-03-01" once the
-  # object is gone. At ~11 KB a page and three series, a decade of history
-  # is a rounding error. Add an `lifecycle_rule` only alongside a
-  # `--as-of` flag on the command.
+  # Retention (MIP-1791). Two independent rules (GCS deletes on EITHER):
+  #
+  # 1. age: pages are totals-only now (see below) and are NOT reproducible
+  #    (`ai_cost_dashboard` renders windows relative to NOW), so they are the
+  #    only history. 400 days covers a year of calendar-month invoice
+  #    reconciliation plus slack. It is a ceiling, not a target.
+  # 2. created_before: a ONE-TIME purge of every page written before the
+  #    per-user breakdown was dropped from the archive. Those carry user ids
+  #    and sit outside Railway; account deletion never reached them. Set
+  #    var.ai_cost_purge_before to the day AFTER the api change that removed
+  #    `--by-user` was deployed. Harmless to leave in place afterwards.
+  lifecycle_rule {
+    condition {
+      age = 400
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  lifecycle_rule {
+    condition {
+      created_before = var.ai_cost_purge_before
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
   force_destroy = false
 }
 
@@ -115,7 +138,7 @@ resource "google_cloud_run_v2_job" "ai_cost_dashboard" {
         command = concat(
           ["python", "manage.py", "ai_cost_dashboard"],
           each.value.window,
-          ["--by-user", "--archive-dir", "${local.ai_cost_mount}/${each.key}"],
+          ["--archive-dir", "${local.ai_cost_mount}/${each.key}"],
         )
 
         resources {
