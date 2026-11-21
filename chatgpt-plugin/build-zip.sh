@@ -88,9 +88,6 @@ for key in ("composerIcon", "logo"):
     assert data[:8] == b"\x89PNG\r\n\x1a\n" and width == height >= 48, (key, width, height)
 
 print("manifest checks passed")
-# The portal fetches these URLs, and genosai.dev answers 200 for EVERY path (the app shell), so a
-# 200 proves nothing: someone has to look. /terms is not published until counsel approves it.
-print("NOT READY until you have opened", iface["termsOfServiceURL"], "and seen the real terms (README item 1)")
 PY
 
 zip_path="$out/genos-chatgpt-plugin.zip"

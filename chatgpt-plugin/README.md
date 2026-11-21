@@ -30,23 +30,19 @@ transparency). It is copied, not generated or resized, and is not stored in this
 repo. `genos-logo.png` was not used: it is 200 by 191, and OpenAI requires a
 square icon.
 
-## Not ready to upload yet
+## Before upload
 
-The script prints `NOT READY` until the terms page exists (it cannot check: every path answers 200):
+`build-zip.sh` checks that the four listing URLs are exactly `https://genosai.dev`,
+`/support`, `/privacy` and `/terms` (not `/legal`). It cannot check that the pages
+answer with real content: every path answers HTTP 200 (the frontend's `serve.json`
+rewrites every path to `index.html`), so someone has to open each URL.
 
-1. **`termsOfServiceURL` points at a page that does not exist yet.** (`supportURL` is
-   `https://genosai.dev/support`, built in genos-frontend #712 and accepted by Ken
-   on 2026-11-07.)
-   `https://genosai.dev/terms` answers HTTP 200, but only because the frontend's
-   `serve.json` rewrites every path to `index.html`; the app has no `/terms`
-   route, so the visitor sees the not-found page. `legal/TERMS_OF_SERVICE_DRAFT.md`
-   in genos-docs is a draft marked not for publication before counsel reviews it.
-   The URL is kept because that draft names `/terms` as its home. The portal
-   fetches these URLs, so publish the page first.
-   The page itself is built in genos-frontend (`src/lp/TermsPage.tsx`, text in
-   `src/lp/termsContent.ts`) behind the build flag `VITE_SHOW_TERMS_PAGE`, off until
-   counsel's text is in. `build-zip.sh` checks that the four listing URLs are exactly
-   `https://genosai.dev`, `/support`, `/privacy` and `/terms` (not `/legal`).
+1. **Terms page: live.** `https://genosai.dev/terms` renders the interim Terms of
+   Service v1 in Japanese (operative) and English, checked in a headless browser on
+   2026-11-21 at 390 and 1440 px. It is built in genos-frontend (`src/lp/TermsPage.tsx`,
+   text in `src/lp/termsContent.ts`) and is on in production through
+   `VITE_SHOW_TERMS_PAGE`. Counsel reviews the full terms at the first paying user, so
+   the text may change before a listing goes in.
 2. Prerequisites outside this repo are in the docs page's checklist: the
    domain-verification route (genos-api #636) must be merged and set, OAuth must be
    switched on, and the live ChatGPT check (MIP-1080) must have run.
