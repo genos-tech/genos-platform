@@ -7,8 +7,9 @@ MCP declaration and a build script. There is no app code and no secret in it.
 The submission steps, the test cases in prose, the release notes, the reviewer
 sample-data spec and what the reviewer sees on the consent page are in
 [`genos-docs/operations/CHATGPT_PLUGIN_REVIEW.md`](https://github.com/genos-tech/genos-docs/blob/main/operations/CHATGPT_PLUGIN_REVIEW.md).
-**The test cases in `plugin.json` must stay identical to that page.** Change one,
-change the other in the same pair of PRs.
+**The test cases in `plugin.json` are the current ones** (2026-11-22: the core server, run against the
+reviewer account's launch-plan data). The older cases in that docs page predate the core URL and the
+launch-plan seed; the paste-ready package note on MIP-1108 matches this file.
 
 ## Files
 
@@ -62,11 +63,9 @@ rewrites every path to `index.html`), so someone has to open each URL.
   `MCP_OAUTH.md` section 5.6), and OpenAI documents that its CIMD preference falls
   back to DCR, so `dcr` states what will happen. No endpoint overrides: Genos's
   discovery documents supply authorize, token and registration.
-- **Scopes.** `baseScopes` lists the three Genos scopes, so ChatGPT always asks for
-  all three. That is deliberate: Genos shows the "Allow deleting" box only when
-  `mcp:destructive` was requested, and the member's box starts unticked, so
-  asking costs nobody anything. Without it a ChatGPT user could never turn
-  deleting on. Whatever ChatGPT really sends decides this; see the list below.
+- **Scopes.** `baseScopes` is `mcp:read` and `mcp:write` only (2026-11-22): the core server has no
+  delete tool, so asking for `mcp:destructive` would over-ask in review. Genos still lists all three
+  in `scopes_supported`.
 - **`oidcEnabled` is false.** Genos advertises no OpenID scopes and refuses a
   request that names a scope it does not know (`invalid_scope`; MCP_OAUTH.md
   section 6). This keeps ChatGPT from adding `openid`, `email` or `profile`.

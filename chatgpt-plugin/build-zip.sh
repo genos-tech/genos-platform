@@ -59,6 +59,15 @@ assert len(cases["positive"]) == 5 and len(cases["negative"]) == 3
 for case in cases["positive"]:
     assert case["prompt"] and case["tools_triggered"] and case["expected_behavior"]
 
+for k in ("displayName","developerName"):
+    assert "mcp" not in iface[k].lower() and "plugin" not in iface[k].lower(), k
+assert len(iface["developerName"]) <= 80
+for case in cases["negative"]:
+    assert set(case) <= {"description", "prompt", "file_attachment_urls", "expected_output_url"}, case
+text = iface["longDescription"].lower() + iface["shortDescription"].lower()
+for word in ("price", "pricing", "trial", "free", "discount"):
+    assert word not in text, f"listing text mentions {word!r}"
+
 # Every https listing URL, and the one server.
 for key in ("websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"):
     assert iface[key].startswith("https://"), key
@@ -79,6 +88,8 @@ assert plugin["author"]["url"] == expected_urls["websiteURL"], "author.url must 
 assert len(mcp["mcpServers"]) == 1
 server = next(iter(mcp["mcpServers"].values()))
 assert server["type"] == "streamable-http" and server["url"].startswith("https://")
+# The server is the MCP core (22 tools; Ken, 2026-11-21): the tool list is a public promise once listed.
+assert server["url"] == "https://api.genosai.dev/api/public/v1/mcp/core", server["url"]
 
 # Referenced files exist, and the icon is square and at least 48 px.
 for key in ("composerIcon", "logo"):

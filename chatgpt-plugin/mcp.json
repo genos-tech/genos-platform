@@ -3,7 +3,7 @@
     "mcpServers": {
         "genos": {
             "type": "streamable-http",
-            "url": "https://api.genosai.dev/api/public/v1/mcp",
+            "url": "https://api.genosai.dev/api/public/v1/mcp/core",
             "extensions": {
                 "com.openai": {
                     "auth": {
@@ -13,8 +13,7 @@
                         },
                         "baseScopes": [
                             "mcp:read",
-                            "mcp:write",
-                            "mcp:destructive"
+                            "mcp:write"
                         ],
                         "oidcEnabled": false
                     }
