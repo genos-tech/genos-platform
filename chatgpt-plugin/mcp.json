@@ -13,8 +13,7 @@
                         },
                         "baseScopes": [
                             "mcp:read",
-                            "mcp:write",
-                            "mcp:destructive"
+                            "mcp:write"
                         ],
                         "oidcEnabled": false
                     }
