@@ -79,6 +79,8 @@ assert plugin["author"]["url"] == expected_urls["websiteURL"], "author.url must 
 assert len(mcp["mcpServers"]) == 1
 server = next(iter(mcp["mcpServers"].values()))
 assert server["type"] == "streamable-http" and server["url"].startswith("https://")
+# The server is the MCP core (22 tools; Ken, 2026-11-21): the tool list is a public promise once listed.
+assert server["url"] == "https://api.genosai.dev/api/public/v1/mcp/core", server["url"]
 
 # Referenced files exist, and the icon is square and at least 48 px.
 for key in ("composerIcon", "logo"):

@@ -7,8 +7,9 @@ MCP declaration and a build script. There is no app code and no secret in it.
 The submission steps, the test cases in prose, the release notes, the reviewer
 sample-data spec and what the reviewer sees on the consent page are in
 [`genos-docs/operations/CHATGPT_PLUGIN_REVIEW.md`](https://github.com/genos-tech/genos-docs/blob/main/operations/CHATGPT_PLUGIN_REVIEW.md).
-**The test cases in `plugin.json` must stay identical to that page.** Change one,
-change the other in the same pair of PRs.
+**The test cases in `plugin.json` are the current ones** (2026-11-22: the core server, run against the
+reviewer account's launch-plan data). The older cases in that docs page predate the core URL and the
+launch-plan seed; the paste-ready package note on MIP-1108 matches this file.
 
 ## Files
 
