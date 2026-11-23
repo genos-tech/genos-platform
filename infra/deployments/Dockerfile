@@ -1,5 +1,5 @@
 # Pinned by digest (MIP-2269); Dependabot (docker) moves it.
-FROM confluentinc/cp-kafka-connect:7.6.0@sha256:8e904b33d2693e3e251023b3d09448e30f49b38b1f1cd882883c30323a25585d
+FROM confluentinc/cp-kafka-connect:7.9.11@sha256:af5df4711e8f7ebfd40d3587dc972ba0131c5cdaa86afafabd2fb2e36a85c65c
 
 # Add Debezium PostgreSQL connector
 ENV DEBEZIUM_VERSION=2.7.3.Final
