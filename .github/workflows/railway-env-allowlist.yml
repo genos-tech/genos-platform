@@ -1,0 +1,25 @@
+name: railway-env-allowlist
+
+# MIP-2231: a service in .railway/railway.ts may declare a secret only if its
+# code reads it (tools/railway-env-allowlist/allowlist.json).
+
+on:
+  push:
+    branches: [main]
+    paths: [".railway/**", "tools/railway-env-allowlist/**"]
+  pull_request:
+    paths: [".railway/**", "tools/railway-env-allowlist/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: node --test tools/railway-env-allowlist/check.test.mjs
+      - run: node tools/railway-env-allowlist/check.mjs

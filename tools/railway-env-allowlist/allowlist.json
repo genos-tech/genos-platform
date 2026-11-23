@@ -1,0 +1,39 @@
+{
+    "backend-django": {
+        "ANYMAIL_RESEND_SIGNING_SECRET": "apis/settings.py",
+        "BLIND_INDEX_KEYS": "apis/asgi.py",
+        "CLAUDE_API_KEY": "apis/llm_models.yaml",
+        "CLAUDE_MAX_TOKENS": "apis/settings.py",
+        "COLLAB_INTERNAL_SECRET": "apis/settings.py",
+        "DJANGO_SECRET_KEY": "apis/settings.py",
+        "EXTERNAL_CRON_HEARTBEAT_TOKEN": "origin/services/ops_alerts.py",
+        "FIELD_ENCRYPTION_KEYS": "apis/asgi.py",
+        "GEMINI_SA_BASE64": "Dockerfile",
+        "GIPHY_API_KEY": "apis/settings.py",
+        "GITHUB_APP_CLIENT_SECRET": "apis/settings.py",
+        "GITHUB_APP_PRIVATE_KEY": "apis/settings.py",
+        "GITHUB_APP_WEBHOOK_SECRET": "apis/settings.py",
+        "GITHUB_OAUTH_CLIENT_SECRET": "apis/settings.py",
+        "GOOGLE_OAUTH_CLIENT_SECRET": "apis/settings.py",
+        "JWT_SECRET_KEY": "apis/settings.py",
+        "OPENAI_API_KEY": "apis/settings.py",
+        "OPENSEARCH_PASSWORD": "apis/settings.py",
+        "OPS_HEALTH_TOKEN": "apis/settings.py",
+        "RESEND_API_KEY": "apis/settings.py",
+        "SOCKETS_INTERNAL_SECRET": "apis/settings.py",
+        "STRIPE_SECRET_KEY": "apis/settings.py",
+        "STRIPE_WEBHOOK_SECRET": "apis/settings.py",
+        "TAVILY_API_KEY": "apis/settings.py",
+        "WEBPUSH_VAPID_PRIVATE_KEY": "apis/settings.py"
+    },
+    "backend-flask": {
+        "FLASK_SECRET_KEY": "config/config.py",
+        "SOCKETS_INTERNAL_SECRET": "app.py"
+    },
+    "backend-collab": {
+        "COLLAB_INTERNAL_SECRET": "bodyReplace.js",
+        "JWT_SECRET": "server.js",
+        "PG_PASSWORD": "orphanSweep.js"
+    },
+    "frontend": {}
+}
