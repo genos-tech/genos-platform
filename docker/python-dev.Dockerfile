@@ -5,7 +5,8 @@
 # over /app at runtime for hot reload. Deps install to SYSTEM python — NOT a
 # venv — so the source mount can't shadow them (the prod images use an in-repo
 # .venv, which a mount over /app would hide).
-FROM python:3.11-slim
+# Pinned by digest (MIP-2269); Dependabot (docker) moves it.
+FROM python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
