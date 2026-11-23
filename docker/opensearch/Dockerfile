@@ -15,7 +15,8 @@
 #
 # Build from the repo root, as Railway does (`COPY docker/opensearch/...`);
 # docker-compose sets the same context.
-FROM opensearchproject/opensearch:3.6.0
+# Pinned by digest (MIP-2269); Dependabot (docker) moves it.
+FROM opensearchproject/opensearch:3.6.0@sha256:b5dd1512af2a99748c942cfbbd7f32162623336b210667d0fc6333c6321f171d
 
 RUN /usr/share/opensearch/bin/opensearch-plugin install --batch analysis-icu \
  && /usr/share/opensearch/bin/opensearch-plugin install --batch analysis-kuromoji
