@@ -18,7 +18,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 // Names that hold a secret or a key. Public by design: VITE_* (compiled into
 // the bundle) and *_PUBLIC_KEY.
 export const SECRET_NAME = /(SECRET|PASSWORD|TOKEN|PRIVATE_KEY|API_KEY|ENCRYPTION_KEYS|BLIND_INDEX_KEYS|_SA_BASE64|SIGNING)/;
-export const isSecret = (name) => !name.startsWith("VITE_") && !name.endsWith("_PUBLIC_KEY") && SECRET_NAME.test(name);
+// Switches whose name contains a secret-looking word but whose value is a flag.
+const SWITCHES = new Set(["PASSWORD_BREACH_CHECK"]);
+export const isSecret = (name) => !name.startsWith("VITE_") && !name.endsWith("_PUBLIC_KEY") && !SWITCHES.has(name) && SECRET_NAME.test(name);
 
 // service name -> variable names declared in railway.ts
 export function declaredEnv(source) {
