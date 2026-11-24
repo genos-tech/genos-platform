@@ -6,7 +6,7 @@
 # venv — so the source mount can't shadow them (the prod images use an in-repo
 # .venv, which a mount over /app would hide).
 # Pinned by digest (MIP-2269); Dependabot (docker) moves it.
-FROM python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
+FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
