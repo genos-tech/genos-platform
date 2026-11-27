@@ -10,6 +10,9 @@
 #   test that expects "nothing is pushed" must pass in both, and a test that forgot to mock the post must
 #   not reach the live dev sockets. This is set after the env file so an older test.env cannot bring it
 #   back. A test that wants the push uses `override_settings`.
+# * GEMINI_MODEL is UNSET, as in CI (MIP-2490): the code's default model is what tests see. Unset inside
+#   the container, after the env file (an older test.env has it), because `-e GEMINI_MODEL=` would set it
+#   to an empty string. A run that wants another model exports it in its own command.
 # * Each caller picks its own <db-suffix>: the test database is `test_origin_<suffix>`, so several
 #   runs can share one Postgres. Never start two `manage.py test` with the same suffix.
 # * If the Postgres server crashed, restarted or was stopped while the command ran (MIP-1633: a backend
@@ -64,7 +67,8 @@ docker run --rm --network "${DT_NETWORK:-docker_default}" -v "$WT":/app -w /app 
   --env-file "$HERE/test.env" ${DB_URL:+-e DATABASE_URL="$DB_URL"} \
   -e SOCKETS_INTERNAL_URL= -e SOCKETS_INTERNAL_SECRET= \
   -e DJANGO_SETTINGS_MODULE=apis.settings_test -e DJANGO_TEST_DB_NAME="test_origin_$SUF" \
-  -e PYTHONDONTWRITEBYTECODE=1 -e DT_IMAGE_NAME="$IMAGE" "$IMAGE" sh -c "$DEPS_CHECK
+  -e PYTHONDONTWRITEBYTECODE=1 -e DT_IMAGE_NAME="$IMAGE" "$IMAGE" sh -c "unset GEMINI_MODEL
+$DEPS_CHECK
 $*" &
 RUN=$!
 wait "$RUN" || rc=$?

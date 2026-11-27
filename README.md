@@ -157,7 +157,8 @@ docker compose up -d pg redis opensearch        # once; the api image must be bu
 dev-only AI flags, no `SOCKETS_INTERNAL_URL`/`_SECRET`, gitignored). The sockets push is left off
 because CI runs without it, so "nothing is pushed" tests agree in both places; a test that wants the
 push turns it on with `override_settings` (MIP-1723). `dt.sh` also blanks the two itself, so an old
-`test.env` made before that change cannot bring them back; `docker compose` (the dev stack) is unaffected. Give each concurrent run its own `<db-suffix>` (`mine` above): two
+`test.env` made before that change cannot bring them back; `docker compose` (the dev stack) is unaffected. `GEMINI_MODEL` is left out of
+`test.env` and unset by `dt.sh` too (MIP-2490), so tests see the code's default model, as in CI. Give each concurrent run its own `<db-suffix>` (`mine` above): two
 `manage.py test` on the same suffix destroy each other's database. genos-api's `settings_test`
 also refuses a `manage.py test` run that has a live key in its environment (opt out on purpose with
 `ALLOW_LIVE_LLM_IN_TESTS=1`).
