@@ -22,6 +22,10 @@
 #                     SSD) if it is running and healthy, otherwise the shared genos-pg exactly as before
 #     tmpfs           use genos-pg-test, starting it first (`docker compose --profile test up -d --wait pg-test`)
 #     shared          always the shared genos-pg
+# * An image built from another lockfile than the worktree's fails in ways that hide the cause (MIP-2431:
+#   `No module named 'PIL'` then "setup_test_environment() was already called"), so the container says so
+#   first: it compares the lock with the image's /opt/dev-deps.sha256 (python-dev.Dockerfile writes it, as
+#   dev-sync-deps.sh reads it). A warning only: the command still runs.
 # * Needs the dev stack's redis/opensearch up and the api image built once (`docker compose build api`);
 #   and pg (`docker compose up -d pg redis opensearch`) unless the tmpfs Postgres is used.
 set -e
@@ -46,6 +50,12 @@ if [ -n "$USE_TMPFS" ]; then
   DT_PG="${DT_PG:-genos-pg-test}"
   echo "dt.sh: test database on the tmpfs Postgres genos-pg-test (DT_DB=shared for the shared genos-pg)" >&2
 fi
+IMAGE="${DT_IMAGE:-docker-api:latest}"
+# Runs in the container, before the command (see the note on lockfiles above).
+DEPS_CHECK='if [ -f Pipfile.lock ] && [ "$(cat Pipfile.lock requirements-dev.txt 2>/dev/null | sha256sum | cut -d" " -f1)" != "$(cat /opt/dev-deps.sha256 2>/dev/null)" ]; then
+  echo "dt.sh: WARNING: image $DT_IMAGE_NAME was not built from this Pipfile.lock / requirements-dev.txt: imports may fail." >&2
+  echo "dt.sh: rebuild it (cd genos-platform/docker && docker compose build api), or set DT_IMAGE to a current one." >&2
+fi'
 START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 rc=0
 RUN=
@@ -54,7 +64,8 @@ docker run --rm --network "${DT_NETWORK:-docker_default}" -v "$WT":/app -w /app 
   --env-file "$HERE/test.env" ${DB_URL:+-e DATABASE_URL="$DB_URL"} \
   -e SOCKETS_INTERNAL_URL= -e SOCKETS_INTERNAL_SECRET= \
   -e DJANGO_SETTINGS_MODULE=apis.settings_test -e DJANGO_TEST_DB_NAME="test_origin_$SUF" \
-  -e PYTHONDONTWRITEBYTECODE=1 "${DT_IMAGE:-docker-api:latest}" sh -c "$*" &
+  -e PYTHONDONTWRITEBYTECODE=1 -e DT_IMAGE_NAME="$IMAGE" "$IMAGE" sh -c "$DEPS_CHECK
+$*" &
 RUN=$!
 wait "$RUN" || rc=$?
 if [ "$rc" -ge 128 ] && kill -0 "$RUN" 2>/dev/null; then wait "$RUN" || rc=$?; fi   # woken by the trap
