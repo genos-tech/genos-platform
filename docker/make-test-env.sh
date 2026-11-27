@@ -11,6 +11,8 @@
 # is pushed" must see the same here. With the compose value set, such a test passed in CI and failed
 # under dt.sh, and a test that forgot to mock `requests.post` would call the live dev sockets container.
 # A test that wants the push says so with `override_settings(SOCKETS_INTERNAL_URL=..., ..._SECRET=...)`.
+# GEMINI_MODEL is dropped as well (MIP-2490): a developer's .env pins whatever model they last used, CI
+# sets none, and tests of the configured default (catalog prices, cost) then failed only under dt.sh.
 # `apis/settings_test.py` in genos-api refuses a `manage.py test` run if a real key is present.
 #
 # Usage: ./make-test-env.sh        (writes docker/test.env, which is gitignored)
@@ -25,6 +27,7 @@ drop_exact = {
     "GIPHY_API_KEY", "RESEND_API_KEY", "GEMINI_SERVICE_ACCOUNT_FILE", "GEMINI_PROJECT",
     "GOOGLE_OAUTH_CLIENT_SECRET", "GITHUB_OAUTH_CLIENT_SECRET", "CLAUDE_MODEL",
     "EMBEDDING_PROVIDER", "GEMINI_USE_VERTEX", "SOCKETS_INTERNAL_URL", "SOCKETS_INTERNAL_SECRET",
+    "GEMINI_MODEL",
 }
 for key in sorted(env):
     if key in drop_exact or key.startswith(drop_prefix):
