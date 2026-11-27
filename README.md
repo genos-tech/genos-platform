@@ -162,6 +162,10 @@ push turns it on with `override_settings` (MIP-1723). `dt.sh` also blanks the tw
 also refuses a `manage.py test` run that has a live key in its environment (opt out on purpose with
 `ALLOW_LIVE_LLM_IN_TESTS=1`).
 
+`dt.sh` runs `docker-api:latest` (`DT_IMAGE=<tag>` for another). `docker compose up` does not rebuild an
+image that exists, so after a lockfile change run `docker compose build api`; until then `dt.sh` warns
+that the image was not built from the worktree's lock (MIP-2431).
+
 If the dev Postgres (`genos-pg`) crashes or restarts mid-run, a test run used to end with ~1,500
 `setUpClass ... in recovery mode` errors (MIP-1633). Now genos-api's test runner stops at the first
 such error and says so, and `dt.sh` checks the `genos-pg` log after the run and exits 3 with a
@@ -197,6 +201,11 @@ docker compose --profile test up -d --wait pg-test     # once; RAM only as the t
 `dt.sh` picks the database with `DT_DB`: `auto` (default) uses `genos-pg-test` when it is running and healthy and the
 shared `genos-pg` otherwise, so nothing changes until you start it (its network and name assume the default compose project, `docker_default`, like the rest of `dt.sh`); `tmpfs` starts it for you; `shared`
 always uses `genos-pg`. It says which one it used. The crash check (`DT_PG`) then watches `genos-pg-test`.
+
+`pg-test` allows 300 connections. A `pg-test` that was started before that setting keeps the old limit
+until it is recreated, and **recreating it drops every running test's database**: `DT_DB=tmpfs` and
+`docker compose --profile test up` recreate it when its settings changed, so do it when nobody is testing
+(`docker compose --profile test up -d --wait pg-test`).
 
 Limits, on purpose: the data is gone when the container stops, crashes or Docker restarts (fine for test
 databases, never put anything else there); a run that is killed leaves its `test_origin_<suffix>` database in

@@ -91,6 +91,11 @@ services:
       - full_page_writes=off
       - -c
       - max_wal_size=512MB
+      # Several agents run suites at once here, each with its own database and some with --parallel: the
+      # default 100 ran out ("sorry, too many clients already", MIP-2431). A connection costs a few MB of
+      # the 4 GB below only while it is open.
+      - -c
+      - max_connections=300
     healthcheck:
       # Over TCP, not the socket: the tmpfs is empty on every start, so the image's entrypoint runs initdb and
       # a temporary server that listens on the socket only, which a socket check would report as healthy.
