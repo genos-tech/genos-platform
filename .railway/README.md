@@ -27,6 +27,13 @@ cd .railway && npm ci --ignore-scripts && cd ..     # pinned SDK, railway@3.16.0
 railway config plan                                  # read-only
 ```
 
+**"requires Railway CLI 5.42.1 or newer" with a new CLI** is not about the
+version. The SDK (3.16.0, and still 3.19.1) runs `$_ --version`, and under a
+wrapper such as `timeout` that is the wrapper. `cli-path.mjs`, imported first by
+`railway.ts`, drops such a `$_` so the SDK uses `railway` from `PATH` (MIP-2503).
+Run it from the repo root: inside `.railway/` the CLI loads the SDK before
+`railway.ts`, and a wrapped command still fails there.
+
 **Status: applied 2026-11-02.** All four services are stored in IaC and healthy.
 Collab and frontend were applied first (from a temporary copy); then
 `backend-django`, then `backend-flask`, each with `railway config migrate cutover

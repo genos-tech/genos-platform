@@ -1,3 +1,5 @@
+// Keep this first: it must run before "railway/iac" is evaluated (MIP-2503).
+import "./cli-path.mjs";
 import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
 
 // The four WEB services (MIP-862). Railway's Config as Code is deprecated:
