@@ -36,6 +36,9 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # python-dev.Dockerfile follows the apps' Python (MIP-2473): digest updates only.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor"]
     groups:
       base-images:
         patterns: ["*"]
