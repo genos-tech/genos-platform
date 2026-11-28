@@ -80,7 +80,7 @@ export default defineRailway(() => {
   // From genos-collab/railway.toml (read until 2026-12-01).
   const backendCollab = service("backend-collab", {
     source: github("genos-tech/genos-collab", { branch: "main", checkSuites: false, rootDirectory: "/" }),
-    build: { buildEnvironment: "V3", builder: "NIXPACKS", buildCommand: "npm ci --omit=dev" },
+    build: { buildEnvironment: "V3", builder: "NIXPACKS", buildCommand: "npm ci --omit=dev --ignore-scripts" },
     start: "node server.js",
     healthcheck: "/",
     healthcheckTimeout: 120,
@@ -92,10 +92,11 @@ export default defineRailway(() => {
   const frontend = service("frontend", {
     source: github("genos-tech/genos-frontend", { branch: "main", checkSuites: false, rootDirectory: "/" }),
     build: { buildEnvironment: "V3", builder: "NIXPACKS", buildCommand: "npm run build" },
-    // `exec` + the local binary instead of `npx`: npm sat between Railway and `serve` and logged
-    // "npm error signal SIGTERM" on every deploy (MIP-921). `serve` is a dependency, so it is
-    // installed by the `npm ci` of the build.
-    start: "exec ./node_modules/.bin/serve -s dist -l $PORT",
+    // `exec` so no shell or npm sits between Railway and the server (MIP-921). The script is
+    // genos-frontend's own static server (MIP-1988): `serve -s` behaviour plus per-page head HTML
+    // for public routes. The same command as genos-frontend/railway.toml; keep the two equal until
+    // that file is deleted. Rollback = `exec ./node_modules/.bin/serve -s dist -l $PORT`.
+    start: "exec node scripts/serve-spa.mjs dist",
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } }, restartPolicyType: "ON_FAILURE" },
     domains: ["genosai.dev"],
