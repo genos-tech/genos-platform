@@ -23,8 +23,10 @@ import { defineRailway, github, preserve, project, service, volume } from "railw
 // Domains, replicas and resource limits are copied from the live state, because
 // omitting a service's domain would remove it.
 //
-// Builders are kept as each toml says (NIXPACKS for sockets, collab and the
-// frontend), not switched to Railpack: that is a separate decision.
+// Builders are what production really uses (MIP-2635): a Dockerfile for the api, sockets and
+// collab, each with its base image pinned by digest in that repo, and NIXPACKS for the frontend
+// (its base is pinned in genos-frontend nixpacks.toml). Sockets' and collab's tomls name NIXPACKS,
+// but Railway built both from their Dockerfile anyway (deployment records, 2026-11-29).
 //
 // NOT here, on purpose (MIP-939): the `opensearch` service builds from THIS repo
 // (docker/opensearch/Dockerfile), so every merge to `main` here used to redeploy it
@@ -68,7 +70,7 @@ export default defineRailway(() => {
   // From genos-sockets/railway.toml (read until 2026-12-01).
   const backendFlask = service("backend-flask", {
     source: github("genos-tech/genos-sockets", { branch: "main", checkSuites: false }),
-    build: { buildEnvironment: "V3", builder: "NIXPACKS" },
+    build: { buildEnvironment: "V3", builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     start: "python app.py",
     healthcheck: "/health",
     healthcheckTimeout: 30,
@@ -80,7 +82,8 @@ export default defineRailway(() => {
   // From genos-collab/railway.toml (read until 2026-12-01).
   const backendCollab = service("backend-collab", {
     source: github("genos-tech/genos-collab", { branch: "main", checkSuites: false, rootDirectory: "/" }),
-    build: { buildEnvironment: "V3", builder: "NIXPACKS", buildCommand: "npm ci --omit=dev --ignore-scripts" },
+    // `buildCommand` is not run by a Dockerfile build; the Dockerfile has the same `npm ci`.
+    build: { buildEnvironment: "V3", builder: "DOCKERFILE", dockerfilePath: "Dockerfile", buildCommand: "npm ci --omit=dev --ignore-scripts" },
     start: "node server.js",
     healthcheck: "/",
     healthcheckTimeout: 120,
