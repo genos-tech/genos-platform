@@ -1,5 +1,5 @@
 # Pinned by digest (MIP-2269); Dependabot (docker) moves it.
-FROM confluentinc/cp-kafka-connect:7.9.11@sha256:af5df4711e8f7ebfd40d3587dc972ba0131c5cdaa86afafabd2fb2e36a85c65c
+FROM confluentinc/cp-kafka-connect:7.9.11@sha256:d942a9a33b49631bd24badf55443de48cabd2c9a32bde50238d332983b4192c2
 
 # Create plugin directory
 RUN mkdir -p /usr/share/confluent-hub-components/debezium-connector-postgresql
