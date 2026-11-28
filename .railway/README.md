@@ -17,8 +17,9 @@ them on the services. The cron services are the sibling file in genos-api
 - Variables are all `preserve()`: existing values are kept and no secret is in
   source. Rotating a secret is still done in Railway. A variable you **add** to
   one of these services must also be listed here, or `plan` refuses.
-- Builders are kept as each toml says (**NIXPACKS** for sockets, collab and the
-  frontend, a **Dockerfile** for the api), not switched to Railpack.
+- Builders are what production uses (MIP-2635): a **Dockerfile** for the api,
+  sockets and collab (bases pinned by digest in each repo) and **NIXPACKS** for
+  the frontend (base pinned in genos-frontend `nixpacks.toml`). Not Railpack.
 
 ## The first apply: read this before running it
 
