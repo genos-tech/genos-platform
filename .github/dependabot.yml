@@ -4,7 +4,7 @@
 # SHA with its release as a comment (`@<sha> # v4.4.0`). Dependabot reads
 # that comment and opens a PR that moves both, so pins don't go stale.
 #
-# docker: every base image under docker/ and infra/ is pinned by digest
+# docker: every Dockerfile base image (docker/, infra/, loadtest/) is pinned by digest
 # (`FROM image:tag@sha256:...`). Dependabot moves the digest when the tag is
 # rebuilt, so a patched base reaches us as a reviewable PR. Major version bumps
 # are ignored (a new Python, Node, Kafka or OpenSearch major is a deliberate
@@ -31,6 +31,7 @@ updates:
       - /docker/python
       - /docker/react
       - /infra/deployments
+      - /loadtest
     schedule:
       interval: weekly
     ignore:
