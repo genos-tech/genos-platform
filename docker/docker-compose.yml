@@ -75,11 +75,12 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: origin
     tmpfs:
-      # Holds every test database that exists at once (one is about 50-60 MB) plus WAL: ~2 GB is far more
-      # than needed, and a leftover database from a killed run only costs RAM until the next restart.
-      - /var/lib/postgresql/data:size=2g
+      # Holds every test database that exists at once (one is 20-100 MB, and one `--parallel 6` run has
+      # seven) plus WAL. A cap, not a reservation: RAM is used only as the databases need it. It was 2g,
+      # which several agents' whole suites filled ("No space left on device", MIP-2649).
+      - /var/lib/postgresql/data:size=${PG_TEST_TMPFS_SIZE:-6g}
     # tmpfs pages count against this limit, with shared_buffers, backends and WAL on top of the data.
-    mem_limit: 4g
+    mem_limit: ${PG_TEST_MEM_LIMIT:-8g}
     shm_size: 256m
     command:
       - postgres
@@ -89,8 +90,14 @@ services:
       - synchronous_commit=off
       - -c
       - full_page_writes=off
+      # Nothing replicates or recovers a test database: the least WAL (it was most of the 2 GB's use,
+      # MIP-2649). `minimal` needs no WAL senders.
       - -c
-      - max_wal_size=512MB
+      - wal_level=minimal
+      - -c
+      - max_wal_senders=0
+      - -c
+      - max_wal_size=256MB
       # Several agents run suites at once here, each with its own database and some with --parallel: the
       # default 100 ran out ("sorry, too many clients already", MIP-2431). A connection costs a few MB of
       # the 4 GB below only while it is open.

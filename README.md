@@ -195,7 +195,7 @@ untouched.
 
 ```bash
 cd genos-platform/docker
-docker compose --profile test up -d --wait pg-test     # once; RAM only as the test databases need it (tmpfs cap 2g, container cap 4g)
+docker compose --profile test up -d --wait pg-test     # once; RAM only as the test databases need it (tmpfs cap 6g, container cap 8g)
 ./dt.sh ~/git/genos-split/genos-api mine 'python manage.py test origin.tests.test_foo --noinput'
 ```
 
@@ -208,9 +208,15 @@ until it is recreated, and **recreating it drops every running test's database**
 `docker compose --profile test up` recreate it when its settings changed, so do it when nobody is testing
 (`docker compose --profile test up -d --wait pg-test`).
 
+The data directory is capped at 6 GB (`PG_TEST_TMPFS_SIZE`, container cap `PG_TEST_MEM_LIMIT`, 8 GB) and
+the server writes the least WAL (`wal_level=minimal`): at 2 GB, several whole suites at once filled it and one
+test failed with `DiskFull` (MIP-2649). Like the connection limit, a running `pg-test` keeps its old settings
+until it is recreated. `dt.sh` drops its run's own databases afterwards (not with `--keepdb`) and says so when
+the server ran out of space.
+
 Limits, on purpose: the data is gone when the container stops, crashes or Docker restarts (fine for test
-databases, never put anything else there); a run that is killed leaves its `test_origin_<suffix>` database in
-RAM (the next run with the same suffix and `--noinput` drops it; or `docker exec genos-pg-test psql -U postgres -c 'DROP DATABASE test_origin_<suffix>'`; do not restart `pg-test` while other runs use it); it still shares redis and opensearch with the rest
+databases, never put anything else there); a run whose `dt.sh` is itself killed leaves its `test_origin_<suffix>` databases in
+RAM (the next run with the same suffix drops them; or `docker exec genos-pg-test psql -U postgres -c 'DROP DATABASE test_origin_<suffix>'`; do not restart `pg-test` while other runs use it); it still shares redis and opensearch with the rest
 of the stack. A full suite measured identical on both (17,177 tests, OK); it is not shown to be faster
 (1,704 s against 1,476 s, other agents were running), the 198-test subset was 2.3x faster. Stop it with
 `docker compose --profile test stop pg-test` (not checked: whether a plain `docker compose down` removes it).
