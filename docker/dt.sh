@@ -20,6 +20,9 @@
 #   so after the run and exits 3 when the command itself had succeeded: the results are not valid,
 #   re-run. Set DT_PG to the Postgres container's name if it is not genos-pg. (SIGINT/SIGTERM sent to
 #   this script are forwarded to the container, as when it was a plain `exec docker run`.)
+# * On the tmpfs Postgres, the run's own databases (test_origin_<suffix> and its --parallel copies) are
+#   dropped afterwards, so a killed or failed run leaves nothing in RAM (MIP-2649). Not with --keepdb.
+#   If that Postgres ran out of disk during the run, this says so: the errors may not be your code's.
 # * Where the test database lives (MIP-1639; README, "Keep the test database off the SSD"). DT_DB:
 #     auto (default)  use the tmpfs Postgres `genos-pg-test` (data in RAM, durability off, writes nothing to the
 #                     SSD) if it is running and healthy, otherwise the shared genos-pg exactly as before
@@ -75,6 +78,25 @@ wait "$RUN" || rc=$?
 if [ "$rc" -ge 128 ] && kill -0 "$RUN" 2>/dev/null; then wait "$RUN" || rc=$?; fi   # woken by the trap
 trap - INT TERM
 PG="${DT_PG:-genos-pg}"
+# Drop what this run left in RAM. Its own suffix only, and never FORCE: a database still in use (a
+# second run with the same suffix, which is not allowed) is left alone.
+if [ -n "$USE_TMPFS" ]; then
+  case "$* $SUF" in
+    *--keepdb*) ;;
+    *)
+      case "$SUF" in
+        *[!A-Za-z0-9_]*) ;; # not safe inside the pattern below
+        *)
+          for db in $(docker exec "$PG" psql -U postgres -Atc \
+            "select datname from pg_database where datname ~ '^test_origin_${SUF}(_[0-9]+)?\$'" 2>/dev/null); do
+            docker exec "$PG" dropdb -U postgres --if-exists "$db" >/dev/null 2>&1 ||
+              echo "dt.sh: could not drop the leftover database $db (still in use?)" >&2
+          done
+          ;;
+      esac
+      ;;
+  esac
+fi
 if ! PGLOG="$(docker logs --since "$START" "$PG" 2>&1)"; then
   echo "dt.sh: could not read the log of container '$PG' (set DT_PG): a Postgres crash would not have been noticed." >&2
 fi
@@ -84,5 +106,11 @@ if CRASH="$(printf '%s\n' "$PGLOG" | grep -m1 -E 'terminating any other active s
     echo "dt.sh: results after that point are invalid. See: docker logs --since $START $PG | grep -E -B5 -A12 'terminating any other|starting PostgreSQL|shutdown request'"
   } >&2
   [ "$rc" -ne 0 ] || rc=3
+fi
+if printf '%s\n' "$PGLOG" | grep -q 'No space left on device'; then
+  {
+    echo "dt.sh: THE DATABASE RAN OUT OF DISK SPACE during this run (container $PG): errors such as DiskFull are"
+    echo "dt.sh: not your code's. Re-run when fewer suites run. See: docker exec $PG df -h /var/lib/postgresql/data"
+  } >&2
 fi
 exit "$rc"
