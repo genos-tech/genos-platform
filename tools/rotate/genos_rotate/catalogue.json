@@ -1,0 +1,792 @@
+{
+    "default_due_days": 90,
+    "not_secrets": [
+        "CLAUDE_MAX_TOKENS",
+        "PASSWORD_BREACH_CHECK",
+        "VITE_POSTHOG_KEY",
+        "VITE_VAPID_PUBLIC_KEY",
+        "JWT_SIGNING_ALGORITHM",
+        "JWT_ACCEPT_HS256",
+        "JWT_KEY_ID"
+    ],
+    "environments": {
+        "production": {
+            "health": {
+                "backend-django": "https://api.genosai.dev/api/v2/health/",
+                "backend-flask": "https://app.genosai.dev/health",
+                "frontend": "https://genosai.dev/"
+            }
+        }
+    },
+    "secrets": [
+        {
+            "name": "JWT",
+            "tier": "A",
+            "handler": "jwt",
+            "breaks": "First run (HS256 to RS256): everyone signs in again once. Later runs: nothing.",
+            "services": {
+                "JWT_SECRET_KEY": [
+                    "agent-call-prune",
+                    "agent-judge-sampler",
+                    "ai-app-notice-prune",
+                    "ai-cost-dashboard-daily",
+                    "ai-cost-dashboard-monthly",
+                    "ai-cost-dashboard-weekly",
+                    "backend-django",
+                    "closed-team-purge",
+                    "demo-user-cleanup",
+                    "email-notify",
+                    "housekeeping-prune",
+                    "member-memory-sweep",
+                    "oauth-client-prune",
+                    "opensearch-maintenance",
+                    "opensearch-reindexer",
+                    "ops-alert-tick",
+                    "reap-stale-agent-runs",
+                    "reconcile-pr-deliveries",
+                    "reminder-tick",
+                    "retention-purge",
+                    "schedule-report-prune",
+                    "schedule-tick",
+                    "security-event-prune",
+                    "tombstone-prune",
+                    "webhook-deliver"
+                ]
+            },
+            "covers": [
+                "JWT_SECRET_KEY",
+                "JWT_PRIVATE_KEY",
+                "JWT_PUBLIC_KEY"
+            ],
+            "also": [
+                "JWT_SECRET",
+                "JWT_EXTRA_PUBLIC_KEYS"
+            ],
+            "due_from": [
+                "JWT_PRIVATE_KEY"
+            ]
+        },
+        {
+            "name": "FIELD_ENCRYPTION_KEYS",
+            "tier": "A",
+            "handler": "keyring",
+            "breaks": "Nothing: three deploys of every genos-api service and one re-encrypt run.",
+            "services": {
+                "FIELD_ENCRYPTION_KEYS": [
+                    "agent-call-prune",
+                    "agent-judge-sampler",
+                    "ai-app-notice-prune",
+                    "ai-cost-dashboard-daily",
+                    "ai-cost-dashboard-monthly",
+                    "ai-cost-dashboard-weekly",
+                    "backend-django",
+                    "closed-team-purge",
+                    "demo-user-cleanup",
+                    "email-notify",
+                    "housekeeping-prune",
+                    "member-memory-sweep",
+                    "oauth-client-prune",
+                    "opensearch-maintenance",
+                    "opensearch-reindexer",
+                    "ops-alert-tick",
+                    "reap-stale-agent-runs",
+                    "reconcile-pr-deliveries",
+                    "reminder-tick",
+                    "retention-purge",
+                    "schedule-report-prune",
+                    "schedule-tick",
+                    "security-event-prune",
+                    "tombstone-prune",
+                    "webhook-deliver"
+                ]
+            }
+        },
+        {
+            "name": "BLIND_INDEX_KEYS",
+            "tier": "A",
+            "handler": "keyring",
+            "breaks": "Nothing. Run it together with FIELD_ENCRYPTION_KEYS: they share the deploys.",
+            "services": {
+                "BLIND_INDEX_KEYS": [
+                    "backend-django",
+                    "email-notify",
+                    "ops-alert-tick",
+                    "reap-stale-agent-runs",
+                    "reconcile-pr-deliveries",
+                    "schedule-tick",
+                    "security-event-prune",
+                    "oauth-client-prune",
+                    "closed-team-purge",
+                    "schedule-report-prune",
+                    "ai-app-notice-prune",
+                    "agent-call-prune",
+                    "retention-purge",
+                    "housekeeping-prune",
+                    "tombstone-prune",
+                    "member-memory-sweep"
+                ]
+            }
+        },
+        {
+            "name": "DJANGO_SECRET_KEY",
+            "tier": "A",
+            "handler": "django_secret",
+            "breaks": "OAuth sign-ins in flight; a half-done two-factor sign-in. With --leaked also every unsubscribe link already sent.",
+            "services": {
+                "DJANGO_SECRET_KEY": [
+                    "agent-call-prune",
+                    "agent-judge-sampler",
+                    "ai-app-notice-prune",
+                    "ai-cost-dashboard-daily",
+                    "ai-cost-dashboard-monthly",
+                    "ai-cost-dashboard-weekly",
+                    "backend-django",
+                    "closed-team-purge",
+                    "demo-user-cleanup",
+                    "email-notify",
+                    "housekeeping-prune",
+                    "member-memory-sweep",
+                    "oauth-client-prune",
+                    "opensearch-maintenance",
+                    "opensearch-reindexer",
+                    "ops-alert-tick",
+                    "reap-stale-agent-runs",
+                    "reconcile-pr-deliveries",
+                    "reminder-tick",
+                    "retention-purge",
+                    "schedule-report-prune",
+                    "schedule-tick",
+                    "security-event-prune",
+                    "tombstone-prune",
+                    "webhook-deliver"
+                ]
+            },
+            "also": [
+                "DJANGO_SECRET_KEY_FALLBACKS"
+            ]
+        },
+        {
+            "name": "COLLAB_INTERNAL_SECRET",
+            "tier": "A",
+            "handler": "random",
+            "breaks": "Live body pushes to open editors until both services match again (a minute).",
+            "services": {
+                "COLLAB_INTERNAL_SECRET": [
+                    "backend-django",
+                    "backend-collab",
+                    "schedule-tick"
+                ]
+            }
+        },
+        {
+            "name": "SOCKETS_INTERNAL_SECRET",
+            "tier": "A",
+            "handler": "random",
+            "breaks": "The live update of comments written by an agent until both services match again (a minute).",
+            "services": {
+                "SOCKETS_INTERNAL_SECRET": [
+                    "backend-django",
+                    "backend-flask",
+                    "schedule-tick"
+                ]
+            }
+        },
+        {
+            "name": "FLASK_SECRET_KEY",
+            "tier": "A",
+            "handler": "random",
+            "breaks": "Nothing that persists.",
+            "services": {
+                "FLASK_SECRET_KEY": [
+                    "backend-flask"
+                ]
+            }
+        },
+        {
+            "name": "OPS_HEALTH_TOKEN",
+            "tier": "A",
+            "handler": "random",
+            "breaks": "One failed uptime run at most.",
+            "services": {
+                "OPS_HEALTH_TOKEN": [
+                    "backend-django"
+                ]
+            },
+            "github_secrets": [
+                {
+                    "repo": "genos-tech/genos-frontend",
+                    "name": "OPS_HEALTH_TOKEN"
+                }
+            ]
+        },
+        {
+            "name": "EXTERNAL_CRON_HEARTBEAT_TOKEN",
+            "tier": "A",
+            "handler": "random",
+            "breaks": "A collab-orphan-sweep heartbeat sent during the deploy.",
+            "services": {
+                "EXTERNAL_CRON_HEARTBEAT_TOKEN": [
+                    "backend-django",
+                    "collab-orphan-sweep"
+                ]
+            }
+        },
+        {
+            "name": "FILE_PURGE_TRIGGER_TOKEN",
+            "tier": "A",
+            "handler": "random",
+            "breaks": "The daily file purge call, only if it runs during the deploy (404; it runs again the next day).",
+            "services": {
+                "FILE_PURGE_TRIGGER_TOKEN": [
+                    "backend-django",
+                    "file-purge"
+                ]
+            }
+        },
+        {
+            "name": "OPENSEARCH_APP_PASSWORD",
+            "tier": "A",
+            "handler": "random",
+            "breaks": "Search and indexing for a few minutes, until every client has deployed.",
+            "services": {
+                "OPENSEARCH_APP_PASSWORD": [
+                    "opensearch"
+                ],
+                "OPENSEARCH_PASSWORD": [
+                    "backend-django",
+                    "demo-user-cleanup",
+                    "opensearch-maintenance",
+                    "opensearch-reindexer",
+                    "ops-alert-tick",
+                    "schedule-tick"
+                ]
+            },
+            "aliases": [
+                "OPENSEARCH_PASSWORD"
+            ],
+            "deploy_first": "opensearch"
+        },
+        {
+            "name": "OPENSEARCH_TLS",
+            "tier": "A",
+            "handler": "opensearch_tls",
+            "breaks": "Search and indexing for a few minutes, until every client has deployed.",
+            "services": {
+                "OPENSEARCH_TLS_KEY": [
+                    "opensearch"
+                ],
+                "OPENSEARCH_TLS_CERT": [
+                    "opensearch"
+                ],
+                "OPENSEARCH_TLS_CA": [
+                    "opensearch"
+                ],
+                "OPENSEARCH_CA_CERT": [
+                    "backend-django",
+                    "demo-user-cleanup",
+                    "opensearch-maintenance",
+                    "opensearch-reindexer",
+                    "ops-alert-tick",
+                    "schedule-tick"
+                ]
+            },
+            "covers": [
+                "OPENSEARCH_TLS_KEY",
+                "OPENSEARCH_TLS_CERT",
+                "OPENSEARCH_TLS_CA"
+            ],
+            "due_days": null,
+            "due_why": "by certificate expiry: ops-alert-tick mails 30 days before"
+        },
+        {
+            "name": "WEBPUSH_VAPID",
+            "tier": "A",
+            "handler": "vapid",
+            "breaks": "EVERY push subscription: browsers must allow notifications again.",
+            "services": {
+                "WEBPUSH_VAPID_PRIVATE_KEY": [
+                    "backend-django",
+                    "reminder-tick",
+                    "schedule-tick"
+                ],
+                "WEBPUSH_VAPID_PUBLIC_KEY": [
+                    "backend-django",
+                    "reminder-tick",
+                    "schedule-tick"
+                ],
+                "VITE_VAPID_PUBLIC_KEY": [
+                    "frontend"
+                ]
+            },
+            "covers": [
+                "WEBPUSH_VAPID_PRIVATE_KEY",
+                "WEBPUSH_VAPID_PUBLIC_KEY"
+            ],
+            "due_days": null,
+            "due_why": "only after a leak: it breaks every push subscription"
+        },
+        {
+            "name": "GEMINI_SA_BASE64",
+            "tier": "B",
+            "handler": "gcp_sa",
+            "breaks": "Nothing.",
+            "services": {
+                "GEMINI_SA_BASE64": [
+                    "backend-django",
+                    "agent-judge-sampler",
+                    "ai-cost-dashboard-daily",
+                    "ai-cost-dashboard-monthly",
+                    "ai-cost-dashboard-weekly",
+                    "opensearch-reindexer",
+                    "schedule-tick"
+                ]
+            },
+            "verify": "vertex",
+            "verify_with": [
+                "GEMINI_PROJECT",
+                "GEMINI_LOCATION",
+                "GEMINI_MODEL"
+            ],
+            "needs": "gcloud auth login (an account that may create keys on the service account)",
+            "minutes": 3
+        },
+        {
+            "name": "OPENAI_API_KEY",
+            "tier": "B",
+            "handler": "openai",
+            "breaks": "Nothing.",
+            "services": {
+                "OPENAI_API_KEY": [
+                    "backend-django",
+                    "opensearch-reindexer",
+                    "schedule-tick"
+                ]
+            },
+            "verify": "openai",
+            "format": "^sk-",
+            "format_hint": "sk-…",
+            "url": "https://platform.openai.com/api-keys",
+            "steps": [
+                "Create a new secret key in the production project."
+            ],
+            "revoke": "https://platform.openai.com/api-keys: delete the old key.",
+            "needs": "an OpenAI admin key (or paste a key by hand)",
+            "minutes": 3
+        },
+        {
+            "name": "RESEND_API_KEY",
+            "tier": "B",
+            "handler": "resend_key",
+            "breaks": "Nothing.",
+            "services": {
+                "RESEND_API_KEY": [
+                    "backend-django",
+                    "email-notify",
+                    "ops-alert-tick"
+                ]
+            },
+            "verify": "resend",
+            "format": "^re_",
+            "format_hint": "re_…",
+            "url": "https://resend.com/api-keys",
+            "steps": [
+                "Create an API key with 'Sending access' for the production domain."
+            ],
+            "revoke": "https://resend.com/api-keys: delete the old key.",
+            "needs": "a Resend key with full access (or paste a key by hand)",
+            "minutes": 3
+        },
+        {
+            "name": "ANYMAIL_RESEND_SIGNING_SECRET",
+            "tier": "B",
+            "handler": "resend_webhook",
+            "breaks": "Nothing: Resend retries what fails during the deploy.",
+            "services": {
+                "ANYMAIL_RESEND_SIGNING_SECRET": [
+                    "backend-django"
+                ]
+            },
+            "format": "^whsec_",
+            "format_hint": "whsec_…",
+            "url": "https://resend.com/webhooks",
+            "steps": [
+                "Add a second webhook with the same address and events; copy its signing secret."
+            ],
+            "revoke": "https://resend.com/webhooks: delete the old webhook.",
+            "needs": "a Resend key with full access (or paste the secret by hand)",
+            "minutes": 2
+        },
+        {
+            "name": "GITHUB_APP_WEBHOOK_SECRET",
+            "tier": "B",
+            "handler": "github_app_hook",
+            "breaks": "GitHub App deliveries for about a minute; redeliver them from the App's Advanced page.",
+            "services": {
+                "GITHUB_APP_WEBHOOK_SECRET": [
+                    "backend-django",
+                    "reconcile-pr-deliveries"
+                ]
+            },
+            "needs": "nothing: the App's own key",
+            "minutes": 2
+        },
+        {
+            "name": "STRIPE_SECRET_KEY",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing, with the overlap.",
+            "services": {
+                "STRIPE_SECRET_KEY": [
+                    "backend-django"
+                ]
+            },
+            "url": "https://dashboard.stripe.com/apikeys",
+            "steps": [
+                "On the secret key: … > Roll key. Keep the old key for 24 hours (end the overlap once the run is done).",
+                "Copy the new key (shown once) into the password manager too."
+            ],
+            "minutes": 3,
+            "verify": "stripe",
+            "format": "^(sk|rk)_(live|test)_",
+            "format_hint": "sk_live_… or rk_live_…",
+            "revoke": "Stripe: end the overlap (or let it expire) and check the old key shows no use.",
+            "old_expires": true,
+            "modes": "^(?:sk|rk)_(live|test)_"
+        },
+        {
+            "name": "STRIPE_WEBHOOK_SECRET",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing: during the overlap Stripe signs with both secrets.",
+            "services": {
+                "STRIPE_WEBHOOK_SECRET": [
+                    "backend-django"
+                ]
+            },
+            "url": "https://dashboard.stripe.com/webhooks",
+            "steps": [
+                "Open the api endpoint > … > Roll secret. Keep the old secret for 24 hours.",
+                "Copy the new signing secret."
+            ],
+            "minutes": 3,
+            "format": "^whsec_",
+            "format_hint": "whsec_…",
+            "revoke": "nothing to do: the old secret expires with the overlap. Check the endpoint shows 2xx deliveries.",
+            "old_expires": true
+        },
+        {
+            "name": "CLAUDE_API_KEY",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing.",
+            "services": {
+                "CLAUDE_API_KEY": [
+                    "backend-django",
+                    "schedule-tick"
+                ]
+            },
+            "url": "https://platform.claude.com/settings/keys",
+            "steps": [
+                "Create a key in the production workspace. (The Admin API cannot create keys.)"
+            ],
+            "minutes": 2,
+            "verify": "anthropic",
+            "format": "^sk-ant-",
+            "format_hint": "sk-ant-…",
+            "revoke": "the same page: disable, then delete the old key."
+        },
+        {
+            "name": "TAVILY_API_KEY",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing.",
+            "services": {
+                "TAVILY_API_KEY": [
+                    "backend-django"
+                ]
+            },
+            "url": "https://app.tavily.com/home",
+            "steps": [
+                "Create a new API key."
+            ],
+            "minutes": 2,
+            "verify": "tavily",
+            "format": "^tvly-",
+            "format_hint": "tvly-…",
+            "revoke": "the same page: delete the old key."
+        },
+        {
+            "name": "GIPHY_API_KEY",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing.",
+            "services": {
+                "GIPHY_API_KEY": [
+                    "backend-django"
+                ]
+            },
+            "url": "https://developers.giphy.com/dashboard/",
+            "steps": [
+                "Create a new app of type API; copy its key. A Giphy key cannot be rolled, only replaced."
+            ],
+            "minutes": 3,
+            "verify": "giphy",
+            "format": "^[A-Za-z0-9]{20,}$",
+            "format_hint": "letters and digits",
+            "revoke": "the same page: delete the old app."
+        },
+        {
+            "name": "GEMINI_API_KEY",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing.",
+            "services": {
+                "GEMINI_API_KEY": [
+                    "agent-judge-sampler"
+                ]
+            },
+            "url": "https://aistudio.google.com/apikey",
+            "steps": [
+                "Create an API key in the production project. If production only uses Vertex, remove the variable instead."
+            ],
+            "minutes": 2,
+            "verify": "gemini",
+            "format": "^[A-Za-z0-9_.\\-]{20,}$",
+            "format_hint": "an AI Studio key",
+            "revoke": "the same page: delete the old key."
+        },
+        {
+            "name": "TURNSTILE_SECRET_KEY",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing: a wrong value lets every request through and logs turnstile.misconfigured.",
+            "services": {
+                "TURNSTILE_SECRET_KEY": []
+            },
+            "url": "https://dash.cloudflare.com/?to=/:account/turnstile",
+            "steps": [
+                "Not set on any service today: the check is off (genos-docs operations/CLOUDFLARE_EDGE_RUNBOOK.md 9). When it is switched on, list backend-django here and remove \"absent\"."
+            ],
+            "minutes": 3,
+            "format": "^0x",
+            "format_hint": "0x…",
+            "revoke": "the same page: the old secret ends with the rotation's grace period.",
+            "absent": true
+        },
+        {
+            "name": "COHERE_API_KEY",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing.",
+            "services": {
+                "COHERE_API_KEY": []
+            },
+            "url": "https://dashboard.cohere.com/api-keys",
+            "steps": [
+                "Not set on any service today: delete the key at Cohere if one still exists."
+            ],
+            "minutes": 1,
+            "verify": "cohere",
+            "format": "^[A-Za-z0-9_-]{30,}$",
+            "format_hint": "letters and digits",
+            "revoke": "the same page: delete the old key.",
+            "absent": true
+        },
+        {
+            "name": "GITHUB_APP_PRIVATE_KEY",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing: GitHub accepts two keys at once.",
+            "services": {
+                "GITHUB_APP_PRIVATE_KEY": [
+                    "backend-django",
+                    "reconcile-pr-deliveries"
+                ]
+            },
+            "url": "https://github.com/organizations/genos-tech/settings/apps",
+            "steps": [
+                "Open the Genos app > Private keys > Generate a private key (downloads a .pem)."
+            ],
+            "minutes": 3,
+            "verify": "github_app_key",
+            "format": "BEGIN (RSA )?PRIVATE KEY",
+            "format_hint": "a PEM file",
+            "revoke": "the same page: delete the old private key.",
+            "file": true,
+            "verify_with": [
+                "GITHUB_APP_ID"
+            ]
+        },
+        {
+            "name": "GITHUB_APP_CLIENT_SECRET",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "GitHub connects in flight.",
+            "services": {
+                "GITHUB_APP_CLIENT_SECRET": [
+                    "backend-django",
+                    "reconcile-pr-deliveries"
+                ]
+            },
+            "url": "https://github.com/organizations/genos-tech/settings/apps",
+            "steps": [
+                "Open the Genos app > Client secrets > Generate a new client secret."
+            ],
+            "minutes": 2,
+            "verify": "github_app_client",
+            "format": "^[0-9a-f]{40}$",
+            "format_hint": "40 hex characters",
+            "revoke": "the same page: delete the old client secret.",
+            "verify_with": [
+                "GITHUB_APP_CLIENT_ID"
+            ]
+        },
+        {
+            "name": "GITHUB_OAUTH_CLIENT_SECRET",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "GitHub connects in flight. Stored tokens keep working.",
+            "services": {
+                "GITHUB_OAUTH_CLIENT_SECRET": [
+                    "backend-django",
+                    "reconcile-pr-deliveries"
+                ]
+            },
+            "url": "https://github.com/settings/developers",
+            "steps": [
+                "Open the Genos OAuth app > Generate a new client secret."
+            ],
+            "minutes": 2,
+            "verify": "github_oauth",
+            "format": "^[0-9a-f]{40}$",
+            "format_hint": "40 hex characters",
+            "revoke": "the same page: delete the old client secret.",
+            "verify_with": [
+                "GITHUB_OAUTH_CLIENT_ID"
+            ]
+        },
+        {
+            "name": "GOOGLE_OAUTH_CLIENT_SECRET",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Google sign-ins in flight.",
+            "services": {
+                "GOOGLE_OAUTH_CLIENT_SECRET": [
+                    "backend-django",
+                    "reconcile-pr-deliveries",
+                    "schedule-tick"
+                ]
+            },
+            "url": "https://console.cloud.google.com/auth/clients",
+            "steps": [
+                "Open the web client > Add secret; copy it (shown once)."
+            ],
+            "minutes": 3,
+            "verify": "google_oauth",
+            "format": "^GOCSPX-",
+            "format_hint": "GOCSPX-…",
+            "revoke": "the same page: disable, then delete the old secret.",
+            "verify_with": [
+                "GOOGLE_OAUTH_CLIENT_ID"
+            ]
+        },
+        {
+            "name": "PLUGIN_REPO_TOKEN",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Publishing the Claude plugin until the new token is set.",
+            "services": {
+                "PLUGIN_REPO_TOKEN": []
+            },
+            "url": "https://github.com/settings/personal-access-tokens/new",
+            "steps": [
+                "Fine-grained, owner genos-tech, only genos-claude-plugin, Contents and Workflows read+write, 90 days."
+            ],
+            "minutes": 4,
+            "verify": "plugin_repo",
+            "format": "^github_pat_",
+            "format_hint": "github_pat_…",
+            "revoke": "https://github.com/settings/personal-access-tokens: delete the old token.",
+            "github_secrets": [
+                {
+                    "repo": "genos-tech/genos-docs",
+                    "name": "PLUGIN_REPO_TOKEN"
+                }
+            ]
+        },
+        {
+            "name": "DATABASE_URL",
+            "tier": "C",
+            "handler": "manual",
+            "breaks": "Every new database connection, until each service deploys.",
+            "steps": [
+                "Follow genos-docs operations/BACKUP_RESTORE.md 7.1 (two logins; nobody notices).",
+                "Compare the variable on every service by hash (7.1, last paragraph): one cron once held a pasted copy.",
+                "Check api.genosai.dev/api/v2/health/ and one cron run."
+            ],
+            "minutes": 20,
+            "also": [
+                "PG_PASSWORD"
+            ]
+        },
+        {
+            "name": "REDIS_URL",
+            "tier": "C",
+            "handler": "manual",
+            "breaks": "Sign-in while Redis refuses a password: use the two-password recipe.",
+            "steps": [
+                "Follow genos-docs operations/BACKUP_RESTORE.md 7.2 (two passwords at once).",
+                "Change the plugin's own password variable to the new value too, or a restart brings the old one back.",
+                "Sign in once."
+            ],
+            "minutes": 10
+        },
+        {
+            "name": "GITHUB_WEBHOOK_SECRET",
+            "tier": "C",
+            "handler": "manual",
+            "breaks": "Retired, not rotated.",
+            "steps": [
+                "railway ssh --service backend-django \"python manage.py rekey_github_webhooks --dry-run\" must report 0 hooks on the shared secret.",
+                "Check the variable is on no service (it is not declared in .railway/railway.ts)."
+            ],
+            "minutes": 2,
+            "due_days": null,
+            "due_why": "retired: nothing to rotate"
+        },
+        {
+            "name": "RAILWAY_CLI_LOGIN",
+            "tier": "C",
+            "handler": "manual",
+            "breaks": "Nothing.",
+            "steps": [
+                "railway.com > Account > Tokens and Sessions: revoke what you do not recognise and any old machine.",
+                "Sign in again on each machine you use: railway login."
+            ],
+            "minutes": 5
+        },
+        {
+            "name": "GENOS_API_KEYS",
+            "tier": "C",
+            "handler": "manual",
+            "breaks": "An agent using an old key.",
+            "steps": [
+                "Genos > Settings > API keys: create a new key, re-register the MCP server with it (MIP-617_CLOSEOUT 4), revoke the old one.",
+                "Revoke the two older gnos_ keys (MIP-733)."
+            ],
+            "minutes": 5
+        },
+        {
+            "name": "WARPSTREAM_KEYS",
+            "tier": "C",
+            "handler": "manual",
+            "breaks": "Nothing: only the 2025 experiments used them.",
+            "steps": [
+                "WarpStream console: revoke the three account keys (aks_) and the agent key that genos-platform once held (MIP-733)."
+            ],
+            "minutes": 3,
+            "due_days": null,
+            "due_why": "revoke once; nothing to rotate"
+        }
+    ]
+}
