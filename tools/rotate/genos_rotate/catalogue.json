@@ -232,6 +232,18 @@
             }
         },
         {
+            "name": "FILE_PURGE_TRIGGER_TOKEN",
+            "tier": "A",
+            "handler": "random",
+            "breaks": "The daily file purge call, only if it runs during the deploy (404; it runs again the next day).",
+            "services": {
+                "FILE_PURGE_TRIGGER_TOKEN": [
+                    "backend-django",
+                    "file-purge"
+                ]
+            }
+        },
+        {
             "name": "OPENSEARCH_APP_PASSWORD",
             "tier": "A",
             "handler": "random",
