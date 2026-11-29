@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+import json, os, sys
+path = os.environ["FAKE_STATE"]
+state = json.load(open(path))
+state["argv"].append(sys.argv[1:])
+state["gh"].append([sys.argv[3], sys.stdin.read()])
+json.dump(state, open(path, "w"))

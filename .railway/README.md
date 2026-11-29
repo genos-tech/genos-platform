@@ -15,7 +15,7 @@ them on the services. The cron services are the sibling file in genos-api
 - It copies each service's **domain, replicas, resource limits and volume mount**
   from the live state. Omitting a domain would remove it.
 - Variables are all `preserve()`: existing values are kept and no secret is in
-  source. Rotating a secret is still done in Railway. A variable you **add** to
+  source. Rotating a secret is done with [`tools/rotate`](../tools/rotate/README.md). A variable you **add** to
   one of these services must also be listed here, or `plan` refuses.
 - Builders are what production uses (MIP-2635): a **Dockerfile** for the api,
   sockets and collab (bases pinned by digest in each repo) and **NIXPACKS** for

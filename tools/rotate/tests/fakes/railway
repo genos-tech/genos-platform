@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""A fake `railway`: one project in a JSON file, with the failures a test asks for."""
+
+import json
+import os
+import re
+import sys
+
+PATH = os.environ["FAKE_STATE"]
+state = json.load(open(PATH))
+state["argv"].append(sys.argv[1:])
+
+
+def save():
+    json.dump(state, open(PATH, "w"))
+
+
+def die(message):
+    save()
+    sys.stderr.write(message)
+    sys.exit(1)
+
+
+def rendered(service):
+    out = {}
+    for name, value in state["services"][service]["vars"].items():
+        found = re.fullmatch(r"\$\{\{([\w-]+)\.(\w+)\}\}", value)
+        out[name] = state["services"][found[1]]["vars"].get(found[2], "") if found else value
+    return out
+
+
+def ring(service, name):
+    raw = state["loaded"][service].get(name, "")
+    return [k for k in raw.split(",") if k]
+
+
+def invariants(service):
+    """What would break in production: a service that cannot read what another wrote."""
+    for name, rows in state["rows"].items():
+        for svc in state["loaded"]:
+            keys = ring(svc, name)
+            if not keys:
+                continue
+            for key in rows:
+                if key not in keys:
+                    state["violations"].append(f"{svc} cannot read a {name} row")
+            for other in state["loaded"]:
+                theirs = ring(other, name)
+                if theirs and theirs[0] not in keys:
+                    state["violations"].append(f"{svc} cannot read what {other} writes ({name})")
+
+
+def api(document, variables):
+    if "project(id" in document:
+        return {"project": {"id": "p1", "name": "fake", "environments": {"edges": [
+            {"node": {"id": "e-" + n, "name": n}} for n in state["environments"]]}}}
+    if "serviceInstances" in document:
+        return {"environment": {"id": "e", "name": "e", "serviceInstances": {"edges": [
+            {"node": {"serviceId": s, "serviceName": s, "cronSchedule": "* * * * *" if d.get("cron") else None}}
+            for s, d in state["services"].items()]}}}
+    if "isSealed" in document:
+        edges = [
+            {"node": {"name": n, "isSealed": n in d.get("sealed", []), "serviceId": s,
+                      "references": [v] if "${{" in v else []}}
+            for s, d in state["services"].items() for n, v in d["vars"].items()]
+        # two pages, to cover paging
+        half = len(edges) // 2
+        page = edges[:half] if not variables["after"] else edges[half:]
+        return {"environment": {"variables": {"edges": page, "pageInfo": {
+            "hasNextPage": not variables["after"], "endCursor": "c"}}}}
+    if "variables(projectId" in document:
+        service = variables["s"]
+        source = state["services"][service]["vars"] if variables["u"] else rendered(service)
+        sealed = state["services"][service].get("sealed", [])
+        return {"variables": {k: v for k, v in source.items() if k not in sealed}}
+    if "deployments(" in document:
+        service = variables["input"]["serviceId"]
+        number = state["deploys"].get(service, 0)
+        status = "FAILED" if state["broken"].get(service) == number and number else "SUCCESS"
+        return {"deployments": {"edges": [{"node": {"id": f"{service}-{number}", "status": status}}]}}
+    if "variableCollectionUpsert" in document:
+        data = variables["input"]
+        assert data["skipDeploys"] is True and data["replace"] is False
+        if state["fail_set"] and data["serviceId"] == state["fail_set"]:
+            state["fail_set"] = ""
+            die("boom " + json.dumps(data["variables"]))  # a CLI that echoes the values
+        state["services"][data["serviceId"]]["vars"].update(data["variables"])
+        for name in data["variables"]:
+            state["writes"].append([data["serviceId"], name])
+        return {"variableCollectionUpsert": True}
+    if "variableDelete" in document:
+        data = variables["input"]
+        state["services"][data["serviceId"]]["vars"].pop(data["name"], None)
+        state["writes"].append([data["serviceId"], "-" + data["name"]])
+        return {"variableDelete": True}
+    if "serviceInstanceRedeploy" in document or "serviceInstanceDeployV2" in document:
+        service = variables["s"]
+        state["deploys"][service] = state["deploys"].get(service, 0) + 1
+        state["deploy_log"].append(service + ("*" if "DeployV2" in document else ""))
+        if service in state["fail_deploy"]:
+            state["fail_deploy"].remove(service)
+            state["broken"][service] = state["deploys"][service]
+        else:
+            state["loaded"][service] = rendered(service)
+            invariants(service)
+        return {"ok": True}
+    raise SystemExit("unknown document")
+
+
+def ssh(command):
+    for pattern in list(state["fail_ssh"]):
+        if re.search(pattern, command):
+            state["fail_ssh"].remove(pattern)
+            die("command failed")
+    loaded = state["loaded"]["backend-django"]
+    if "rotation_check" in command:
+        if not state["rotation_check"]:
+            die("Unknown command: 'rotation_check'")
+        import hashlib
+        fps = {k: hashlib.sha256(v.encode()).hexdigest()[:12] for k, v in loaded.items()}
+        algorithm = loaded.get("JWT_SIGNING_ALGORITHM", "HS256")
+        return "noise\n" + json.dumps({
+            "fingerprints": fps, "features": state["features"],
+            "jwt": {"algorithm": algorithm, "signs_and_verifies": state["jwt_ok"],
+                    "accepts_hs256": loaded.get("JWT_ACCEPT_HS256", "true") != "false"}})
+    if "rotate_field_keys" in command:
+        left = 0
+        for name, rows in state["rows"].items():
+            keys = ring("backend-django", name)
+            for i, key in enumerate(rows):
+                if key not in keys:
+                    die("cannot rotate: origin.X.y id=1")
+                if key != keys[0]:
+                    left += 1
+                    if "--dry-run" not in command:
+                        rows[i] = keys[0]
+        return f"origin.X.y: would change {left} of 2 (rotated {left})\n"
+    if "record_rotation" in command:
+        state["app_audit"].append(command)
+        return ""
+    raise SystemExit("unknown command " + command)
+
+
+args = sys.argv[1:]
+if args[0] == "api":
+    data = json.load(sys.stdin)
+    answer = json.dumps({"data": api(args[1], data)})
+    save()
+    print(answer)
+elif args[0] == "ssh":
+    text = ssh(args[-1])
+    save()
+    print(text)
+else:
+    die("unknown")
