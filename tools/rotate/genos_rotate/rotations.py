@@ -494,8 +494,8 @@ class SessionTokens(Rotation):
         second = self.spread({"JWT_SECRET_KEY": self.value("JWT_SECRET_KEY")})
         second.title = "cutover: RS256 only, HS256 refused, JWT_SECRET_KEY replaced (sign-out)"
         second.writes[(API, "JWT_SIGNING_ALGORITHM")] = Plain("RS256")
-        second.writes[(API, "JWT_ACCEPT_HS256")] = Plain("false")
-        second.writes[(COLLAB, "JWT_ACCEPT_HS256")] = Plain("false")
+        for service in (API, COLLAB):
+            second.writes[(service, "JWT_ACCEPT_HS256")] = Plain("false")
         second.writes[(COLLAB, "JWT_SECRET")] = None
         second.waves[COLLAB] = WAVE_VERIFIER
         second.checks.append(

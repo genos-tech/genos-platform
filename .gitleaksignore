@@ -1,0 +1,3 @@
+# One fingerprint per line, with the reason it is safe (MIP-720).
+# The NAME of a variable next to a constant called API; the value is the literal "false" (MIP-2687).
+4d45b131bfcbc8999d0461cfac0a5985cdc35fd4:tools/rotate/genos_rotate/rotations.py:generic-api-key:468
