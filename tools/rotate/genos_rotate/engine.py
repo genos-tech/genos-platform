@@ -23,6 +23,7 @@ from .store import Store
 
 # Who deploys first inside a round. The default is the web tier; crons come last.
 WAVE_STORE, WAVE_VERIFIER, WAVE_WEB, WAVE_CRON = 0, 1, 2, 3
+SKIPPED = "(skipped)"  # a check that could not be made: not a failure, not a pass
 
 
 @dataclass
@@ -233,6 +234,9 @@ class Engine:
             ctx.health(rnd.services())
             for title, check in rnd.checks:
                 problem = check()
+                if problem == SKIPPED:
+                    ctx.say(f"    NOT CHECKED: {title}")
+                    continue
                 if problem:
                     raise RotateError(f"check failed: {title}: {problem}")
                 ctx.say(f"    ok: {title}")
@@ -253,6 +257,10 @@ class Engine:
             ):
                 self.ctx.railway.unset(service, name)
 
+    def _unset_if_there(self, service: str, name: str) -> None:
+        if self.ctx.railway.values(service, {name}, unrendered=True):
+            self.ctx.railway.unset(service, name)
+
     def _deploy(self, rnd: Round) -> None:
         for wave in self._waves(rnd):
             self.ctx.railway.deploy(wave, build=rnd.build, say=self.ctx.say)
@@ -262,25 +270,36 @@ class Engine:
         ctx.say("")
         ctx.say(f"  FAILED: {describe(cause)}")
         ctx.say("  Rolling this round back.")
-        try:
-            for hook in reversed(ran):
-                if hook.undo:
-                    ctx.say(f"    undo: {hook.title}")
-                    hook.undo()
-            restore = {k: v for k, v in previous.items() if k not in blind}
-            grouped: dict[str, dict[str, Secret]] = {}
-            for (service, name), value in restore.items():
-                if value is not None:
-                    grouped.setdefault(service, {})[name] = value
-            for service in sorted(grouped):
-                ctx.railway.set(service, grouped[service])
-            for (service, name), value in restore.items():
-                if value is None and ctx.railway.values(service, {name}, unrendered=True):
-                    ctx.railway.unset(service, name)
-            self._deploy(rnd)
-            ctx.health(rnd.services())
-        except (Exception, KeyboardInterrupt) as second:  # noqa: BLE001
-            ctx.say(f"  ROLLBACK NOT COMPLETE: {describe(second)}")
+        problems: list[str] = []
+
+        def attempt(step: Callable[[], None]) -> None:
+            """One failing step must not stop the others: every service that can go back, does."""
+            try:
+                step()
+            except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001
+                problems.append(describe(exc))
+                ctx.say(f"    undo problem: {describe(exc)}")
+
+        ctx.railway.patient = True
+        grouped: dict[str, dict[str, Secret]] = {}
+        for (service, name), value in previous.items():
+            if (service, name) not in blind and value is not None:
+                grouped.setdefault(service, {})[name] = value
+        for service in sorted(grouped):
+            attempt(lambda service=service: ctx.railway.set(service, grouped[service]))
+        for (service, name), value in previous.items():
+            if (service, name) not in blind and value is None:
+                attempt(lambda service=service, name=name: self._unset_if_there(service, name))
+        for wave in self._waves(rnd):
+            attempt(lambda wave=wave: ctx.railway.deploy(wave, build=rnd.build, say=ctx.say))
+        for hook in reversed(ran):
+            if hook.undo:
+                ctx.say(f"    undo: {hook.title}")
+                attempt(hook.undo)
+        attempt(lambda: ctx.health(rnd.services()))
+        ctx.railway.patient = False
+        if problems:
+            ctx.say(f"  ROLLBACK NOT COMPLETE: {'; '.join(problems)}")
             ctx.say(f"  Look at: {_list(rnd.services())}. The runbook's 'When it goes wrong' is next.")
             raise RollbackFailed(describe(cause)) from None
         if blind:

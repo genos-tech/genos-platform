@@ -9,21 +9,25 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+import re
 
 MASK = "[secret]"
 _MIN = 6  # shorter strings ("true", "HS256") are switches, and masking them would hide words
 _known: set[str] = set()
+_PEM_LINE = re.compile(r"-----[A-Z0-9 ]+-----")  # a header line is not secret
 
 
 def _register(value: str) -> None:
     forms = {value, value.strip(), value.replace("\n", "\\n"), value.strip().replace("\n", "\\n")}
     # A keyring is several secrets in one string, and a PEM is printed line by line.
-    for part in value.replace("\n", ",").split(","):
+    for part in re.split(r"\\n|[\n,]", value):
         forms.add(part.strip())
+    forms |= {json.dumps(f)[1:-1] for f in forms}  # as a JSON error body would quote it
     for form in list(forms):
         if len(form) >= _MIN:
             forms.add(base64.b64encode(form.encode()).decode())
-    _known.update(f for f in forms if len(f) >= _MIN and not f.startswith("-----"))
+    _known.update(f for f in forms if len(f) >= _MIN and not _PEM_LINE.fullmatch(f))
 
 
 def scrub(text: object) -> str:

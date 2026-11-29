@@ -10,6 +10,7 @@ is its own, visible step.
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass
 
@@ -67,9 +68,22 @@ class Railway:
         self.env_id = ""
         self.service_ids: dict[str, str | None] = {}
         self.crons: set[str] = set()
+        self.patient = False  # a rollback retries its writes too (they are idempotent)
 
     # ---- reads
     def _api(self, document: str, variables: dict) -> dict:
+        """Reads are retried: one blip must not roll back a healthy round."""
+        attempts = 4 if document.startswith("query") or self.patient else 1
+        for left in range(attempts - 1, -1, -1):
+            try:
+                return self._once(document, variables)
+            except RotateError:
+                if not left:
+                    raise
+                time.sleep(self.poll * (attempts - left))
+        raise AssertionError
+
+    def _once(self, document: str, variables: dict) -> dict:
         raw = run(
             ["railway", "api", document, "--variables", "@-", "--compact"],
             stdin=json.dumps(variables),
@@ -154,6 +168,8 @@ class Railway:
         )
 
     def unset(self, service: str, name: str) -> None:
+        """Railway's delete has no `skipDeploys`, so it may start a deploy by itself. Harmless: the
+        engine deletes only after all the round's other writes, and waits for the newest deploy."""
         self._api(
             M_DELETE,
             {
@@ -188,7 +204,10 @@ class Railway:
         waiting, deadline = set(services), time.monotonic() + self.timeout
         while waiting:
             for service in sorted(waiting):
-                deployment, status = self.latest(service)
+                try:
+                    deployment, status = self.latest(service)
+                except RotateError:
+                    continue  # ask again until the deadline
                 if deployment == before[service]:
                     continue
                 if status in _FAILED:
@@ -202,11 +221,19 @@ class Railway:
                 time.sleep(self.poll)
 
     def container(self, service: str, command: str, *, timeout: int = 600) -> str:
-        """Run a command in the running container. It must never carry a secret."""
-        return run(
+        """Run a command in the running container. It must never carry a secret.
+
+        Not only the exit code is read: it is not certain that `railway ssh` passes it on.
+        """
+        out = run(
             [
                 "railway", "ssh", "--project", self.project, "--environment", self.environment,
                 "--service", service, command,
             ],
             timeout=timeout,
+            with_stderr=True,
         )  # fmt: skip
+        for line in out.splitlines():
+            if re.search(r"CommandError|Unknown command|Traceback|cannot (rotate|hash):", line):
+                raise RotateError(f"'{command}' failed: {scrub(line)[:200]}")
+        return out

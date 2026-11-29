@@ -74,6 +74,9 @@ def api(document, variables):
         sealed = state["services"][service].get("sealed", [])
         return {"variables": {k: v for k, v in source.items() if k not in sealed}}
     if "deployments(" in document:
+        if state["blips"]:
+            state["blips"] -= 1
+            die("503")
         service = variables["input"]["serviceId"]
         number = state["deploys"].get(service, 0)
         status = "FAILED" if state["broken"].get(service) == number and number else "SUCCESS"
@@ -129,12 +132,18 @@ def ssh(command):
             keys = ring("backend-django", name)
             for i, key in enumerate(rows):
                 if key not in keys:
-                    die("cannot rotate: origin.X.y id=1")
+                    # exit 0 on purpose: the tool must not rely on `railway ssh` passing exit codes on
+                    sys.stderr.write("cannot rotate: origin.X.y id=1")
+                    return f"origin.X.y: would change 0 of 2"
                 if key != keys[0]:
                     left += 1
                     if "--dry-run" not in command:
                         rows[i] = keys[0]
         return f"origin.X.y: would change {left} of 2 (rotated {left})\n"
+    if "grep -l" in command:
+        if not state["collab_hook"]:
+            die("")
+        return "server.js"
     if "record_rotation" in command:
         state["app_audit"].append(command)
         return ""

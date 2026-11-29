@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 from . import keys, verify
-from .engine import WAVE_STORE, WAVE_VERIFIER, Context, Hook, Round
+from .engine import SKIPPED, WAVE_STORE, WAVE_VERIFIER, Context, Hook, Round
 from .errors import RotateError
 from .http import error_text
 from .proc import run, run_bytes
@@ -25,10 +25,13 @@ API = "backend-django"
 COLLAB = "backend-collab"
 REFRESH_DAYS = 7  # SIMPLE_JWT refresh lifetime: how long an old token can still come back
 PLACEHOLDER = Plain("<new>")
+NOTHING = "nothing was pasted"
 
 
 class Rotation:
     tier = "?"
+    whole = False
+    unproven = False  # True when the api could not say that it loaded the new value
 
     def __init__(self, entry: dict, ctx: Context) -> None:
         self.entry, self.ctx = entry, ctx
@@ -59,7 +62,9 @@ class Rotation:
     def outcome(self) -> str:
         return "done"
 
-    def round_done(self, index: int) -> None: ...
+    def trace(self) -> dict:
+        """Ids (never values) that tell, after a killed run, which key is which."""
+        return {}
 
     # ---- helpers
     def value(self, name: str) -> Secret:
@@ -118,8 +123,9 @@ class Rotation:
         def check() -> str | None:
             report = container_report(self.ctx)
             if report is None:
-                self.ctx.say("    (rotation_check is not deployed: skipped)")
-                return None
+                self.ctx.say("    (rotation_check is not deployed)")
+                self.unproven = True
+                return SKIPPED
             got = report.get("fingerprints", {}).get(name)
             return None if got == fingerprint() else f"{API} does not run the new {name}"
 
@@ -294,13 +300,20 @@ class Keyring(Rotation):
                 odd = sorted(s for s, r in rings.items() if r != rings.get(API, longest))
                 raise RotateError(f"{self.name} differs on {', '.join(odd)}: make the rings equal first")
             self.old_key, self.new_key = Secret(longest[0]), keys.keyring_key()
+        # Every key that will go live, resumed ones too unless the record proves it was saved.
+        if state.get("new") != self.new_key.fp() or not state.get("escrowed"):
             self.escrow(
                 f"{self.name} (new,old)",
                 Secret(f"{self.new_key.reveal()},{self.old_key.reveal()}"),
             )
         ctx.store.put(
             self.name,
-            {"old": self.old_key.fp(), "new": self.new_key.fp(), "started": self.ctx.options.today.isoformat()},
+            {
+                "old": self.old_key.fp(),
+                "new": self.new_key.fp(),
+                "escrowed": bool(ctx.options.escrow_command),
+                "started": ctx.options.today.isoformat(),
+            },
         )
 
     def undo_prepare(self) -> None:
@@ -319,6 +332,7 @@ class Keyring(Rotation):
             if len(longest) != 1:
                 raise RotateError(f"{self.name}: the ring does not match the saved state")
             self.old_key, self.new_key = Secret(longest[0]), keys.keyring_key()
+            self.ctx.say(f"  {self.name}: an earlier run ended before its key was used; a fresh key.")
             return
         else:
             raise RotateError(
@@ -430,8 +444,17 @@ class SessionTokens(Rotation):
                     "the api does not have `rotation_check` yet, so a bad token switch could not "
                     "be seen. Deploy genos-api first (or --no-container-check)."
                 )
-            if not self.switching and "jwt_extra_public_keys" not in report.get("features", []):
-                raise RotateError("the running api cannot hold two public keys: deploy genos-api first")
+            if not self.switching:
+                if "jwt_extra_public_keys" not in report.get("features", []):
+                    raise RotateError("the running api cannot hold two public keys: deploy genos-api first")
+                # A collab without the hook would refuse every live token in round 2, and nothing
+                # else would notice. `grep` fails when the text is not there.
+                try:
+                    found = ctx.railway.container(COLLAB, "grep -l JWT_EXTRA_PUBLIC_KEYS server.js")
+                except RotateError:
+                    found = ""
+                if "server.js" not in found:
+                    raise RotateError("the running collab cannot hold two public keys: deploy genos-collab first")
         private = keys.rsa_private_key()
         public = keys.public_key(private)
         self.new = {
@@ -447,7 +470,13 @@ class SessionTokens(Rotation):
             self.covers = ["JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY"]
             if old is None:
                 raise RotateError("the current JWT_PUBLIC_KEY is not readable on backend-django")
-            self.new["OLD_PUBLIC"] = Plain(old.reveal())
+            # Beside whatever is still accepted: a roll within 7 days must not drop the first one.
+            extra = ctx.rendered(API, "JWT_EXTRA_PUBLIC_KEYS")
+            kept = extra.reveal().strip() if extra else ""
+            self.new["EXTRA_BEFORE"] = Plain(f"{kept}\n{public.reveal()}".strip())
+            self.new["EXTRA_AFTER"] = Plain(
+                kept if old.reveal().strip() in kept else f"{kept}\n{old.reveal()}".strip()
+            )
 
     def rounds(self) -> list[Round]:
         return self._switch() if self.switching else self._roll()
@@ -479,10 +508,10 @@ class SessionTokens(Rotation):
         first = Round("the api and collab accept the new public key beside the old one")
         second = Round("the api signs with the new key")
         for service in (API, COLLAB):
-            first.writes[(service, "JWT_EXTRA_PUBLIC_KEYS")] = self.value("JWT_PUBLIC_KEY")
+            first.writes[(service, "JWT_EXTRA_PUBLIC_KEYS")] = self.value("EXTRA_BEFORE")
             second.writes[(service, "JWT_PUBLIC_KEY")] = self.value("JWT_PUBLIC_KEY")
             second.writes[(service, "JWT_EXTRA_PUBLIC_KEYS")] = (
-                None if self.ctx.options.leaked else self.value("OLD_PUBLIC")
+                None if self.ctx.options.leaked else self.value("EXTRA_AFTER")
             )
         for name in ("JWT_PRIVATE_KEY", "JWT_KEY_ID"):
             second.writes[(API, name)] = self.value(name)
@@ -498,7 +527,8 @@ class SessionTokens(Rotation):
         def check() -> str | None:
             report = container_report(self.ctx)
             if report is None:
-                return None
+                self.unproven = True
+                return SKIPPED
             jwt = report.get("jwt", {})
             if jwt.get("algorithm") != alg:
                 return f"it signs {jwt.get('algorithm')}"
@@ -601,6 +631,11 @@ class OpenSearchTls(Rotation):
 class VendorKey(Rotation):
     """A key some vendor issues: get a new one, prove it works, set it, revoke the old one."""
 
+    created = ""  # the vendor's id of what this run made
+
+    def trace(self) -> dict:
+        return {"new_id": self.created} if self.created else {}
+
     def info(self) -> dict[str, str]:
         wanted = set(self.entry.get("verify_with", []))
         return self.ctx.plain(API, wanted) if wanted else {}
@@ -642,6 +677,10 @@ class VendorKey(Rotation):
 class GcpServiceAccountKey(VendorKey):
     tier = "B"
     IAM = "https://iam.googleapis.com/v1"
+    new_path = ""
+
+    def trace(self) -> dict:
+        return {"old_key_id": self.old_id, "new_key_id": self.new_path.rsplit("/", 1)[-1]}
 
     def prepare_lines(self) -> list[str]:
         return [
@@ -671,17 +710,14 @@ class GcpServiceAccountKey(VendorKey):
             raise RotateError("GEMINI_SA_BASE64 is not a service-account JSON") from None
         self.account = f"projects/{project}/serviceAccounts/{email}"
         made = self._iam("POST", f"{self.account}/keys", {})
+        self.new_path = made["name"]  # first: an unused key must be deletable whatever comes next
         self.new[self.name] = Secret(made["privateKeyData"])
-        self.new_path = made["name"]
-        try:
-            self.test(self.new[self.name])
-        except RotateError:
-            self.undo_prepare()
-            raise
+        self.test(self.new[self.name])
 
     def undo_prepare(self) -> None:
-        self._iam("DELETE", self.new_path)
-        self.ctx.say("  Deleted the unused new key.")
+        if self.new_path:
+            self._iam("DELETE", self.new_path)
+            self.ctx.say("  Deleted the unused new key.")
 
     def retire_lines(self) -> list[str]:
         return [
@@ -699,7 +735,7 @@ class GcpServiceAccountKey(VendorKey):
                 "  The old key is disabled. Ask Genos one question in the app; did it answer?",
                 always=True,
             )
-        except RotateError:
+        except (Exception, KeyboardInterrupt):  # Ctrl-C too: never leave it disabled
             self._iam("POST", f"{old}:enable", {})
             self.ctx.say("  Enabled the old key again.")
             raise
@@ -726,7 +762,6 @@ class OpenAiKey(VendorKey):
 
     def prepare(self) -> None:
         self.admin = self.ctx.ask_secret("  OpenAI admin key (Enter = paste a new key by hand): ")
-        self.created = ""
         if not self.admin:
             Guided.prompt(self)
             return
@@ -736,11 +771,7 @@ class OpenAiKey(VendorKey):
         )
         self.created = made["id"]
         self.new[self.name] = Secret(made["api_key"]["value"])
-        try:
-            self.test(self.new[self.name])
-        except RotateError:
-            self.undo_prepare()
-            raise
+        self.test(self.new[self.name])
 
     def _call(self, method: str, path: str, body: dict | None = None) -> dict:
         status, answer = self.ctx.http.call(
@@ -817,7 +848,6 @@ class ResendKey(ResendBase):
         ]
 
     def prepare(self) -> None:
-        self.created = ""
         if not self._login():
             Guided.prompt(self)
             return
@@ -826,12 +856,9 @@ class ResendKey(ResendBase):
             "api-keys",
             {"name": f"genos-prod-{self.ctx.options.today:%Y%m%d}", "permission": "sending_access"},
         )
-        self.created, self.new[self.name] = made["id"], Secret(made["token"])
-        try:
-            self.test(self.new[self.name])
-        except RotateError:
-            self.undo_prepare()
-            raise
+        self.created = made["id"]
+        self.new[self.name] = Secret(made["token"])
+        self.test(self.new[self.name])
 
     def undo_prepare(self) -> None:
         if self.created:
@@ -870,7 +897,6 @@ class ResendWebhookSecret(ResendBase):
         ]
 
     def prepare(self) -> None:
-        self.created = ""
         if not self._login():
             Guided.prompt(self)
             return
@@ -887,7 +913,8 @@ class ResendWebhookSecret(ResendBase):
             "webhooks",
             {"endpoint": hooks[0]["endpoint"], "events": hooks[0]["events"]},
         )
-        self.created, self.new[self.name] = made["id"], Secret(made["signing_secret"])
+        self.created = made["id"]
+        self.new[self.name] = Secret(made["signing_secret"])
 
     def undo_prepare(self) -> None:
         if self.created:
@@ -901,6 +928,7 @@ class ResendWebhookSecret(ResendBase):
         if not self.created:
             Guided.revoke_reminder(self)
             return
+        self.ctx.confirm("  Delete the old webhook?", always=True)
         self._call("DELETE", f"webhooks/{self.old_hook['id']}")
         self.ctx.say("  Deleted the old webhook.")
 
@@ -966,15 +994,31 @@ class Guided(VendorKey):
         ctx.say(f"  {self.name}: open {self.entry['url']}")
         for number, step in enumerate(self.entry.get("steps", []), 1):
             ctx.say(f"    {number}. {step}")
-        value = Guided._read(self)
+        for left in range(4, -1, -1):  # a typo must not throw away the other keys of this run
+            try:
+                value = Guided._read(self)
+                Guided._accept(self, value)
+                break
+            except RotateError as exc:
+                if not left or str(exc) == NOTHING:
+                    raise
+                ctx.say(f"  {exc}. Try again (Enter alone stops).")
+        self.new[self.name] = value
+
+    def _accept(self, value: Secret) -> None:
         pattern = self.entry.get("format")
         if pattern and not re.search(pattern, value.reveal()):
             raise RotateError(f"that does not look like a {self.name} (expected {self.entry['format_hint']})")
         old = VendorKey.old_value(self)
         if old is not None and old.reveal().strip() == value.reveal().strip():
             raise RotateError("that is the value already in use, not a new one")
+        if self.entry.get("modes"):  # a test-mode key is valid, and would stop every payment
+            mode = re.search(self.entry["modes"], value.reveal())
+            now = re.search(self.entry["modes"], old.reveal()) if old else None
+            want = now.group(1) if now else ("live" if self.ctx.environment == "production" else None)
+            if want and (mode is None or mode.group(1) != want):
+                raise RotateError(f"that is not a {want}-mode key, and the one in use is")
         self.test(value)
-        self.new[self.name] = value
 
     def _read(self) -> Secret:
         ctx = self.ctx
@@ -982,9 +1026,12 @@ class Guided(VendorKey):
             value = ctx.ask_secret(f"  Paste the new {self.name} (hidden): ")
             value = Secret(value.reveal().strip())
             if not value:
-                raise RotateError("nothing was pasted")
+                raise RotateError(NOTHING)
             return value
-        path = Path(os.path.expanduser(ctx.ask(f"  Path of the downloaded {self.name} file: ").strip()))
+        given = ctx.ask(f"  Path of the downloaded {self.name} file: ").strip()
+        if not given:
+            raise RotateError(NOTHING)
+        path = Path(os.path.expanduser(given))
         try:
             value = Secret(path.read_text().strip())
         except OSError:
@@ -996,22 +1043,23 @@ class Guided(VendorKey):
         self.prompt()
 
     def rounds(self) -> list[Round]:
-        rnd = super().rounds()[0] if any(self.entry["services"].values()) else Round(f"new {self.name}")
+        # A value no Railway service holds is set in retire(), after every round succeeded, so a
+        # round that fails never leaves GitHub with a token the run reports as undone.
+        return super().rounds() if any(self.entry["services"].values()) else []
+
+    def _set_actions_secrets(self) -> None:
         for spec in self.entry.get("github_secrets", []):
-            rnd.hooks.append(
-                Hook(
-                    f"set the Actions secret {spec['name']} in {spec['repo']}",
-                    lambda spec=spec: run(
-                        ["gh", "secret", "set", spec["name"], "--repo", spec["repo"]],
-                        stdin=self.value(self.name).reveal(),
-                    )
-                    and None,
-                )
+            run(
+                ["gh", "secret", "set", spec["name"], "--repo", spec["repo"]],
+                stdin=self.value(self.name).reveal(),
             )
-        return [rnd]
+            self.ctx.say(f"  Set the Actions secret {spec['name']} in {spec['repo']}.")
 
     def retire_lines(self) -> list[str]:
-        return [f"you revoke the old one: {self.entry.get('revoke', self.entry['url'])}"]
+        return [
+            *(f"set the Actions secret {g['name']} in {g['repo']}" for g in self.entry.get("github_secrets", [])),
+            f"you revoke the old one: {self.entry.get('revoke', self.entry['url'])}",
+        ]
 
     def revoke_reminder(self) -> None:
         ctx = self.ctx
@@ -1019,6 +1067,7 @@ class Guided(VendorKey):
         ctx.confirm("  Revoked, or set to expire?", always=True)
 
     def retire(self) -> None:
+        self._set_actions_secrets()
         self.revoke_reminder()
         path = getattr(self, "downloaded", None)
         if path is not None:
@@ -1030,6 +1079,7 @@ class Manual(Rotation):
     """No value passes through this tool: it shows the steps, waits, and records the date."""
 
     tier = "C"
+    whole = True  # done once its steps are confirmed
 
     def prepare_lines(self) -> list[str]:
         return [*self.entry["steps"], "you confirm each step; the tool only records the date"]

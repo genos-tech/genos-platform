@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -64,7 +65,7 @@ class Http:
                 return response.status, _parse(response.read())
         except urllib.error.HTTPError as exc:
             return exc.code, _parse(exc.read())
-        except (urllib.error.URLError, OSError, ValueError) as exc:
+        except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
             host = urllib.parse.urlsplit(url).netloc
             raise RotateError(f"could not reach {host}: {type(exc).__name__}") from None
 

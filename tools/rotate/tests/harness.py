@@ -129,6 +129,8 @@ def base_state() -> dict:
         "rotation_check": True,
         "features": ["jwt_extra_public_keys", "django_secret_fallbacks"],
         "jwt_ok": True,
+        "collab_hook": True,
+        "blips": 0,
     }
 
 

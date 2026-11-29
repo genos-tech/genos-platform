@@ -8,9 +8,11 @@ import getpass
 import json
 import os
 import re
+import signal
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import inventory
 from .engine import Context, Engine, RollbackFailed, Round, describe, merge_rounds
@@ -48,6 +50,10 @@ def inventory_path(given: str | None) -> Path:
     return REPO.parent / "genos-docs/operations/SECRETS_INVENTORY.md"
 
 
+def open_store(args) -> Store:
+    return Store(args.state_dir, args.project or "no-project", args.environment or "production")
+
+
 def last_dates(args, store: Store) -> tuple[dict[str, dt.date], str]:
     """Last rotation per name: the newer of the inventory and this machine's audit log."""
     dates, warning = dict(store.last_done()), ""
@@ -81,8 +87,12 @@ def due_of(entry: dict, dates: dict[str, dt.date], default: int, today: dt.date)
 
 
 def cmd_plan(args, out) -> int:
-    cat, store = catalogue(), Store(args.state_dir, args.environment or "production")
+    cat, store = catalogue(), open_store(args)
     dates, warning = last_dates(args, store)
+    if not args.project:
+        warning = (warning + " " if warning else "") + (
+            "no --project (or GENOS_RAILWAY_PROJECT): this machine's own record is not read"
+        )
     today = args.today
     rows = []
     for entry in cat["secrets"]:
@@ -131,7 +141,11 @@ def _open_step(name: str, state: dict) -> list[str]:
     if state.get("pending") == "finish":
         return [f"OPEN: `rotate finish {name}` from {state['after']}"]
     if state.get("pending") == "revoke":
-        return ["OPEN: the old value is not revoked yet"]
+        return [f"OPEN: the old value is not revoked yet; then `rotate finish {name}`"]
+    if state.get("pending") == "old_expires":
+        return ["OPEN: the OLD value ends at the vendor soon and is still the live one: run it again"]
+    if state.get("pending") == "in_progress":
+        return [f"OPEN: a run ended without a result on {state['started']} {state.get('trace') or ''}"]
     return [f"OPEN: half-done since {state.get('started', '?')}; `rotate run {name} --apply` resumes"]
 
 
@@ -176,6 +190,11 @@ def connect(args) -> Railway:
     return railway
 
 
+def _local(url: str) -> bool:
+    parts = urlsplit(url)
+    return parts.scheme == "http" and parts.hostname == "127.0.0.1" and not parts.username
+
+
 def settings(args, cat: dict) -> dict:
     config = dict(cat["environments"].get(args.environment or "", {}))
     if args.config:
@@ -183,7 +202,7 @@ def settings(args, cat: dict) -> dict:
         if config.get("endpoints") and args.environment == "production":
             # A fake vendor address would receive real keys.
             raise RotateError("a config with `endpoints` is for tests: refused for production")
-        if any(not v.startswith("http://127.0.0.1:") for v in config.get("endpoints", {}).values()):
+        if any(not _local(v) for v in config.get("endpoints", {}).values()):
             raise RotateError("`endpoints` may only point at this machine")
     return config
 
@@ -232,7 +251,7 @@ def make_context(args, cat: dict, out, *, apply: bool, railway: Railway | None) 
         ask_secret=ask_secret,
         railway=railway,
         http=Http(config.get("endpoints")),
-        store=Store(args.state_dir, args.environment or "production"),
+        store=open_store(args),
         config=config,
         options=args,
     )
@@ -313,17 +332,22 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
             raise Aborted("stopped by the operator")
     ctx = make_context(args, cat, out, apply=True, railway=railway)
     engine, started = Engine(ctx), time.monotonic()
+    # A key whose old value starts to expire when the new one is made is prepared last.
+    entries = sorted(entries, key=lambda e: bool(e.get("old_expires")))
     rotations = [CLASSES[e["handler"]](e, ctx) for e in entries]
     if finish:
+        rotations = _confirm_revoked(args, ctx, out, rotations, started)
+        if not rotations:
+            return 0
         for rotation in rotations:
             state = ctx.store.get(rotation.name)
-            if state.get("pending") == "revoke" and len(rotations) == 1:
-                ctx.confirm(f"Is the OLD {rotation.name} revoked at its issuer now?", always=True)
-                ctx.store.put(rotation.name, None)
-                _record(args, ctx, out, rotations, {rotation.name: "done"}, started, finish=True)
-                return 0
             if state.get("pending") != "finish":
-                raise RotateError(f"{rotation.name} has nothing to finish on this machine")
+                if args.leaked:  # another machine's record, or none: end the overlap now
+                    continue
+                raise RotateError(
+                    f"{rotation.name} has nothing to finish on this machine (--leaked ends an overlap "
+                    "now, without a record; people on old tokens sign in again)"
+                )
             if state["after"] > args.today.isoformat() and not args.leaked:
                 raise RotateError(
                     f"{rotation.name}: wait until {state['after']} (tokens signed by the old key "
@@ -332,6 +356,7 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
     out("")
     results: dict[str, str] = {}
     prepared: list[Rotation] = []
+    ready: list[Rotation] = []
     done: list[Rotation] = []
     error: BaseException | None = None
     number, clean = 0, True
@@ -340,8 +365,15 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
         if not finish:
             for rotation in rotations:
                 out(f"Prepare {rotation.name}")
+                _ask_about_killed_run(rotation, ctx, out)
                 prepared.append(rotation)
                 rotation.prepare()
+                ready.append(rotation)
+                if rotation.entry["tier"] != "A" and not rotation.whole:
+                    ctx.store.put(
+                        rotation.name,
+                        {"pending": "in_progress", "started": args.today.isoformat(), "trace": rotation.trace()},
+                    )
         groups = {r.name: (r.finish_rounds() if finish else r.rounds()) for r in rotations}
         merged = merge_rounds([_copy(g) for g in groups.values()])
         for number, rnd in enumerate(merged):
@@ -353,23 +385,41 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
         done = rotations
     except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001 - record it, whatever it was
         error, clean = exc, not isinstance(exc, RollbackFailed)
-        done = [r for r in rotations if groups and len(groups[r.name]) <= number]
+        # Its rounds all stand. One without rounds has done nothing yet, and a stopped run stops it.
+        done = [r for r in rotations if groups and 0 < len(groups[r.name]) <= number]
+        done += [r for r in ready if r.whole and r not in done]
         for rotation in rotations:
             if rotation in done:
                 continue
+            if rotation not in prepared and not finish:
+                results[rotation.name] = "not_started"
+                continue
             first = number == 0 or not groups
-            if first and clean and not finish:
+            if first and clean and finish:
+                results[rotation.name] = "finish_rolled_back"
+            elif first and clean:
                 results[rotation.name] = "failed_rolled_back"
-                if rotation in prepared:
-                    _undo_prepare(rotation, out)
+                _undo_prepare(rotation, out)
+                if rotation in ready and rotation.entry.get("old_expires"):
+                    ctx.store.put(rotation.name, {"pending": "old_expires", "started": args.today.isoformat()})
+                    out(f"  {rotation.name}: THE OLD VALUE ENDS when its overlap at the vendor ends, and it is "
+                        "still the live one. Keep the new value you copied and run this again before then.")
+                elif ctx.store.get(rotation.name).get("pending") == "in_progress":
+                    ctx.store.put(rotation.name, None)
             else:
                 results[rotation.name] = (
                     "failed_rollback_incomplete" if not clean else f"stopped_after_round_{number}"
                 )
     for rotation in done:
-        results[rotation.name] = "done" if finish else _retire(rotation, ctx, out)
         if finish:
+            results[rotation.name] = "done"
             ctx.store.put(rotation.name, None)
+        elif not clean and not rotation.whole:
+            # Some service may have gone back to an older deployment: both values stay alive.
+            ctx.store.put(rotation.name, {"pending": "revoke", "started": args.today.isoformat()})
+            results[rotation.name] = "done_revoke_pending"
+        else:
+            results[rotation.name] = _retire(rotation, ctx, out)
     _record(args, ctx, out, rotations, results, started, finish=finish)
     if error is not None:
         out("")
@@ -377,12 +427,34 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
         for rotation in rotations:
             if results[rotation.name].startswith("stopped_after"):
                 out(f"  {rotation.name}: earlier rounds stand and are safe to leave. "
-                    f"`rotate run {rotation.name} --apply` resumes.")
+                    f"`rotate {'finish' if finish else 'run'} {rotation.name} --apply` goes on.")
             elif results[rotation.name] == "failed_rollback_incomplete":
                 out(f"  {rotation.name}: the undo did not finish. Revoke NOTHING yet, and follow "
                     "SECRET_ROTATION.md 'When it goes wrong'.")
         return 1
     return 0 if all(r in ("done", "done_overlap_open") for r in results.values()) else 1
+
+
+def _ask_about_killed_run(rotation: Rotation, ctx: Context, out) -> None:
+    state = ctx.store.get(rotation.name)
+    if state.get("pending") == "in_progress":
+        out(f"  An earlier run of {rotation.name} ended without a result ({state['started']}). "
+            f"Ids it knew: {state.get('trace') or 'none'}. A key it made may still exist at the issuer, "
+            "and so may the one before it: look there, and revoke both by hand after this run.")
+        ctx.confirm("  Go on with a fresh key?", always=True)
+
+
+def _confirm_revoked(args, ctx, out, rotations: list[Rotation], started) -> list[Rotation]:
+    """`finish` for a value that only waited for its issuer. Returns the rotations that are left."""
+    left = []
+    for rotation in rotations:
+        if ctx.store.get(rotation.name).get("pending") != "revoke":
+            left.append(rotation)
+            continue
+        ctx.confirm(f"Is the OLD {rotation.name} revoked at its issuer now?", always=True)
+        ctx.store.put(rotation.name, None)
+        _record(args, ctx, out, [rotation], {rotation.name: "done"}, started, finish=True)
+    return left
 
 
 def _copy(rounds: list[Round]) -> list[Round]:
@@ -399,8 +471,6 @@ def _copy(rounds: list[Round]) -> list[Round]:
 def _undo_prepare(rotation: Rotation, out) -> None:
     try:
         rotation.undo_prepare()
-    except AttributeError:
-        pass  # it failed before it made anything
     except Exception as exc:  # noqa: BLE001
         out(f"  {rotation.name}: the unused new key could not be deleted: {describe(exc)}")
 
@@ -411,12 +481,17 @@ def _retire(rotation: Rotation, ctx: Context, out) -> str:
         if lines:
             out("")
             out(f"Retire {rotation.name}")
+        if rotation.unproven and lines:
+            ctx.confirm(
+                "  The api could not say that it loaded the new value. Retire the old one anyway?",
+                always=True,
+            )
         rotation.retire()
     except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001
         out(f"  {rotation.name}: the new value is live; the old one is NOT revoked: {describe(exc)}")
         ctx.store.put(rotation.name, {"pending": "revoke", "started": ctx.options.today.isoformat()})
         return "done_revoke_pending"
-    if ctx.store.get(rotation.name).get("pending") == "revoke":
+    if ctx.store.get(rotation.name).get("pending") in ("revoke", "old_expires", "in_progress"):
         ctx.store.put(rotation.name, None)
     return rotation.outcome()
 
@@ -497,6 +572,7 @@ def main(argv: list[str] | None = None, *, out=None, ask=input, ask_secret=None,
     def write(text: str = "") -> None:
         (out or print)(scrub(text))
 
+    _stop_on_signals()
     try:
         if args.command in ("plan", "due"):
             return cmd_plan(args, write)
@@ -512,6 +588,19 @@ def main(argv: list[str] | None = None, *, out=None, ask=input, ask_secret=None,
     except Exception as exc:  # noqa: BLE001 - a traceback can quote a value
         write(f"error: {type(exc).__name__} in {_where(exc)} (a bug in this tool)")
         return 2
+
+
+def _stop_on_signals() -> None:
+    """A closed terminal stops the run like Ctrl-C does: with the rollback and the record."""
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        try:
+            signal.signal(number, stop)
+        except ValueError:
+            pass  # not the main thread (tests)
 
 
 def _where(exc: BaseException) -> str:

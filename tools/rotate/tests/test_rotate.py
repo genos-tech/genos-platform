@@ -170,7 +170,7 @@ class TierATests(RotateTest):
 
     def test_one_audit_line_per_rotation_with_no_value(self):
         self.rotate("run", "SOCKETS_INTERNAL_SECRET", "COLLAB_INTERNAL_SECRET", "--apply", "--container-audit")
-        lines = [json.loads(x) for x in (self.root / "st/test/audit.jsonl").read_text().splitlines()]
+        lines = [json.loads(x) for x in (self.root / "st/p1/test/audit.jsonl").read_text().splitlines()]
         self.assertEqual([x["secret"] for x in lines], ["SOCKETS_INTERNAL_SECRET", "COLLAB_INTERNAL_SECRET"])
         self.assertTrue(all(x["outcome"] == "done" and x["operator"] for x in lines))
         self.assertEqual(len(self.state()["app_audit"]), 2)
@@ -318,7 +318,7 @@ class KeyringTests(RotateTest):
             self.assertNotIn(",", new)
             self.assertNotEqual(new, OLD[name])
             self.assertEqual(state["rows"][name], [new, new])
-        self.assertEqual(json.loads((self.root / "st/test/state.json").read_text()), {})
+        self.assertEqual(json.loads((self.root / "st/p1/test/state.json").read_text()), {})
         self.assert_no_leak()
 
     def test_both_rings_share_three_deploys_and_one_re_encrypt(self):
@@ -357,10 +357,10 @@ class KeyringTests(RotateTest):
         new = keys.keyring_key()
         state["services"][API]["vars"]["FIELD_ENCRYPTION_KEYS"] += "," + new.reveal()
         self.save(state)
-        os.makedirs(self.root / "st/test")
-        (self.root / "st/test/state.json").write_text(json.dumps({
+        os.makedirs(self.root / "st/p1/test")
+        (self.root / "st/p1/test/state.json").write_text(json.dumps({
             "FIELD_ENCRYPTION_KEYS": {"new": new.fp(), "old": Secret(OLD["FIELD_ENCRYPTION_KEYS"]).fp()}}))
-        os.chmod(self.root / "st/test/state.json", 0o600)
+        os.chmod(self.root / "st/p1/test/state.json", 0o600)
         self.assertEqual(self.rotate("run", "FIELD_ENCRYPTION_KEYS", "--apply"), 0, self.text)
         self.assertEqual(self.vars("email-notify")["FIELD_ENCRYPTION_KEYS"], new.reveal())
         self.assertEqual(self.state()["violations"], [])
@@ -406,7 +406,7 @@ class KeyringTests(RotateTest):
         self.assertEqual(self.run_rings(), 1)
         self.assertIn("FIELD_ENCRYPTION_KEYS differs on email-notify", self.text)
         self.assertEqual(self.state()["writes"], [])
-        self.assertEqual(json.loads((self.root / "st/test/state.json").read_text()), {})
+        self.assertEqual(json.loads((self.root / "st/p1/test/state.json").read_text()), {})
 
     def test_a_sealed_ring_stops_the_run(self):
         state = self.state()
@@ -660,6 +660,204 @@ class TierCTests(RotateTest):
         self.assert_no_leak()
 
 
+class ReviewTests(RotateTest):
+    """Each of these was a defect the 2026-11-29 review reproduced."""
+
+    def record(self):
+        return json.loads((self.root / "st/p1/test/state.json").read_text())
+
+    def test_a_typo_asks_again_instead_of_throwing_the_run_away(self):
+        new = "tvly-" + "new" + "t" * 20
+        self.vendors.good.add(new)
+        code = self.rotate("run", "TAVILY_API_KEY", "--apply", secrets=["tvly-" + "wrong" * 5, "nonsense", new])
+        self.assertEqual(code, 0, self.text)
+        self.assertEqual(self.vars(API)["TAVILY_API_KEY"], new)
+        self.assert_no_leak()
+
+    def test_stripe_is_prepared_last_and_a_failure_warns_that_the_old_key_ends(self):
+        tavily, stripe = "tvly-" + "new" + "t" * 20, "sk_" + "test_new" + "k" * 24
+        self.vendors.good |= {tavily, stripe}
+        self.change(fail_deploy=[API])
+        code = self.rotate("run", "STRIPE_SECRET_KEY", "TAVILY_API_KEY", "--apply", secrets=[tavily, stripe])
+        self.assertEqual(code, 1)
+        self.assertLess(self.text.index("Prepare TAVILY"), self.text.index("Prepare STRIPE"))
+        self.assertIn("THE OLD VALUE ENDS", self.text)
+        self.output.clear()
+        self.rotate("due")
+        self.assertIn("the OLD value ends at the vendor soon", self.text)
+        self.assertEqual(self.rotate("run", "STRIPE_SECRET_KEY", "--apply", secrets=[stripe]), 0, self.text)
+        self.assertNotIn("STRIPE_SECRET_KEY", self.record())
+
+    def test_a_live_mode_key_is_never_replaced_by_a_test_mode_key(self):
+        state = self.state()
+        state["services"][API]["vars"]["STRIPE_SECRET_KEY"] = "sk_" + "live_old" + "p" * 24
+        self.save(state)
+        new = "sk_" + "test_new" + "k" * 24
+        self.vendors.good.add(new)
+        self.assertEqual(self.rotate("run", "STRIPE_SECRET_KEY", "--apply", secrets=[new]), 1)
+        self.assertIn("not a live-mode key", self.text)
+
+    def test_a_key_made_on_resume_is_escrowed_too(self):
+        copy = self.root / "vault"
+        # an earlier run: recorded, but its key never reached Railway
+        os.makedirs(self.root / "st/p1/test")
+        (self.root / "st/p1/test/state.json").write_text(json.dumps(
+            {"FIELD_ENCRYPTION_KEYS": {"new": "aaaa", "old": "bbbb", "escrowed": True}}))
+        os.chmod(self.root / "st/p1/test/state.json", 0o600)
+        code = self.rotate("run", "FIELD_ENCRYPTION_KEYS", "--apply", "--escrow-command", f"tee -a {copy}")
+        self.assertEqual(code, 0, self.text)
+        self.assertIn(self.vars(API)["FIELD_ENCRYPTION_KEYS"], copy.read_text())
+
+    def test_another_project_is_another_record(self):
+        self.rotate("run", "OPS_HEALTH_TOKEN", "--apply")
+        self.assertTrue((self.root / "st/p1/test/audit.jsonl").exists())
+
+    def test_one_failing_undo_does_not_stop_the_others(self):
+        self.vendors.patch_fails = True
+        original = self.vendors.route
+
+        def route(method, path, headers, raw):
+            return (500, {}) if method == "PATCH" else original(method, path, headers, raw)
+
+        self.vendors.route = route
+        self.assertEqual(self.rotate("run", "GITHUB_APP_WEBHOOK_SECRET", "SOCKETS_INTERNAL_SECRET", "--apply"), 1)
+        self.assertEqual(self.vars(API)["SOCKETS_INTERNAL_SECRET"], OLD["SOCKETS_INTERNAL_SECRET"])
+        self.assertEqual(self.state()["loaded"]["backend-flask"]["SOCKETS_INTERNAL_SECRET"], OLD["SOCKETS_INTERNAL_SECRET"])
+        self.assertIn("failed_rollback_incomplete", self.text)
+
+    def test_a_blip_while_reading_does_not_roll_back(self):
+        self.change(blips=3)
+        self.assertEqual(self.rotate("run", "OPS_HEALTH_TOKEN", "--apply"), 0, self.text)
+
+    def test_two_rolls_in_a_week_keep_every_old_public_key(self):
+        self.rotate("run", "JWT", "--apply")
+        first = self.vars(API)["JWT_PUBLIC_KEY"]
+        self.rotate("run", "JWT", "--apply")
+        second = self.vars(API)["JWT_PUBLIC_KEY"]
+        self.assertEqual(self.rotate("run", "JWT", "--apply"), 0, self.text)
+        for service in (API, COLLAB):
+            self.assertIn(first, self.vars(service)["JWT_EXTRA_PUBLIC_KEYS"])
+            self.assertIn(second, self.vars(service)["JWT_EXTRA_PUBLIC_KEYS"])
+
+    def test_a_roll_needs_the_hook_in_collab_too(self):
+        self.rotate("run", "JWT", "--apply")
+        self.change(collab_hook=False)
+        before = self.state()["writes"]
+        self.assertEqual(self.rotate("run", "JWT", "--apply"), 1)
+        self.assertIn("deploy genos-collab first", self.text)
+        self.assertEqual(self.state()["writes"], before)
+
+    def test_a_failed_finish_says_finish(self):
+        self.rotate("run", "JWT", "--apply")
+        self.rotate("run", "JWT", "--apply")
+        self.change(fail_deploy=[API])
+        self.assertEqual(self.rotate("finish", "JWT", "--apply", today=dt.date(2026, 12, 9)), 1)
+        self.assertIn("finish_rolled_back", self.text)
+        self.assertNotIn("rotate run JWT", self.text)
+        self.assertIn("JWT_EXTRA_PUBLIC_KEYS", self.vars(API))
+
+    def test_nothing_is_revoked_when_an_undo_is_incomplete(self):
+        real_health = self.vendors.health
+
+        original = railway.Railway.container
+
+        def container(self_, service, command, **kwargs):
+            if command.endswith("rotate_field_keys"):
+                self.vendors.health = 503  # round 2 fails, and so does its undo
+                from genos_rotate.errors import RotateError
+
+                raise RotateError("no")
+            return original(self_, service, command, **kwargs)
+
+        railway.Railway.container = container
+        self.addCleanup(setattr, railway.Railway, "container", original)
+        code = self.rotate(
+            "run", "RESEND_API_KEY", "FIELD_ENCRYPTION_KEYS", "--apply", secrets=["re_admin" + "z" * 30], answers=["1"]
+        )
+        self.assertEqual((code, real_health), (1, 200))
+        self.assertEqual(self.vendors.deleted, [])
+        self.assertIn("RESEND_API_KEY: done_revoke_pending", self.text)
+
+    def test_an_actions_token_is_not_set_when_the_run_fails(self):
+        new = "github_pat_" + "n" * 30
+        self.vendors.good.add(new)
+        self.change(fail_deploy=["backend-flask"])
+        self.rotate("run", "PLUGIN_REPO_TOKEN", "SOCKETS_INTERNAL_SECRET", "--apply", secrets=[new])
+        self.assertEqual(self.state()["gh"], [])
+
+    def test_confirmed_manual_steps_stay_done_when_a_later_one_is_refused(self):
+        code = self.rotate("run", "REDIS_URL", "GENOS_API_KEYS", "--apply", "--ask", answers=["y", "y", "y", "n"])
+        self.assertEqual(code, 1)
+        self.assertIn("REDIS_URL: done", self.text)
+        self.assertNotIn("GENOS_API_KEYS: done", self.text)
+
+    def test_a_killed_run_leaves_the_ids_and_the_next_one_says_so(self):
+        from genos_rotate.engine import Engine
+
+        seen = {}
+        real = Engine.run_round
+
+        def killed(engine, rnd):
+            seen.update(self.record())
+            raise KeyboardInterrupt
+
+        Engine.run_round = killed
+        self.rotate("run", "GEMINI_SA_BASE64", "--apply")
+        Engine.run_round = real
+        self.assertEqual(seen["GEMINI_SA_BASE64"]["trace"], {"old_key_id": "oldkid00", "new_key_id": "newkid11"})
+        # Ctrl-C was undone: the unused key is gone and so is the record.
+        self.assertTrue(self.vendors.deleted[0].endswith("newkid11"))
+        self.assertEqual(self.record(), {})
+        # A real kill: the record stays.
+        (self.root / "st/p1/test/state.json").write_text(json.dumps(seen))
+        self.output.clear()
+        self.assertEqual(self.rotate("run", "GEMINI_SA_BASE64", "--apply"), 0, self.text)
+        self.assertIn("ended without a result", self.text)
+        self.assertIn("newkid11", self.text)
+
+    def test_ctrl_c_at_the_question_enables_the_old_google_key(self):
+        from genos_rotate.engine import Context
+
+        real = Context.confirm
+
+        def confirm(ctx, question, **kwargs):
+            if "did it answer" in question:
+                raise KeyboardInterrupt
+            return real(ctx, question, **kwargs)
+
+        Context.confirm = confirm
+        self.addCleanup(setattr, Context, "confirm", real)
+        self.rotate("run", "GEMINI_SA_BASE64", "--apply")
+        self.assertTrue(any(p.endswith("oldkid00:enable") for _, p in self.vendors.calls))
+        self.assertEqual(self.vendors.deleted, [])
+
+    def test_a_key_that_fails_its_test_is_deleted_once(self):
+        original = self.vendors.route
+        self.vendors.route = lambda m, p, h, r: (403, {}) if "aiplatform" in p else original(m, p, h, r)
+        self.assertEqual(self.rotate("run", "GEMINI_SA_BASE64", "--apply"), 1)
+        self.assertEqual(len(self.vendors.deleted), 1)
+        self.assertNotIn("could not be deleted", self.text)
+
+    def test_an_unproven_key_asks_before_the_old_one_is_revoked(self):
+        self.change(rotation_check=False)
+        code = self.rotate("run", "GEMINI_SA_BASE64", "--apply", "--ask", "--step", answers=["y", "n"])
+        self.assertEqual(code, 1)
+        self.assertIn("could not say that it loaded", self.text)
+        self.assertIn("NOT CHECKED: backend-django runs the new GEMINI_SA_BASE64", self.text)
+        self.assertEqual(self.vendors.deleted, [])
+
+    def test_an_endpoint_that_only_looks_local_is_refused(self):
+        for url in ("http://127.0.0.1:1@evil.example/", "http://127.0.0.1.evil.example/", "https://127.0.0.1/"):
+            self.config.write_text(json.dumps({"endpoints": {"https://api.openai.com": url}}))
+            self.assertEqual(self.rotate("run", "OPENAI_API_KEY", "--apply"), 1)
+
+    def test_a_corrupt_record_stops_the_run(self):
+        os.makedirs(self.root / "st/p1/test")
+        (self.root / "st/p1/test/state.json").write_text("{")
+        self.assertEqual(self.rotate("run", "FIELD_ENCRYPTION_KEYS", "--apply"), 1)
+        self.assertEqual(self.state()["writes"], [])
+
+
 class InventoryTests(RotateTest):
     def test_a_date_changes_one_cell_only(self):
         before = self.inventory.read_text()
@@ -700,6 +898,14 @@ class RedactionTests(unittest.TestCase):
         for text in (PEM, PEM.strip().replace("\n", "\\n"), body, "key-two-bbbb",
                      base64.b64encode(b"key-one-aaaa,key-two-bbbb").decode()):  # fmt: skip
             self.assertNotIn(text, scrub(f"x {text} y"))
+
+    def test_scrub_masks_a_one_line_pem_and_a_json_quoted_value(self):
+        one_line = PEM.strip().replace("\n", "\\n")
+        Secret(one_line)
+        for text in (one_line, PEM.strip().splitlines()[5], PEM):
+            self.assertNotIn(text, scrub(f"x {text} y"))
+        Secret('quo"ted-value')
+        self.assertNotIn("ted-value", scrub(json.dumps({"k": 'quo"ted-value'})))
 
     def test_a_secret_in_the_arguments_is_refused(self):
         from genos_rotate.errors import RotateError

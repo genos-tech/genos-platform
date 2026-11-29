@@ -9,7 +9,13 @@ from .errors import RotateError
 from .secretstr import Secret, _known, scrub
 
 
-def run(argv: list[str], *, stdin: bytes | str | None = None, timeout: int = 120) -> str:
+def run(
+    argv: list[str],
+    *,
+    stdin: bytes | str | None = None,
+    timeout: int = 120,
+    with_stderr: bool = False,
+) -> str:
     """stdout of `argv`. The output is the caller's to wrap in `Secret` when it holds one."""
     for arg in argv:
         if any(value in arg for value in _known):
@@ -26,7 +32,8 @@ def run(argv: list[str], *, stdin: bytes | str | None = None, timeout: int = 120
     if done.returncode != 0:
         detail = scrub(done.stderr.decode(errors="replace").strip())[-600:]
         raise RotateError(f"{argv[0]} failed (exit {done.returncode}): {detail}")
-    return done.stdout.decode(errors="replace")
+    out = done.stdout.decode(errors="replace")
+    return out + "\n" + done.stderr.decode(errors="replace") if with_stderr else out
 
 
 def run_bytes(argv: list[str], *, stdin: bytes | None = None, timeout: int = 60) -> bytes:

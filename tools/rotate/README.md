@@ -23,13 +23,14 @@ for some secrets `gcloud` or `gh`. No token of its own: it uses the operator's l
 | `genos_rotate/catalogue.json` | **How** each one is rotated: tier, handler, services, page, checks. `rotate check` and the tests compare it with the inventory and with `.railway/railway.ts` |
 | `genos_rotate/rotations.py` | One class per way of rotating |
 | `genos_rotate/engine.py` | Rounds, deploys, health checks, rollback |
-| `~/.local/state/genos-rotate/<env>/` | `audit.jsonl` (one line per rotation) and `state.json` (half-done rotations; fingerprints, never a value). Mode 600 |
+| `~/.local/state/genos-rotate/<project>/<env>/` | `audit.jsonl` (one line per rotation) and `state.json` (half-done rotations; fingerprints, never a value). Mode 600 |
 
 Tiers: **A** is ours (fully automatic), **B** has a vendor API (the operator's login), **C** is guided.
 
 ## Rules the code keeps
 
-- **Dry run unless `--apply`.** A dry run reads names only, never a secret value.
+- **Dry run unless `--apply`.** A dry run writes nothing and uses no secret value. (It reads names; for
+  `JWT` it also asks Railway for backend-django's variables and keeps the two switches.)
 - **Production needs a person.** `--apply -e production` refuses without a terminal, asks for a typed
   sentence, then asks before every round and every revocation. `--yes` does nothing there.
 - **A value is never shown.** Every value is a `Secret`, whose text is `<Secret>`; all output, errors
@@ -44,6 +45,9 @@ Tiers: **A** is ours (fully automatic), **B** has a vendor API (the operator's l
 - **Declared first.** A variable that does not exist yet is refused unless `.railway/railway.ts`
   declares it: the next `railway config apply` would delete it.
 - **Two values stop the run.** A service with a stale pasted copy is named, and nothing is written.
+- **A key whose old value starts to expire when the new one is made** (Stripe) is prepared last, and a
+  failed run says so loudly.
+- **Killed runs.** SIGHUP and SIGTERM undo like Ctrl-C. After a real kill, the record holds the key ids.
 - **Crons run once when they deploy.** Every cron here tolerates that (it was done on 2026-11-21).
 
 ## Adding a secret

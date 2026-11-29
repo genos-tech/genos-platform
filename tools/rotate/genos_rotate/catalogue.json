@@ -430,14 +430,16 @@
             },
             "url": "https://dashboard.stripe.com/apikeys",
             "steps": [
-                "On the secret key: … > Roll key. Keep the old key for 1 hour (24 hours when nothing leaked).",
-                "Copy the new key (shown once)."
+                "On the secret key: … > Roll key. Keep the old key for 24 hours (end the overlap once the run is done).",
+                "Copy the new key (shown once) into the password manager too."
             ],
             "minutes": 3,
             "verify": "stripe",
             "format": "^(sk|rk)_(live|test)_",
             "format_hint": "sk_live_… or rk_live_…",
-            "revoke": "Stripe: end the overlap (or let it expire) and check the old key shows no use."
+            "revoke": "Stripe: end the overlap (or let it expire) and check the old key shows no use.",
+            "old_expires": true,
+            "modes": "^(?:sk|rk)_(live|test)_"
         },
         {
             "name": "STRIPE_WEBHOOK_SECRET",
@@ -451,13 +453,14 @@
             },
             "url": "https://dashboard.stripe.com/webhooks",
             "steps": [
-                "Open the api endpoint > … > Roll secret. Keep the old secret for 1 hour (24 hours when nothing leaked).",
+                "Open the api endpoint > … > Roll secret. Keep the old secret for 24 hours.",
                 "Copy the new signing secret."
             ],
             "minutes": 3,
             "format": "^whsec_",
             "format_hint": "whsec_…",
-            "revoke": "nothing to do: the old secret expires with the overlap. Check the endpoint shows 2xx deliveries."
+            "revoke": "nothing to do: the old secret expires with the overlap. Check the endpoint shows 2xx deliveries.",
+            "old_expires": true
         },
         {
             "name": "CLAUDE_API_KEY",

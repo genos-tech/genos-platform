@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 
+from .errors import RotateError
 from .secretstr import scrub
 
 
@@ -22,16 +23,20 @@ def default_dir() -> Path:
 
 
 class Store:
-    def __init__(self, root: Path, environment: str) -> None:
-        self.dir = root / environment
+    def __init__(self, root: Path, project: str, environment: str) -> None:
+        # By project too: a throwaway project also has an environment called production.
+        self.dir = root / project / environment
         self.state_path = self.dir / "state.json"
         self.audit_path = self.dir / "audit.jsonl"
 
     def _write(self, path: Path, text: str, mode: str) -> None:
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        target = path if mode == "a" else path.with_suffix(".tmp")
         flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if mode == "a" else os.O_TRUNC)
-        with os.fdopen(os.open(path, flags, 0o600), mode) as handle:
+        with os.fdopen(os.open(target, flags, 0o600), mode) as handle:
             handle.write(scrub(text))
+        if target != path:
+            os.replace(target, path)
 
     def audit(self, **fields: object) -> str:
         line = json.dumps(
@@ -68,8 +73,10 @@ class Store:
     def state(self) -> dict:
         try:
             return json.loads(self.state_path.read_text())
-        except (OSError, ValueError):
+        except FileNotFoundError:
             return {}
+        except (OSError, ValueError):
+            raise RotateError(f"cannot read {self.state_path}: it may hold a half-done rotation") from None
 
     def get(self, name: str) -> dict:
         return self.state().get(name, {})
