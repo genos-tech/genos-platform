@@ -1,24 +1,29 @@
-# Dependabot (MIP-727, MIP-2269).
+# Dependency updates (MIP-727, MIP-2269, MIP-2662). Monthly review: genos-docs
+# operations/DEPENDENCY_UPDATES.md.
 #
-# github-actions: every action in .github/workflows is pinned to a commit
-# SHA with its release as a comment (`@<sha> # v4.4.0`). Dependabot reads
-# that comment and opens a PR that moves both, so pins don't go stale.
+# Version updates: one grouped PR per ecosystem for patch and minor releases.
+# Majors are not proposed (GitHub Actions excepted, below). `ignore` rules that
+# name `update-types` limit version updates only.
 #
-# docker: every Dockerfile base image (docker/, infra/, loadtest/) is pinned by digest
-# (`FROM image:tag@sha256:...`). Dependabot moves the digest when the tag is
-# rebuilt, so a patched base reaches us as a reviewable PR. Major version bumps
-# are ignored (a new Python, Node, Kafka or OpenSearch major is a deliberate
-# change). These are the local dev stack and the legacy Kafka connect image, so
-# the PRs are grouped into one a week.
+# Security updates come from the repo setting "Dependabot security updates".
+# They arrive at once, one PR each, whatever the schedule and ignore rules here say.
 #
-# Nothing for pip/npm: the app repos' own lockfiles are covered in those repos.
+# Private repo: CI minutes are metered (MIP-2655), so monthly.
+#
+# Docker: every Dockerfile base image (docker/, infra/, loadtest/) is pinned by digest.
+# The app repos' own lockfiles are covered in those repos.
 
 version: 2
 updates:
+  # Majors stay in this group: a SHA-pinned action gets no security alert, so
+  # ignoring majors would leave it behind for good.
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies
     groups:
       actions:
         patterns: ["*"]
@@ -33,13 +38,32 @@ updates:
       - /infra/deployments
       - /loadtest
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies
+    groups:
+      base-images:
+        patterns: ["*"]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
       # python-dev.Dockerfile follows the apps' Python (MIP-2473): digest updates only.
       - dependency-name: "python"
         update-types: ["version-update:semver-minor"]
+
+  # The Railway IaC SDK. Not part of the app.
+  - package-ecosystem: npm
+    directory: /.railway
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies
     groups:
-      base-images:
+      railway-sdk:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
