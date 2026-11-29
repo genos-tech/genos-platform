@@ -27,6 +27,7 @@
         "STRIPE_SECRET_KEY": "apis/settings.py",
         "STRIPE_WEBHOOK_SECRET": "apis/settings.py",
         "TAVILY_API_KEY": "apis/settings.py",
+        "TURNSTILE_SECRET_KEY": "apis/settings.py",
         "WEBPUSH_VAPID_PRIVATE_KEY": "apis/settings.py"
     },
     "backend-flask": {
