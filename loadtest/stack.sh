@@ -3,8 +3,11 @@
 #
 #   loadtest/stack.sh up      start the scratch API (http://127.0.0.1:18890) with its own Postgres
 #   loadtest/stack.sh seed    create the users/team/project/tasks/channel + out/seed.json
+#                             (LOADTEST_USERS=50 LOADTEST_TASKS=300 LOADTEST_CHANNELS=1 LOADTEST_CHANNEL_MEMBERS=10
+#                             LOADTEST_MESSAGES=0: a production-like set is 100 / 3000 / 20 / 10 / 200)
 #   loadtest/stack.sh down    remove the API and its Postgres, drop its index and Redis database
-#   loadtest/stack.sh logs [n]
+#   loadtest/stack.sh logs [n] [container]
+#   loadtest/stack.sh stats   CPU / memory of the stack's containers (a snapshot)
 #
 # What it starts, and why it differs from `docker compose up`:
 # * gunicorn with the production server settings (gthread, WEB_CONCURRENCY workers, GUNICORN_THREADS threads).
@@ -26,6 +29,20 @@
 #   OpenSearch TLS settings that pass the boot check: every endpoint except search then behaves as in
 #   production (search fails fast: run the scenarios with LOADTEST_SEARCH_WEIGHT=0).
 #
+# PRODUCTION SIZE (MIP-2736). The API container is capped at what Railway gives backend-django
+# (LOADTEST_API_CPUS=0.5, LOADTEST_API_MEM=1g) and recycles a worker every 300-400 requests like the
+# Dockerfile (GUNICORN_MAX_REQUESTS=300, GUNICORN_MAX_REQUESTS_JITTER=100). Set LOADTEST_API_CPUS=0 or
+# LOADTEST_API_MEM=0 for an uncapped container (the MIP-632 baseline was uncapped, on a 31-core host, so
+# its numbers are NOT what production would do). WEB_CONCURRENCY / GUNICORN_THREADS pick the layout
+# (1x8 is production; try 2x4 or 2x8).
+#
+# REALTIME (LOADTEST_REALTIME=1): also starts genos-sockets and genos-collab next to the API, each in
+# the same network namespace (so they reach the API and Postgres on 127.0.0.1, as the API reaches them),
+# capped like production (0.5 vCPU, 500 MB), with the API's pushes to them switched on and their
+# per-user / per-IP connection limits lifted (a load generator is one IP). Ports: sockets
+# LOADTEST_SOCKETS_PORT (18889), collab LOADTEST_COLLAB_PORT (18891). Needs the docker-sockets image
+# (`docker compose build sockets`) and node:22-slim.
+#
 # Needs: docker, the api image (`docker compose build api` in docker/, tag docker-api:latest; an older image
 # installs the lockfile at each start, as the dev stack does, which is slower), and the dev stack's redis
 # and opensearch (this starts them if they are not running). Env: API_SRC (api checkout, default
@@ -36,6 +53,16 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 DOCKER_DIR="$HERE/../docker"
 API_SRC="${API_SRC:-$HERE/../../genos-api}"
 PORT="${LOADTEST_PORT:-18890}"
+SOCKETS_PORT="${LOADTEST_SOCKETS_PORT:-18889}"
+COLLAB_PORT="${LOADTEST_COLLAB_PORT:-18891}"
+SOCKETS_NAME="${LOADTEST_SOCKETS_CONTAINER:-genos-loadtest-sockets}"
+COLLAB_NAME="${LOADTEST_COLLAB_CONTAINER:-genos-loadtest-collab}"
+SOCKETS_IMAGE="${LOADTEST_SOCKETS_IMAGE:-docker-sockets:latest}"
+SOCKETS_SRC="${SOCKETS_SRC:-$HERE/../../genos-sockets}"
+COLLAB_SRC="${COLLAB_SRC:-$HERE/../../genos-collab}"
+SOCKETS_SECRET="loadtest-sockets-internal-secret-not-for-production"
+COLLAB_SECRET="loadtest-collab-internal-secret-not-for-production"
+JWT_KEY="loadtest-scratch-jwt-key-not-for-production"
 NAME="${LOADTEST_CONTAINER:-genos-loadtest-api}"
 PG_NAME="${LOADTEST_PG_CONTAINER:-genos-loadtest-pg}"
 NET="${DT_NETWORK:-docker_default}"
@@ -44,6 +71,24 @@ OUT="${LOADTEST_OUT:-$HERE/out}"
 SYNC="$DOCKER_DIR/dev-sync-deps.sh"
 
 [ -f "$DOCKER_DIR/test.env" ] || "$DOCKER_DIR/make-test-env.sh"
+
+# `docker run` limits for a container: "--cpus N --memory M", or nothing when 0 (uncapped).
+limits() { # cpus mem
+  l=""
+  [ "$1" = "0" ] || l="$l --cpus $1"
+  [ "$2" = "0" ] || l="$l --memory $2 --memory-swap $2"
+  echo "$l"
+}
+API_LIMITS="$(limits "${LOADTEST_API_CPUS:-0.5}" "${LOADTEST_API_MEM:-1g}")"
+RT_LIMITS="$(limits "${LOADTEST_RT_CPUS:-0.5}" "${LOADTEST_RT_MEM:-500m}")"
+if [ -n "${LOADTEST_REALTIME:-}" ]; then
+  RT_ENV="-e SOCKETS_INTERNAL_URL=http://127.0.0.1:$SOCKETS_PORT -e SOCKETS_INTERNAL_SECRET=$SOCKETS_SECRET \
+    -e COLLAB_INTERNAL_URL=http://127.0.0.1:$COLLAB_PORT -e COLLAB_INTERNAL_SECRET=$COLLAB_SECRET"
+  RT_PORTS="-p 127.0.0.1:$SOCKETS_PORT:$SOCKETS_PORT -p 127.0.0.1:$COLLAB_PORT:$COLLAB_PORT"
+else
+  RT_ENV="-e SOCKETS_INTERNAL_URL= -e SOCKETS_INTERNAL_SECRET="
+  RT_PORTS=""
+fi
 
 if [ -n "${LOADTEST_PROD_MODE:-}" ]; then
   MODE_ENV="-e DJANGO_DEBUG=false -e OPENSEARCH_USE_SSL=true -e OPENSEARCH_USERNAME=loadtest -e OPENSEARCH_PASSWORD=loadtest"
@@ -55,19 +100,20 @@ fi
 ENVARGS="--env-file $DOCKER_DIR/test.env \
   -e DJANGO_SETTINGS_MODULE=apis.settings $MODE_ENV \
   -e DJANGO_SECRET_KEY=loadtest-scratch-secret-key-not-for-production \
-  -e JWT_SECRET_KEY=loadtest-scratch-jwt-key-not-for-production \
+  -e JWT_SECRET_KEY=$JWT_KEY \
   -e ALLOWED_HOSTS=localhost,127.0.0.1,$PG_NAME \
   -e DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/loadtest \
   -e REDIS_URL=redis://redis:6379/7 \
   -e OPENSEARCH_HOST=opensearch -e OPENSEARCH_INDEX=loadtest_chunks \
   -e CORS_ALLOWED_ORIGINS=http://loadtest.invalid -e ACCESS_TOKEN_LIFETIME_MINUTES=480 \
-  -e SOCKETS_INTERNAL_URL= -e SOCKETS_INTERNAL_SECRET= -e PYTHONDONTWRITEBYTECODE=1"
+  $RT_ENV -e PYTHONDONTWRITEBYTECODE=1"
 
 case "${1:-}" in
   up)
     (cd "$DOCKER_DIR" && docker compose up -d --wait redis opensearch >&2)
-    docker rm -f "$NAME" "$PG_NAME" >/dev/null 2>&1 || true
-    docker run -d --name "$PG_NAME" --network "$NET" -p "127.0.0.1:$PORT:$PORT" \
+    docker rm -f "$NAME" "$PG_NAME" "$SOCKETS_NAME" "$COLLAB_NAME" >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    docker run -d --name "$PG_NAME" --network "$NET" -p "127.0.0.1:$PORT:$PORT" $RT_PORTS \
       --tmpfs /var/lib/postgresql/data:size=2g -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=loadtest \
       postgres:15-trixie postgres -c listen_addresses=127.0.0.1 -c fsync=off \
       -c synchronous_commit=off -c full_page_writes=off -c max_connections=200 >/dev/null
@@ -77,36 +123,74 @@ case "${1:-}" in
       sleep 1
     done
     # shellcheck disable=SC2086
-    docker run -d --name "$NAME" --network "container:$PG_NAME" -v "$API_SRC":/app \
+    docker run -d --name "$NAME" --network "container:$PG_NAME" $API_LIMITS -v "$API_SRC":/app \
       -v "$SYNC":/usr/local/bin/dev-sync-deps.sh:ro -w /app $ENVARGS -e PORT="$PORT" \
       -e WEB_CONCURRENCY="${WEB_CONCURRENCY:-1}" -e GUNICORN_THREADS="${GUNICORN_THREADS:-8}" \
+      -e GUNICORN_MAX_REQUESTS="${GUNICORN_MAX_REQUESTS:-300}" \
+      -e GUNICORN_MAX_REQUESTS_JITTER="${GUNICORN_MAX_REQUESTS_JITTER:-100}" \
       "$IMAGE" sh -c "\
         /usr/local/bin/dev-sync-deps.sh && python manage.py migrate --noinput && \
         (python manage.py opensearch_setup || true) && \
         exec gunicorn apis.wsgi:application --bind 0.0.0.0:$PORT --workers \$WEB_CONCURRENCY \
         --worker-class gthread --threads \$GUNICORN_THREADS --worker-tmp-dir /dev/shm --timeout 60 \
-        --graceful-timeout 30 --keep-alive 0 --preload --max-requests 1000 --max-requests-jitter 100" >/dev/null
+        --graceful-timeout 30 --keep-alive 0 --preload --max-requests \$GUNICORN_MAX_REQUESTS \
+        --max-requests-jitter \$GUNICORN_MAX_REQUESTS_JITTER" >/dev/null
     echo "waiting for http://127.0.0.1:$PORT/api/v2/health/ ..." >&2
     i=0
     until curl -fsS "http://127.0.0.1:$PORT/api/v2/health/" >/dev/null 2>&1; do
       i=$((i + 1)); [ "$i" -lt 240 ] || { docker logs --tail 40 "$NAME" >&2; echo "stack.sh: api did not come up" >&2; exit 1; }
       sleep 2
     done
+    if [ -n "${LOADTEST_REALTIME:-}" ]; then
+      # genos-sockets: the production start command (`python app.py`), the API's address on loopback,
+      # connection limits lifted (0), capped like production.
+      # shellcheck disable=SC2086
+      docker run -d --name "$SOCKETS_NAME" --network "container:$PG_NAME" $RT_LIMITS -v "$SOCKETS_SRC":/app \
+        -v "$SYNC":/usr/local/bin/dev-sync-deps.sh:ro -w /app -e PORT="$SOCKETS_PORT" \
+        -e DJANGO_BASEURL="http://127.0.0.1:$PORT/api/v2" -e FLASK_SECRET_KEY=loadtest-flask-secret \
+        -e CORS_ORIGINS="http://loadtest.invalid,http://$PG_NAME:$SOCKETS_PORT,http://127.0.0.1:$SOCKETS_PORT" \
+        -e SOCKETS_INTERNAL_SECRET="$SOCKETS_SECRET" \
+        -e SOCKETS_MAX_CONNECTIONS_PER_USER=0 -e SOCKETS_MAX_CONNECTIONS_PER_IP=0 -e PYTHONDONTWRITEBYTECODE=1 \
+        "$SOCKETS_IMAGE" sh -c "/usr/local/bin/dev-sync-deps.sh && exec python app.py" >/dev/null
+      # genos-collab: Postgres is the scratch one (loopback, no TLS); the JWT secret is the API's value
+      # under collab's own name.
+      # shellcheck disable=SC2086
+      docker run -d --name "$COLLAB_NAME" --network "container:$PG_NAME" $RT_LIMITS -v "$COLLAB_SRC":/src:ro \
+        -w /app -e PORT="$COLLAB_PORT" -e JWT_SECRET="$JWT_KEY" -e DJANGO_BASE_URL="http://127.0.0.1:$PORT/api/v2" \
+        -e COLLAB_INTERNAL_SECRET="$COLLAB_SECRET" -e PG_HOST=127.0.0.1 -e PG_SSLMODE=disable -e PG_PORT=5432 \
+        -e PG_DATABASE=loadtest -e PG_USER=postgres -e PG_PASSWORD=postgres -e COLLAB_CONNECTS_PER_MINUTE=0 \
+        node:22-slim sh -c "cp -r /src/. /app/ && npm install --no-audit --no-fund >&2 && exec node server.js" >/dev/null
+      i=0
+      until curl -fsS "http://127.0.0.1:$SOCKETS_PORT/health" >/dev/null 2>&1; do
+        i=$((i + 1)); [ "$i" -lt 120 ] || { docker logs --tail 30 "$SOCKETS_NAME" >&2; echo "stack.sh: sockets did not come up" >&2; exit 1; }
+        sleep 2
+      done
+      i=0
+      until curl -s -o /dev/null "http://127.0.0.1:$COLLAB_PORT/" 2>/dev/null; do
+        i=$((i + 1)); [ "$i" -lt 120 ] || { docker logs --tail 30 "$COLLAB_NAME" >&2; echo "stack.sh: collab did not come up" >&2; exit 1; }
+        sleep 2
+      done
+      echo "realtime: sockets http://127.0.0.1:$SOCKETS_PORT, collab ws://127.0.0.1:$COLLAB_PORT (from $NET: http://$PG_NAME:$SOCKETS_PORT, ws://$PG_NAME:$COLLAB_PORT)"
+    fi
     echo "up: http://127.0.0.1:$PORT (containers $NAME + $PG_NAME; from containers on $NET: http://$PG_NAME:$PORT)"
     ;;
   seed)
     mkdir -p "$OUT"
     # shellcheck disable=SC2086
     docker run --rm --network "container:$PG_NAME" -v "$API_SRC":/app -v "$SYNC":/usr/local/bin/dev-sync-deps.sh:ro \
-      -v "$HERE":/loadtest:ro -v "$OUT":/out -w /app $ENVARGS -e DJANGO_DEBUG=true -e OPENSEARCH_USE_SSL=false -e OPENSEARCH_USERNAME= -e OPENSEARCH_PASSWORD= -e LOADTEST_SEED_OUT=/out/seed.json "$IMAGE" \
+      -v "$HERE":/loadtest:ro -v "$OUT":/out -w /app $ENVARGS -e DJANGO_DEBUG=true -e OPENSEARCH_USE_SSL=false -e OPENSEARCH_USERNAME= -e OPENSEARCH_PASSWORD= -e LOADTEST_SEED_OUT=/out/seed.json \
+      -e LOADTEST_USERS="${LOADTEST_USERS:-50}" -e LOADTEST_TASKS="${LOADTEST_TASKS:-300}" \
+      -e LOADTEST_CHANNELS="${LOADTEST_CHANNELS:-1}" -e LOADTEST_CHANNEL_MEMBERS="${LOADTEST_CHANNEL_MEMBERS:-10}" \
+      -e LOADTEST_MESSAGES="${LOADTEST_MESSAGES:-0}" "$IMAGE" \
       sh -c "/usr/local/bin/dev-sync-deps.sh >&2 && python manage.py shell -c \"exec(open('/loadtest/seed.py').read())\""
     ;;
   down)
-    docker rm -f "$NAME" "$PG_NAME" >/dev/null 2>&1 || true
+    docker rm -f "$NAME" "$PG_NAME" "$SOCKETS_NAME" "$COLLAB_NAME" >/dev/null 2>&1 || true
     docker exec genos-opensearch curl -s -X DELETE "localhost:9200/loadtest_chunks" >/dev/null 2>&1 || true
     docker exec genos-redis redis-cli -n 7 flushdb >/dev/null 2>&1 || true
     echo "down"
     ;;
-  logs) docker logs --tail "${2:-100}" "$NAME" ;;
+  logs) docker logs --tail "${2:-100}" "${3:-$NAME}" ;;
+  stats) docker stats --no-stream "$NAME" "$SOCKETS_NAME" "$COLLAB_NAME" "$PG_NAME" 2>/dev/null ;;
   *) sed -n '2,/^set -e/{/^set -e/!p;}' "$0"; exit 2 ;;
 esac
