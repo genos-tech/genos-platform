@@ -20,6 +20,13 @@ from django.db import connection
 
 N_USERS = int(os.environ.get("LOADTEST_USERS", "50"))
 N_TASKS = int(os.environ.get("LOADTEST_TASKS", "300"))
+# MIP-2736: a realistic workspace. Defaults keep the MIP-632 shape (one channel of everyone, no history).
+# `LOADTEST_CHANNELS` group channels in all (channel 0 holds every user, the others a random
+# `LOADTEST_CHANNEL_MEMBERS` of them), each with `LOADTEST_MESSAGES` messages of history. A user's chats are
+# what a reload and a socket reconnect have to sync, so 5 / 20 / 100 per user is the lever.
+N_CHANNELS = int(os.environ.get("LOADTEST_CHANNELS", "1"))
+CHANNEL_MEMBERS = int(os.environ.get("LOADTEST_CHANNEL_MEMBERS", "10"))
+N_MESSAGES = int(os.environ.get("LOADTEST_MESSAGES", "0"))
 OUT = os.environ.get("LOADTEST_SEED_OUT", "/out/seed.json")
 PASSWORD = os.environ.get("LOADTEST_PASSWORD", "loadtest-Passw0rd!")
 
@@ -33,7 +40,15 @@ if "loadtest" not in str(db["NAME"]) or str(db["HOST"]) not in {
     sys.exit(f"seed.py: refusing to seed database {db['NAME']!r} on host {db['HOST']!r}")
 
 from django.contrib.auth import get_user_model  # noqa: E402
-from origin.models.chat.unified_models import Channel, ChannelKind, ChannelMember  # noqa: E402
+import random  # noqa: E402
+import uuid  # noqa: E402
+
+from origin.models.chat.unified_models import (  # noqa: E402
+    Channel,
+    ChannelKind,
+    ChannelMember,
+    Message,
+)
 from origin.models.common.team_models import TeamMaster, TeamMembers  # noqa: E402
 from origin.models.project.prj_models import ProjectMaster, ProjectMembers  # noqa: E402
 from origin.models.task.task_models import TaskMaster  # noqa: E402
@@ -86,6 +101,48 @@ for i in range(existing, N_TASKS):
         reporter=owner,
     )
 
+# More channels, with history (MIP-2736). Deterministic (seeded), so two runs build the same workspace.
+rng = random.Random(2736)
+channels = [channel]
+for k in range(1, N_CHANNELS):
+    extra = Channel.objects.filter(team=team, title=f"loadtest-chat-{k}").first()
+    if extra is None:
+        extra = Channel.objects.create(
+            team=team, kind=ChannelKind.GM, title=f"loadtest-chat-{k}", owner=owner
+        )
+    members = {owner.id, *(u.id for u in rng.sample(users, min(CHANNEL_MEMBERS, len(users))))}
+    for u in users:
+        if u.id in members:
+            ChannelMember.objects.get_or_create(
+                channel=extra, user=u, defaults={"role": "owner" if u == owner else "member"}
+            )
+    channels.append(extra)
+if N_MESSAGES:
+    for ch in channels:
+        have = Message.objects.filter(channel=ch).count()
+        sender_pool = [m.user for m in ChannelMember.objects.filter(channel=ch).select_related("user")]
+        batch = [
+            Message(
+                id=uuid.uuid4(),
+                channel=ch,
+                sender=sender_pool[i % len(sender_pool)],
+                seq=i + 1,
+                body=[{"type": "paragraph", "content": [{"type": "text", "text": f"history {i}"}]}],
+                body_text=f"history {i}",
+            )
+            for i in range(have, N_MESSAGES)
+        ]
+        Message.objects.bulk_create(batch, batch_size=500)
+channel_ids_by_user = {
+    str(u.id): [
+        str(c)
+        for c in ChannelMember.objects.filter(user=u, channel__team=team).values_list(
+            "channel_id", flat=True
+        )
+    ]
+    for u in users
+}
+
 task_ids = list(TaskMaster.objects.filter(project=project).values_list("task_id", flat=True))
 
 # Search needs documents. The real indexer embeds every chunk through a paid provider, so write the
@@ -129,7 +186,9 @@ payload = {
     "users": [
         {
             "email": f"loadtest-user-{i}@loadtest.invalid",
+            "user_id": str(u.id),
             "access": str(RefreshToken.for_user(u).access_token),
+            "channel_ids": channel_ids_by_user[str(u.id)],
         }
         for i, u in enumerate(users)
     ],
@@ -140,5 +199,5 @@ with open(OUT, "w") as fh:
     json.dump(payload, fh)
 print(
     f"seed.py: {len(users)} users, {len(task_ids)} tasks, team {team.team_id}, "
-    f"channel {channel.id} -> {OUT} (db {connection.settings_dict['NAME']})"
+    f"{len(channels)} channels x {N_MESSAGES} messages, channel {channel.id} -> {OUT} (db {connection.settings_dict['NAME']})"
 )
