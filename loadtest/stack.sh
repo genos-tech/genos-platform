@@ -7,6 +7,9 @@
 #                             LOADTEST_MESSAGES=0: a production-like set is 100 / 3000 / 20 / 10 / 200)
 #   loadtest/stack.sh down    remove the API and its Postgres, drop its index and Redis database
 #   loadtest/stack.sh logs [n] [container]
+#   loadtest/stack.sh delay <ms>   add <ms> of ONE-WAY delay on the stack's loopback (DB round trip = 2 x ms): production's
+#                             database is another service, about 16 ms a query (MIP-904), against about 0.5 ms here.
+#                             Apply it AFTER `seed` (the seed makes thousands of queries). `delay 0` removes it.
 #   loadtest/stack.sh stats   CPU / memory of the stack's containers (a snapshot)
 #
 # What it starts, and why it differs from `docker compose up`:
@@ -191,6 +194,19 @@ case "${1:-}" in
     echo "down"
     ;;
   logs) docker logs --tail "${2:-100}" "${3:-$NAME}" ;;
+  delay)
+    # One tc rule on the loopback of the shared network namespace: the API reaches Postgres (and sockets and
+    # collab reach the API) on 127.0.0.1, so every one of those hops waits. Redis and OpenSearch are other
+    # containers and are not delayed. Needs NET_ADMIN, so it runs in a throwaway container.
+    ms="${2:?usage: stack.sh delay <ms>}"
+    if [ "$ms" = "0" ]; then
+      docker run --rm --net "container:$PG_NAME" --cap-add NET_ADMIN alpine:3.20 sh -c 'apk add -q iproute2 >/dev/null && tc qdisc del dev lo root 2>/dev/null; true'
+      echo "delay removed"
+    else
+      docker run --rm --net "container:$PG_NAME" --cap-add NET_ADMIN alpine:3.20 sh -c "apk add -q iproute2 >/dev/null && tc qdisc del dev lo root 2>/dev/null; tc qdisc add dev lo root netem delay ${ms}ms"
+      echo "loopback delay ${ms} ms one way (a database query now costs about $((ms * 2)) ms more)"
+    fi
+    ;;
   stats) docker stats --no-stream "$NAME" "$SOCKETS_NAME" "$COLLAB_NAME" "$PG_NAME" 2>/dev/null ;;
   *) sed -n '2,/^set -e/{/^set -e/!p;}' "$0"; exit 2 ;;
 esac
