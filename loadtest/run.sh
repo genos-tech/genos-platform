@@ -3,7 +3,8 @@
 #
 #   loadtest/run.sh <name> <users> <spawn-rate/s> <duration>      e.g.  loadtest/run.sh baseline 20 5 3m
 #
-# Writes out/<name>_stats.csv (p50/p95/p99 per endpoint), out/<name>_failures.csv, out/<name>.html.
+# Writes out/<name>_stats.csv (p50/p95/p99 per endpoint), out/<name>_stats_history.csv (one row per 2 s: users,
+# req/s, percentiles: where throughput stops growing), out/<name>_failures.csv, out/<name>.html.
 # Start the stack first: `loadtest/stack.sh up && loadtest/stack.sh seed`.
 # Env: LOADTEST_HOST (default http://genos-loadtest-pg:18890, the scratch API as seen from the compose
 # network), LOADTEST_SEARCH_WEIGHT (0 turns search off, needed with LOADTEST_PROD_MODE=1).
@@ -42,5 +43,5 @@ docker run --rm --network "$NET" -v "$HERE":/loadtest -e LOADTEST_SEARCH_WEIGHT=
   -e LOADTEST_SPIKE_AT -e LOADTEST_SPIKE_RAMP -e LOADTEST_SPIKE_HOLD -e LOADTEST_SPIKE_AFTER \
   -e LOADTEST_SOAK_USERS -e LOADTEST_SOAK_RAMP -e LOADTEST_SOCKETS_URL -e LOADTEST_SOCKET_SEND_EVERY_S \
   genos-loadtest-locust:2.47.0-ws1 -f "$FILES" --headless --host "$HOST" \
-  -u "$USERS" -r "$RATE" -t "$TIME" --csv "/loadtest/out/$NAME" --html "/loadtest/out/$NAME.html" \
+  -u "$USERS" -r "$RATE" -t "$TIME" --csv "/loadtest/out/$NAME" --csv-full-history --html "/loadtest/out/$NAME.html" \
   --only-summary ${LOADTEST_CLASSES:-Member SignIn}
