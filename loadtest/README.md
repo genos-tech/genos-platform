@@ -5,7 +5,7 @@ Locust load tests for `genos-api`, `genos-sockets` and `genos-collab`, against a
 credentials).
 
 ```
-LOADTEST_REALTIME=1 ./stack.sh up     # API 0.5 vCPU / 1 GB + sockets + collab 0.5 vCPU / 500 MB, own Postgres
+LOADTEST_REALTIME=1 ./stack.sh up     # API 1 vCPU / 1 GB + sockets + collab 0.5 vCPU / 500 MB, own Postgres
 LOADTEST_USERS=100 LOADTEST_TASKS=3000 LOADTEST_CHANNELS=20 LOADTEST_MESSAGES=200 ./stack.sh seed
 LOADTEST_CLASSES=PageOpen ./run.sh open 20 5 3m        # name, users, spawn rate, duration
 ./collab.sh --docs 20 --editors 2 --size 10240 --edit-every 2000 --hold 60
