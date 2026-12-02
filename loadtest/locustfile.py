@@ -301,6 +301,17 @@ class WebSocketUser(_Journey, HttpUser):
     # Not `host`: Locust overwrites that with --host (the API) on every instance.
     sockets_url = os.environ.get("LOADTEST_SOCKETS_URL", "http://genos-loadtest-pg:18889")
 
+    @staticmethod
+    def _since_query() -> str:
+        """`&since=<ISO instant>` for a reconnect (LOADTEST_WS_SINCE_S seconds ago), else nothing."""
+        raw = os.environ.get("LOADTEST_WS_SINCE_S", "")
+        if raw == "":
+            return ""
+        from datetime import datetime, timedelta, timezone  # noqa: PLC0415
+
+        at = datetime.now(timezone.utc) - timedelta(seconds=float(raw))
+        return "&since=" + urllib.parse.quote(at.isoformat())
+
     def on_start(self):
         import socketio  # noqa: PLC0415 - only this class needs it
 
@@ -319,7 +330,9 @@ class WebSocketUser(_Journey, HttpUser):
             try:
                 sio.connect(
                     # The `userId` / `teamId` query and the raw token header, as the web client sends them.
-                    f"{self.sockets_url}/?userId={self.user['user_id']}&teamId={self.team_id}",
+                    # With LOADTEST_WS_SINCE_S set, a `since` as the web client sends on a RECONNECT (that many
+                    # seconds ago; 0 = now, i.e. nothing missed): the server then replays 2 calls per channel.
+                    f"{self.sockets_url}/?userId={self.user['user_id']}&teamId={self.team_id}{self._since_query()}",
                     namespaces=[ns],
                     # The sockets service checks the Origin like a browser's (stack.sh allows this client's own).
                     headers={"Authorization": self.user["access"]},
