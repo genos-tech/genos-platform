@@ -33,7 +33,7 @@
 #   production (search fails fast: run the scenarios with LOADTEST_SEARCH_WEIGHT=0).
 #
 # PRODUCTION SIZE (MIP-2736). The API container is capped at what Railway gives backend-django
-# (LOADTEST_API_CPUS=0.5, LOADTEST_API_MEM=1g) and recycles a worker every 300-400 requests like the
+# (LOADTEST_API_CPUS=1 since 2026-12-01, LOADTEST_API_MEM=1g) and recycles a worker every 300-400 requests like the
 # Dockerfile (GUNICORN_MAX_REQUESTS=300, GUNICORN_MAX_REQUESTS_JITTER=100). Set LOADTEST_API_CPUS=0 or
 # LOADTEST_API_MEM=0 for an uncapped container (the MIP-632 baseline was uncapped, on a 31-core host, so
 # its numbers are NOT what production would do). WEB_CONCURRENCY / GUNICORN_THREADS pick the layout
@@ -82,7 +82,7 @@ limits() { # cpus mem
   [ "$2" = "0" ] || l="$l --memory $2 --memory-swap $2"
   echo "$l"
 }
-API_LIMITS="$(limits "${LOADTEST_API_CPUS:-0.5}" "${LOADTEST_API_MEM:-1g}")"
+API_LIMITS="$(limits "${LOADTEST_API_CPUS:-1}" "${LOADTEST_API_MEM:-1g}")"
 RT_LIMITS="$(limits "${LOADTEST_RT_CPUS:-0.5}" "${LOADTEST_RT_MEM:-500m}")"
 if [ -n "${LOADTEST_REALTIME:-}" ]; then
   RT_ENV="-e SOCKETS_INTERNAL_URL=http://127.0.0.1:$SOCKETS_PORT -e SOCKETS_INTERNAL_SECRET=$SOCKETS_SECRET \
