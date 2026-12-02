@@ -25,4 +25,5 @@ Runbook, why Locust, what each user class sends, and the numbers:
 | `shape_spike.py`, `shape_soak.py` | load shapes, loaded only with `LOADTEST_SHAPE=Spike` / `Soak` |
 | `collab-load.mjs`, `collab.sh` | Hocuspocus clients: open N documents with M editors, time connect/sync and propagation |
 | `run.sh` | runs Locust headless in a pinned container (`LOADTEST_CLASSES` picks the users) |
+| `layouts.sh` | one gunicorn layout (workers x threads, optional DB delay, recycle limit) end to end: stack up, seed, ramp, with CPU and memory samples (MIP-2732) |
 | `Dockerfile` | `locust==2.47.0` + `python-socketio` |
