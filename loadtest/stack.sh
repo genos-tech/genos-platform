@@ -82,8 +82,14 @@ limits() { # cpus mem
   [ "$2" = "0" ] || l="$l --memory $2 --memory-swap $2"
   echo "$l"
 }
-API_LIMITS="$(limits "${LOADTEST_API_CPUS:-1}" "${LOADTEST_API_MEM:-1g}")"
+# Optional core pinning (MIP-636): "--cpuset-cpus LIST" when the variable is set, so the services under test and the
+# load generator do not share cores with each other or with other work on the host.
+cpuset() { [ -z "$1" ] || echo "--cpuset-cpus $1"; }
+API_LIMITS="$(limits "${LOADTEST_API_CPUS:-1}" "${LOADTEST_API_MEM:-1g}") $(cpuset "${LOADTEST_API_CPUSET:-}")"
 RT_LIMITS="$(limits "${LOADTEST_RT_CPUS:-0.5}" "${LOADTEST_RT_MEM:-500m}")"
+SOCKETS_LIMITS="$RT_LIMITS $(cpuset "${LOADTEST_SOCKETS_CPUSET:-}")"
+COLLAB_LIMITS="$RT_LIMITS $(cpuset "${LOADTEST_COLLAB_CPUSET:-}")"
+PG_LIMITS="$(cpuset "${LOADTEST_PG_CPUSET:-}")"
 if [ -n "${LOADTEST_REALTIME:-}" ]; then
   RT_ENV="-e SOCKETS_INTERNAL_URL=http://127.0.0.1:$SOCKETS_PORT -e SOCKETS_INTERNAL_SECRET=$SOCKETS_SECRET \
     -e COLLAB_INTERNAL_URL=http://127.0.0.1:$COLLAB_PORT -e COLLAB_INTERNAL_SECRET=$COLLAB_SECRET"
@@ -109,14 +115,15 @@ ENVARGS="--env-file $DOCKER_DIR/test.env \
   -e REDIS_URL=redis://redis:6379/7 \
   -e OPENSEARCH_HOST=opensearch -e OPENSEARCH_INDEX=loadtest_chunks \
   -e CORS_ALLOWED_ORIGINS=http://loadtest.invalid -e ACCESS_TOKEN_LIFETIME_MINUTES=480 \
-  $RT_ENV -e PYTHONDONTWRITEBYTECODE=1"
+  $RT_ENV -e PYTHONDONTWRITEBYTECODE=1 ${LOADTEST_API_EXTRA_ENV:-}"
 
 case "${1:-}" in
   up)
-    (cd "$DOCKER_DIR" && docker compose up -d --wait redis opensearch >&2)
+    # LOADTEST_SKIP_COMPOSE=1: redis and opensearch are already reachable under those names on $NET (your own).
+    [ -n "${LOADTEST_SKIP_COMPOSE:-}" ] || (cd "$DOCKER_DIR" && docker compose up -d --wait redis opensearch >&2)
     docker rm -f "$NAME" "$PG_NAME" "$SOCKETS_NAME" "$COLLAB_NAME" >/dev/null 2>&1 || true
     # shellcheck disable=SC2086
-    docker run -d --name "$PG_NAME" --network "$NET" -p "127.0.0.1:$PORT:$PORT" $RT_PORTS \
+    docker run -d --name "$PG_NAME" --network "$NET" $PG_LIMITS -p "127.0.0.1:$PORT:$PORT" $RT_PORTS \
       --tmpfs /var/lib/postgresql/data:size=2g -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=loadtest \
       postgres:15-trixie postgres -c listen_addresses=127.0.0.1 -c fsync=off \
       -c synchronous_commit=off -c full_page_writes=off -c max_connections=200 >/dev/null
@@ -148,7 +155,7 @@ case "${1:-}" in
       # genos-sockets: the production start command (`python app.py`), the API's address on loopback,
       # connection limits lifted (0), capped like production.
       # shellcheck disable=SC2086
-      docker run -d --name "$SOCKETS_NAME" --network "container:$PG_NAME" $RT_LIMITS -v "$SOCKETS_SRC":/app \
+      docker run -d --name "$SOCKETS_NAME" --network "container:$PG_NAME" $SOCKETS_LIMITS -v "$SOCKETS_SRC":/app \
         -v "$SYNC":/usr/local/bin/dev-sync-deps.sh:ro -w /app -e PORT="$SOCKETS_PORT" \
         -e DJANGO_BASEURL="http://127.0.0.1:$PORT/api/v2" -e FLASK_SECRET_KEY=loadtest-flask-secret \
         -e CORS_ORIGINS="http://loadtest.invalid,http://$PG_NAME:$SOCKETS_PORT,http://127.0.0.1:$SOCKETS_PORT" \
@@ -158,7 +165,7 @@ case "${1:-}" in
       # genos-collab: Postgres is the scratch one (loopback, no TLS); the JWT secret is the API's value
       # under collab's own name.
       # shellcheck disable=SC2086
-      docker run -d --name "$COLLAB_NAME" --network "container:$PG_NAME" $RT_LIMITS -v "$COLLAB_SRC":/src:ro \
+      docker run -d --name "$COLLAB_NAME" --network "container:$PG_NAME" $COLLAB_LIMITS -v "$COLLAB_SRC":/src:ro \
         -w /app -e PORT="$COLLAB_PORT" -e JWT_SECRET="$JWT_KEY" -e DJANGO_BASE_URL="http://127.0.0.1:$PORT/api/v2" \
         -e COLLAB_INTERNAL_SECRET="$COLLAB_SECRET" -e PG_HOST=127.0.0.1 -e PG_SSLMODE=disable -e PG_PORT=5432 \
         -e PG_DATABASE=loadtest -e PG_USER=postgres -e PG_PASSWORD=postgres -e COLLAB_CONNECTS_PER_MINUTE=0 \
@@ -184,13 +191,14 @@ case "${1:-}" in
       -v "$HERE":/loadtest:ro -v "$OUT":/out -w /app $ENVARGS -e DJANGO_DEBUG=true -e OPENSEARCH_USE_SSL=false -e OPENSEARCH_USERNAME= -e OPENSEARCH_PASSWORD= -e LOADTEST_SEED_OUT=/out/seed.json \
       -e LOADTEST_USERS="${LOADTEST_USERS:-50}" -e LOADTEST_TASKS="${LOADTEST_TASKS:-300}" \
       -e LOADTEST_CHANNELS="${LOADTEST_CHANNELS:-1}" -e LOADTEST_CHANNEL_MEMBERS="${LOADTEST_CHANNEL_MEMBERS:-10}" \
-      -e LOADTEST_MESSAGES="${LOADTEST_MESSAGES:-0}" "$IMAGE" \
+      -e LOADTEST_MESSAGES="${LOADTEST_MESSAGES:-0}" -e LOADTEST_SEED_VECTORS="${LOADTEST_SEED_VECTORS:-}" \
+      -e LOADTEST_SEARCH_DOCS="${LOADTEST_SEARCH_DOCS:-0}" "$IMAGE" \
       sh -c "/usr/local/bin/dev-sync-deps.sh >&2 && python manage.py shell -c \"exec(open('/loadtest/seed.py').read())\""
     ;;
   down)
     docker rm -f "$NAME" "$PG_NAME" "$SOCKETS_NAME" "$COLLAB_NAME" >/dev/null 2>&1 || true
-    docker exec genos-opensearch curl -s -X DELETE "localhost:9200/loadtest_chunks" >/dev/null 2>&1 || true
-    docker exec genos-redis redis-cli -n 7 flushdb >/dev/null 2>&1 || true
+    docker exec "${LOADTEST_OPENSEARCH_CONTAINER:-genos-opensearch}" curl -s -X DELETE "localhost:9200/loadtest_chunks" >/dev/null 2>&1 || true
+    docker exec "${LOADTEST_REDIS_CONTAINER:-genos-redis}" redis-cli -n 7 flushdb >/dev/null 2>&1 || true
     echo "down"
     ;;
   logs) docker logs --tail "${2:-100}" "${3:-$NAME}" ;;

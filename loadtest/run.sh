@@ -25,8 +25,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ $# -eq 4 ] || { sed -n '2,/^set -e/{/^set -e/!p;}' "$0"; exit 2; }
 NAME="$1"; USERS="$2"; RATE="$3"; TIME="$4"
 NET="${DT_NETWORK:-docker_default}"
-HOST="${LOADTEST_HOST:-http://genos-loadtest-pg:${LOADTEST_PORT:-18890}}"
-[ -f "$HERE/out/seed.json" ] || { echo "run.sh: no out/seed.json, run stack.sh seed first" >&2; exit 1; }
+HOST="${LOADTEST_HOST:-http://${LOADTEST_PG_CONTAINER:-genos-loadtest-pg}:${LOADTEST_PORT:-18890}}"
+OUT="${LOADTEST_OUT:-$HERE/out}"  # where seed.json is read and results are written (stack.sh seed writes there too)
+[ -f "$OUT/seed.json" ] || { echo "run.sh: no out/seed.json, run stack.sh seed first" >&2; exit 1; }
 docker image inspect genos-loadtest-locust:2.47.0-ws1 >/dev/null 2>&1 \
   || docker build -q -t genos-loadtest-locust:2.47.0-ws1 "$HERE" >&2
 FILES=/loadtest/locustfile.py
@@ -37,11 +38,18 @@ if [ -n "${LOADTEST_SHAPE:-}" ]; then
     *) echo "run.sh: LOADTEST_SHAPE must be Spike or Soak" >&2; exit 2 ;;
   esac
 fi
+# Every LOADTEST_* variable reaches the Locust container (the user classes read their own knobs).
+ENVS=$(env | sed -n 's/^\(LOADTEST_[A-Z0-9_]*\)=.*/-e \1/p' | tr '\n' ' ')
+# LOADTEST_GEN_CPUSET pins the load generator to its own cores (MIP-636); LOADTEST_GEN_PROCESSES > 1 runs Locust
+# with that many worker processes (one core each), for thousands of websocket users. Fan-out timing
+# ("send -> a listener") only counts listeners in the sender's process, so keep it at 1 for that.
+PIN=""; [ -z "${LOADTEST_GEN_CPUSET:-}" ] || PIN="--cpuset-cpus $LOADTEST_GEN_CPUSET"
+# LOADTEST_RESET_STATS=1: Locust drops what it measured while spawning (connect bursts) and reports steady state.
+RESET=""; [ -z "${LOADTEST_RESET_STATS:-}" ] || RESET="--reset-stats"
+PROCS=""; [ "${LOADTEST_GEN_PROCESSES:-1}" = "1" ] || PROCS="--processes $LOADTEST_GEN_PROCESSES"
 # shellcheck disable=SC2086
-docker run --rm --network "$NET" -v "$HERE":/loadtest -e LOADTEST_SEARCH_WEIGHT="${LOADTEST_SEARCH_WEIGHT:-2}" \
-  -e LOADTEST_ROUTE -e LOADTEST_OPEN_EVERY_S -e LOADTEST_RENEW_EVERY_S -e LOADTEST_BASE -e LOADTEST_SPIKE_USERS \
-  -e LOADTEST_SPIKE_AT -e LOADTEST_SPIKE_RAMP -e LOADTEST_SPIKE_HOLD -e LOADTEST_SPIKE_AFTER \
-  -e LOADTEST_SOAK_USERS -e LOADTEST_SOAK_RAMP -e LOADTEST_SOCKETS_URL -e LOADTEST_SOCKET_SEND_EVERY_S -e LOADTEST_WS_SINCE_S \
-  genos-loadtest-locust:2.47.0-ws1 -f "$FILES" --headless --host "$HOST" \
-  -u "$USERS" -r "$RATE" -t "$TIME" --csv "/loadtest/out/$NAME" --csv-full-history --html "/loadtest/out/$NAME.html" \
+docker run --rm --network "$NET" $PIN ${LOADTEST_GEN_NAME:+--name $LOADTEST_GEN_NAME} -v "$HERE":/loadtest -v "$OUT":/out -e LOADTEST_SEED=/out/seed.json -e LOADTEST_SEARCH_WEIGHT="${LOADTEST_SEARCH_WEIGHT:-2}" \
+  -e LOADTEST_SOCKETS_URL="${LOADTEST_SOCKETS_URL:-http://${LOADTEST_PG_CONTAINER:-genos-loadtest-pg}:${LOADTEST_SOCKETS_PORT:-18889}}" \
+  $ENVS genos-loadtest-locust:2.47.0-ws1 -f "$FILES" --headless --host "$HOST" $PROCS $RESET \
+  -u "$USERS" -r "$RATE" -t "$TIME" --csv "/out/$NAME" --csv-full-history --html "/out/$NAME.html" \
   --only-summary ${LOADTEST_CLASSES:-Member SignIn}
