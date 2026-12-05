@@ -44,6 +44,28 @@ The full-file `railway config plan` is now clean apart from four apparently cosm
 collab, frontend and django applies;
 do not apply for those, because an apply redeploys all four services.
 
+## Volume backups (MIP-2769): check before every apply
+
+"0 to destroy" does not cover settings. Until 2026-12-05 a plan from `main` held
+`backend-django volumeAttachments.backend-django-volume.backupSchedules
+(["DAILY","WEEKLY"] -> null)`: an apply would have switched off the uploads
+volume's backups (turned on in MIP-1976).
+
+The SDK has no option for them: `volumeMounts` with a `volume()` node copies only
+the volume, the path and the volume config (3.16.0 and 3.20.3), although its graph
+type has `backupSchedules`. `railway.ts` therefore sets the field on the built
+`backend-django` node. Keep that line, and after any SDK upgrade plan again.
+A schedule changed in the dashboard must be copied here, or the next apply undoes it.
+
+```bash
+node tools/railway-plan-guard/check.mjs   # read-only; exit 1 = do not apply
+```
+
+It fails on any delete or backup change. CI cannot plan (no Railway login), so its
+test only checks that the line is still in `railway.ts`. To raise with Railway: add
+a `backupSchedules` option to the `volume()` mount, and count a removed backup
+schedule as destructive in `plan`.
+
 ## Never apply a trimmed copy of this file
 
 The partial `web` removes every service it omits. Before the cutovers a copy
