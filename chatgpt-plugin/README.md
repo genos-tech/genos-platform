@@ -17,7 +17,7 @@ launch-plan seed; the paste-ready package note on MIP-1108 matches this file.
 | --- | --- |
 | `plugin.json` | Root manifest, Agent Plugins format. Listing, review cases and release notes sit under `extensions.com.openai`. |
 | `mcp.json` | The one remote server (`streamable-http`) and its OAuth declaration under `extensions["com.openai"].auth` in the server entry. |
-| `stage_skills.py` | Copies the 15 general skills from genos-docs into `skills/`, generates `genos-rules` from the core-rules block, rewrites `/genos:<name>` to "the <name> skill", and fails on Claude-only wording or on a tool that is not on the core endpoint. |
+| `stage_skills.py` | Copies the 15 general skills (the `SKILLS` list) from genos-docs into `skills/`, generates `genos-rules` from the core-rules block, rewrites `/genos:<name>` to "the <name> skill", and fails on Claude-only wording or on a tool that is not on the core endpoint. |
 | `overrides/setup/` | The ChatGPT version of `setup` (the Claude one is about Claude's memory files). |
 | `build-zip.sh` | Validates both files against the limits in OpenAI's docs, copies the icon in, and writes the ZIP to `dist/` (ignored by git). |
 

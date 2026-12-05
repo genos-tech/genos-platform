@@ -3,7 +3,7 @@
 
     stage_skills.py <genos-docs> <genos-api> <chatgpt-plugin> <stage>
 
-One source: the 15 general skills are copied from genos-docs
+One source: the general skills named in `SKILLS` are copied from genos-docs
 `plugins/genos-claude-plugin/skills/` and the rules skill is generated from the marked block in
 genos-docs `skills/rules/genos.md`. Three changes are made on the way, none by hand:
 
@@ -24,8 +24,25 @@ import shutil
 import sys
 from pathlib import Path
 
-# The number of general skills the listing text states. Change both together.
-GENERAL_SKILLS = 15
+# What goes in the listing (Ken, 2026-12-05: the 15 general skills, no role packs). A skill added to
+# genos-docs later is left out until it is listed here: a skills change needs a new ZIP and review.
+SKILLS = (
+    "catchup",
+    "comments-waiting-on-me",
+    "create-task",
+    "dashboard-page",
+    "handoff",
+    "html-page",
+    "meeting-notes",
+    "plan-project",
+    "record-decision",
+    "setup",
+    "tidy-board",
+    "triage",
+    "unread-summary",
+    "weekly-review",
+    "wrapup",
+)
 
 OPTIONAL = {
     ("dashboard-page", "get_my_throughput"),
@@ -90,11 +107,13 @@ def problems(skills: Path, catalog: set[str], core: set[str]) -> list[str]:
 
 def main(docs: Path, api: Path, plugin: Path, stage: Path) -> None:
     source = docs / "plugins/genos-claude-plugin/skills"
-    names = sorted(p.parent.name for p in source.glob("*/SKILL.md"))
-    if len(names) != GENERAL_SKILLS:
-        raise SystemExit(f"expected {GENERAL_SKILLS} general skills in {source}, found {len(names)}")
+    present = {p.parent.name for p in source.glob("*/SKILL.md")}
+    if missing := sorted(set(SKILLS) - present):
+        raise SystemExit(f"skills missing from {source}: {', '.join(missing)}")
+    if extra := sorted(present - set(SKILLS)):
+        print(f"not in the listing: {', '.join(extra)}")
     out = stage / "skills"
-    for name in names:
+    for name in SKILLS:
         override = plugin / "overrides" / name
         shutil.copytree(override if override.is_dir() else source / name, out / name)
     (out / "genos-rules").mkdir()
@@ -104,7 +123,7 @@ def main(docs: Path, api: Path, plugin: Path, stage: Path) -> None:
     catalog, core = catalog_and_core(api)
     if found := problems(out, catalog, core):
         raise SystemExit("\n".join(found))
-    print(f"skills staged: {len(names)} general + genos-rules")
+    print(f"skills staged: {len(SKILLS)} general + genos-rules")
 
 
 if __name__ == "__main__":
