@@ -20,14 +20,14 @@ Runbook, why Locust, what each user class sends, and the numbers:
 | --- | --- |
 | `stack.sh` | starts/stops the scratch stack (gunicorn as in production, capped like Railway; with `LOADTEST_REALTIME=1` also sockets and collab); seeds it |
 | `seed.py` | run by `stack.sh seed`: users, team, project, tasks, channels with message history, search documents, tokens |
-| `locustfile.py` | users: `Member` (single endpoints), `PageOpen`, `IdleTab`, `TokenRenewal` (browser journeys), `WebSocketUser`, `SearchTyper` (Spotlight typing with aborted passes), `SignIn` |
+| `locustfile.py` | users: `Member` (single endpoints), `PageOpen`, `IdleTab`, `TokenRenewal` (browser journeys), `WebSocketUser`, `SearchTyper` (Spotlight typing with aborted passes), `AgentAsker` (assistant question, reads the stream to the end), `SignIn` |
 | `journeys.py` | the requests of a real page load, an idle minute and a token renewal, as data |
 | `shape_spike.py`, `shape_soak.py` | load shapes, loaded only with `LOADTEST_SHAPE=Spike` / `Soak` |
 | `collab-load.mjs`, `collab.sh` | Hocuspocus clients: open N documents with M editors, time connect/sync and propagation |
 | `run.sh` | runs Locust headless in a pinned container (`LOADTEST_CLASSES` picks the users) |
 | `storm.sh` | reconnect cost of one tab and a storm of 50 / 100 / 200 tabs on the production-sized stack (`WebSocketUser` with `LOADTEST_WS_SINCE_S`), for comparing two code versions (MIP-2734) |
 | `layouts.sh` | one gunicorn layout (workers x threads, optional DB delay, recycle limit) end to end: stack up, seed, ramp, with CPU and memory samples (MIP-2732) |
-| `fake_ai.py` | fake embedding provider (OpenAI wire format, set latency and 429 share): search runs its real code with no paid call |
+| `fake_ai.py` | fake AI provider: OpenAI and Vertex embeddings, Gemini `generateContent` / `streamGenerateContent` (set latency, answer length, 429 share): search and the assistant run their real code with no paid call |
 | `Dockerfile` | `locust==2.47.0` + `python-socketio` |
 
 ## Pinning, several stacks, fixed mixes

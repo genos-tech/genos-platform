@@ -574,9 +574,70 @@ class SearchTyper(HttpUser):  # noqa: D101 - docstring below
         )
 
 
+class AgentAsker(HttpUser):
+    """One person asking the assistant (MIP-637): POST /api/v2/agent/ask/ and read the NDJSON stream to the end.
+    LOCAL ONLY: the scratch API must point its model at fake_ai.py (GEMINI_API_KEY=fake,
+    GOOGLE_GEMINI_BASE_URL=http://fake-ai:8080), never at a paid one. Reports `AGENT first event`,
+    `AGENT first answer` and `AGENT done` (ms from the POST), and `AGENT error` for a stream that ends in an
+    error event or without `done`. LOADTEST_AGENTS sets how many run; LOADTEST_AGENT_THINK_S (default 5) the
+    pause between questions."""
+
+    fixed_count = int(os.environ.get("LOADTEST_AGENTS", "0"))
+    QUESTIONS = ["what is blocking the release", "summarize my open tasks", "who owns the search work",
+                 "what changed in the plan this week", "find the notes about pricing"]
+
+    def wait_time(self):
+        return float(os.environ.get("LOADTEST_AGENT_THINK_S", "5")) * random.uniform(0.5, 1.5)
+
+    def on_start(self):
+        self.seed = _load_seed()
+
+    def _report(self, name, started, exc=None):
+        events.request.fire(request_type="AGENT", name=name, response_time=(time.perf_counter() - started) * 1000,
+                            response_length=0, exception=exc, context={})
+
+    @task
+    def ask(self):
+        started = time.perf_counter()
+        first = answer = done = False
+        err = None
+        # A different seeded user per question: each user has a daily ask limit (20 on the free plan).
+        user = random.choice(self.seed["users"])
+        try:
+            with self.client.post("/api/v2/agent/ask/", headers={"Authorization": f"Bearer {user['access']}"}, json={"query": random.choice(self.QUESTIONS),
+                                  "team_id": self.seed["team_id"]}, stream=True, catch_response=True,
+                                  name="POST /agent/ask (headers)", timeout=180) as r:
+                if r.status_code != 200:
+                    r.failure(f"{r.status_code} {r.text[:200]}")
+                    self._report("error", started, Exception(f"status {r.status_code}"))
+                    return
+                r.success()
+                for line in r.iter_lines():
+                    if not line:
+                        continue
+                    if not first:
+                        first = True
+                        self._report("first event", started)
+                    ev = json.loads(line)
+                    kind = ev.get("type")
+                    if kind == "answer_delta" and not answer:
+                        answer = True
+                        self._report("first answer", started)
+                    elif kind == "done":
+                        done = True
+                    elif kind == "error":
+                        err = ev.get("message", "error")[:200]
+        except Exception as e:  # noqa: BLE001 - a broken stream is a result here
+            err = repr(e)[:200]
+        if done and not err:
+            self._report("done", started)
+        else:
+            self._report("error", started, Exception(err or "stream ended without done"))
+
+
 # LOADTEST_FIXED_<CLASS>=n (e.g. LOADTEST_FIXED_PAGEOPEN=28): run exactly n users of that class, for a fixed mix
 # (a soak of page opens, idle tabs and sockets together). Unset classes share the rest by weight.
-for _cls in (Member, PageOpen, IdleTab, TokenRenewal, WebSocketUser, SearchTyper):
+for _cls in (Member, PageOpen, IdleTab, TokenRenewal, WebSocketUser, SearchTyper, AgentAsker):
     _n = os.environ.get(f"LOADTEST_FIXED_{_cls.__name__.upper()}")
     if _n:
         _cls.fixed_count = int(_n)
