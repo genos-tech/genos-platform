@@ -1,0 +1,25 @@
+name: uptime-dispatch-tests
+
+# The cron Worker in tools/uptime-dispatch, against a fake sender. No secret, no deploy.
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/uptime-dispatch/**", ".github/workflows/uptime-dispatch-tests.yml"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["tools/uptime-dispatch/**", ".github/workflows/uptime-dispatch-tests.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --test tools/uptime-dispatch/worker.test.mjs
