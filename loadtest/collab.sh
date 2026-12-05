@@ -13,12 +13,13 @@ NET="${DT_NETWORK:-docker_default}"
 COLLAB="${LOADTEST_COLLAB_CONTAINER:-genos-loadtest-collab}"
 PG_NAME="${LOADTEST_PG_CONTAINER:-genos-loadtest-pg}"
 URL="ws://$PG_NAME:${LOADTEST_COLLAB_PORT:-18891}"
-[ -f "$HERE/out/seed.json" ] || { echo "collab.sh: no out/seed.json, run stack.sh seed first" >&2; exit 1; }
+OUT="${LOADTEST_OUT:-$HERE/out}"
+[ -f "$OUT/seed.json" ] || { echo "collab.sh: no out/seed.json, run stack.sh seed first" >&2; exit 1; }
 docker inspect "$COLLAB" >/dev/null 2>&1 || { echo "collab.sh: $COLLAB is not running; start the stack with LOADTEST_REALTIME=1" >&2; exit 1; }
 mem() { docker stats --no-stream --format '{{.MemUsage}}' "$COLLAB"; }
 echo "collab memory before: $(mem)" >&2
-docker run --rm --network "$NET" -v "$HERE":/loadtest:ro -w /tmp node:22-slim sh -c \
+docker run --rm --network "$NET" -v "$HERE":/loadtest:ro -v "$OUT":/out:ro -w /tmp node:22-slim sh -c \
   "mkdir -p /tmp/c && cp /loadtest/collab-load.mjs /tmp/c/ && cd /tmp/c && npm init -y >/dev/null && \
    npm install --no-audit --no-fund yjs@13.6.33 ws@8 @hocuspocus/provider@2.15.3 >/dev/null 2>&1 && \
-   node collab-load.mjs --url $URL --seed /loadtest/out/seed.json $*"
+   node collab-load.mjs --url $URL --seed /out/seed.json $*"
 echo "collab memory after:  $(mem)" >&2

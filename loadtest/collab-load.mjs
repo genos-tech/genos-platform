@@ -9,6 +9,7 @@
 // It prints a JSON summary, and `collab.sh` reads RSS of the collab container before and after, so memory
 // per open document is the difference over the document count. Writes go ONLY to the scratch database.
 import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import * as Y from "yjs";
 import WebSocket from "ws";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
@@ -22,11 +23,12 @@ const EDITORS = Number(arg("editors", "1"));
 const SIZE = Number(arg("size", "0")); // bytes of text pre-loaded into each document by its first editor
 const EDIT_EVERY_MS = Number(arg("edit-every", "0")); // 0 = no edits
 const HOLD_S = Number(arg("hold", "30"));
+const TYPISTS = Number(arg("typists", "1")); // editors that type each tick (editor 0 carries the timed marker)
 const URL = arg("url", "ws://genos-loadtest-pg:18891");
 const SEED = arg("seed", "/loadtest/out/seed.json");
 
 const host = new globalThis.URL(URL).hostname;
-if (!["localhost", "127.0.0.1", "genos-loadtest-pg"].includes(host)) {
+if (!["localhost", "127.0.0.1"].includes(host) && !host.startsWith("genos-loadtest-")) {
     console.error(`collab-load: refusing ${URL}: only the local scratch stack may be load tested`);
     process.exit(2);
 }
@@ -76,8 +78,12 @@ const open = (taskId, user) =>
     });
 
 const users = seed.users;
-const tasks = seed.task_ids.slice(0, DOCS);
-const filler = SIZE > 0 ? "x".repeat(SIZE) : "";
+const OFFSET = Number(arg("offset", "0")); // skip this many seeded tasks (open other documents)
+const tasks = seed.task_ids.slice(OFFSET, OFFSET + DOCS);
+// Random letters, not one repeated character: Postgres compresses a stored document (TOAST), so a run of "x"
+// would make the store and WAL numbers look far smaller than real text does.
+const ALPHABET = "abcdefghijklmnopqrstuvwxyz      ";
+const filler = SIZE > 0 ? Array.from(randomBytes(SIZE), (b) => ALPHABET[b & 31]).join("") : "";
 const watchers = [];
 
 const t0 = performance.now();
@@ -87,7 +93,10 @@ await Promise.all(
         for (let e = 0; e < EDITORS; e++) editors.push(await open(taskId, users[(i + e) % users.length]));
         if (editors.every((x) => x.ok)) {
             const text = editors[0].doc.getText("load");
-            if (filler) text.insert(0, filler);
+            // In 1 MB updates: the server refuses one update over COLLAB_MAX_UPDATE_BYTES (5 MB by default).
+            for (let off = 0; off < filler.length; off += 1024 * 1024) {
+                text.insert(text.length, filler.slice(off, off + 1024 * 1024));
+            }
             watchers.push({ editors, text });
         }
     })
@@ -111,6 +120,11 @@ while (performance.now() < end) {
             };
             other.observe(seen);
             w.text.insert(w.text.length, marker);
+            // The other typists (editors 2.., so editor 1 stays the listener) type a few characters each.
+            for (let k = 2; k <= Math.min(TYPISTS, w.editors.length - 1); k++) {
+                const t = w.editors[k].doc.getText("load");
+                t.insert(Math.floor(Math.random() * (t.length + 1)), "abc ");
+            }
         }
     }
     await sleep(EDIT_EVERY_MS > 0 ? EDIT_EVERY_MS : 1000);
@@ -121,6 +135,7 @@ console.log(
         {
             docs: tasks.length,
             editors_per_doc: EDITORS,
+            typists: TYPISTS,
             size_bytes: SIZE,
             opened_all_ms: openedAll,
             connect_sync_ms: stats(connectMs),

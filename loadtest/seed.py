@@ -146,8 +146,11 @@ channel_ids_by_user = {
 task_ids = list(TaskMaster.objects.filter(project=project).values_list("task_id", flat=True))
 
 # Search needs documents. The real indexer embeds every chunk through a paid provider, so write the
-# task rows straight into the scratch index WITHOUT a vector: the scenarios search with use_vector=false
-# (keyword lane only), which is what is measured. No AI call is made.
+# task rows straight into the scratch index. By default WITHOUT a vector: the scenarios search with
+# use_vector=false (keyword lane only). LOADTEST_SEED_VECTORS=1 adds a random unit vector of
+# OPENAI_EMBEDDING_DIMENSIONS to every document, so the hybrid lane (use_vector=true, query embedded by
+# the fake provider in fake_ai.py) does real k-NN work; LOADTEST_SEARCH_DOCS=N pads the index with
+# message-like documents up to N in all (production indexes tasks, messages and notes). No AI call is made.
 from opensearchpy import helpers  # noqa: E402
 from origin.search_engine.opensearch_client import get_client, get_index_alias  # noqa: E402
 
@@ -175,8 +178,38 @@ actions = [
     }
     for t in TaskMaster.objects.filter(project=project)
 ]
-helpers.bulk(get_client(), actions, refresh=True)
-print(f"seed.py: indexed {len(actions)} task documents (no vectors) into {alias}")
+SEED_VECTORS = os.environ.get("LOADTEST_SEED_VECTORS", "") not in ("", "0")
+SEARCH_DOCS = int(os.environ.get("LOADTEST_SEARCH_DOCS", "0"))
+filler_words = words + ["roadmap", "release", "customer", "deploy", "review", "budget", "meeting", "design"]
+for n in range(max(0, SEARCH_DOCS - len(actions))):
+    text = " ".join(random.choice(filler_words) for _ in range(30))
+    actions.append(
+        {
+            "_index": alias,
+            "_id": f"message:pad-{n}:body",
+            "_source": {
+                "chunk_id": f"message:pad-{n}:body",
+                "entity_type": "message",
+                "entity_id": f"message:pad-{n}",
+                "chunk_type": "body",
+                "team_id": str(team.team_id),
+                "acl_user_ids": user_ids,
+                "title": text[:40],
+                "search_text": text,
+            },
+        }
+    )
+if SEED_VECTORS:
+    import math  # noqa: E402
+
+    dims = int(os.environ.get("OPENAI_EMBEDDING_DIMENSIONS", "1536"))
+    rnd = random.Random(7)
+    for a in actions:
+        v = [rnd.gauss(0, 1) for _ in range(dims)]
+        norm = math.sqrt(sum(x * x for x in v)) or 1.0
+        a["_source"]["embedding"] = [x / norm for x in v]
+helpers.bulk(get_client(), actions, refresh=True, chunk_size=200, request_timeout=180)
+print(f"seed.py: indexed {len(actions)} documents ({'with' if SEED_VECTORS else 'no'} vectors) into {alias}")
 payload = {
     "password": PASSWORD,
     "team_id": str(team.team_id),

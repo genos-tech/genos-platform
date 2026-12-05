@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import random
+import re
 import sys
 import time
 import urllib.parse
@@ -55,8 +56,9 @@ def _load_seed():
 
 @events.init.add_listener
 def _refuse_non_local(environment, **_kwargs):
-    host = urllib.parse.urlparse(environment.host or "").hostname
-    if host not in ALLOWED_HOSTS:
+    host = urllib.parse.urlparse(environment.host or "").hostname or ""
+    # The scratch stack's own containers are all named genos-loadtest-* (stack.sh, LOADTEST_PG_CONTAINER).
+    if host not in ALLOWED_HOSTS and not host.startswith("genos-loadtest-"):
         raise SystemExit(
             f"loadtest: refusing host {environment.host!r}. Only a local scratch stack "
             f"({', '.join(sorted(ALLOWED_HOSTS))}) may be load tested, never production."
@@ -71,6 +73,8 @@ class Member(HttpUser):
 
     wait_time = constant(1)
     weight = 10
+    # LOADTEST_MEMBERS: a fixed number of these next to other classes (e.g. background load for SearchTyper).
+    fixed_count = int(os.environ.get("LOADTEST_MEMBERS", "0"))
 
     def on_start(self):
         self.seed = _load_seed()
@@ -296,8 +300,11 @@ class WebSocketUser(_Journey, HttpUser):
     visible here: read it from `stack.sh stats` at each step of a ramp.
     """
 
-    wait_time = constant(5)
+    # LOADTEST_WS_TICK_S: how often each tab wakes to heartbeat/send (default 5 s; lower it when a tab must send
+    # more often than every 5 s).
+    wait_time = constant(float(os.environ.get("LOADTEST_WS_TICK_S", "5")))
     weight = 1
+    _next = 0
     # Not `host`: Locust overwrites that with --host (the API) on every instance.
     sockets_url = os.environ.get("LOADTEST_SOCKETS_URL", "http://genos-loadtest-pg:18889")
 
@@ -316,15 +323,50 @@ class WebSocketUser(_Journey, HttpUser):
         import socketio  # noqa: PLC0415 - only this class needs it
 
         self.seed = _load_seed()
-        self.user = random.choice(self.seed["users"])
+        # LOADTEST_WS_ROUND_ROBIN=1: users in seed order (one tab per person until all are used), so a fan-out
+        # test has every member of the channel listening; otherwise a random seeded user per tab.
+        if os.environ.get("LOADTEST_WS_ROUND_ROBIN"):
+            # Interleaved across Locust worker processes (LOADTEST_GEN_PROCESSES), so N tabs are N different people.
+            procs = int(os.environ.get("LOADTEST_GEN_PROCESSES", "1"))
+            index = getattr(self.environment.runner, "worker_index", 0) or 0
+            slot = WebSocketUser._next * procs + index
+            self.user = self.seed["users"][slot % len(self.seed["users"])]
+            WebSocketUser._next += 1
+        else:
+            self.user = random.choice(self.seed["users"])
         self.team_id = self.seed["team_id"]
         self.heartbeat_at = time.monotonic()
         self.send_every = float(os.environ.get("LOADTEST_SOCKET_SEND_EVERY_S", "0"))
-        self.last_send = time.monotonic()
-        self.channel_id = (self.user.get("channel_ids") or [self.seed["channel_id"]])[0]
+        # Staggered, so the first sends are spread over one period instead of all landing at once.
+        self.last_send = time.monotonic() - random.uniform(0, self.send_every)
+        # LOADTEST_WS_CHANNEL=main: every tab sends to the seed's main channel (channel 0, which holds every
+        # seeded user), so the fan-out is to all of them; otherwise to the user's first channel.
+        if os.environ.get("LOADTEST_WS_CHANNEL") == "main":
+            self.channel_id = self.seed["channel_id"]
+        else:
+            self.channel_id = (self.user.get("channel_ids") or [self.seed["channel_id"]])[0]
         self.clients = []
+        # LOADTEST_WS_RECONNECT=1: reconnect like the browser does (genos-frontend useWebSocket.ts: delay 5 s,
+        # max 60 s, socket.io's default 0.5 randomization), and report `WS reconnect <ns>`: seconds from the drop
+        # to the namespace being connected again (the server's connect handler, with its resync, has run).
+        # python-socketio's reconnect loop calls connect() without a wait_timeout, so it gives up on a namespace
+        # whose server handler takes over 1 s; the browser's socket.io client waits 20 s. Its jitter is +-N seconds
+        # (not +-N %): 2.5 gives the browser's first retry window of 2.5-7.5 s.
+        class _Client(socketio.Client):
+            def connect(self, *args, wait_timeout=20, **kwargs):
+                return super().connect(*args, wait_timeout=wait_timeout, **kwargs)
+
+        reconnect = bool(os.environ.get("LOADTEST_WS_RECONNECT"))
         for ns in ("/", "/v3"):
-            sio = socketio.Client(reconnection=False)
+            sio = _Client(
+                reconnection=reconnect,
+                reconnection_attempts=100,
+                reconnection_delay=5,
+                reconnection_delay_max=60,
+                randomization_factor=2.5,
+            )
+            if reconnect:
+                self._watch_reconnect(sio, ns)
             started = time.perf_counter()
             exc = None
             try:
@@ -356,6 +398,28 @@ class WebSocketUser(_Journey, HttpUser):
                     sio.on("message.created", self._on_created, namespace="/v3")
                 self.clients.append((ns, sio))
 
+    @staticmethod
+    def _watch_reconnect(sio, ns):
+        state = {"dropped": None}
+
+        def on_disconnect(*_args):
+            state["dropped"] = time.perf_counter()
+
+        def on_connect(*_args):
+            if state["dropped"] is not None:
+                events.request.fire(
+                    request_type="WS",
+                    name=f"reconnect {ns}",
+                    response_time=(time.perf_counter() - state["dropped"]) * 1000,
+                    response_length=0,
+                    exception=None,
+                    context={},
+                )
+                state["dropped"] = None
+
+        sio.on("disconnect", on_disconnect, namespace=ns)
+        sio.on("connect", on_connect, namespace=ns)
+
     # corr id -> perf_counter at send, shared by every WebSocketUser in this Locust process, so a
     # listener that is NOT the sender can time send -> receive (the fan-out the milestone asks for).
     SENT: dict = {}
@@ -364,14 +428,21 @@ class WebSocketUser(_Journey, HttpUser):
         corr = (data or {}).get("correlation_id")
         sent_at = WebSocketUser.SENT.get(corr)
         if sent_at is not None:
-            events.request.fire(
-                request_type="WS",
-                name="message.created (send -> a listener)",
-                response_time=(time.perf_counter() - sent_at) * 1000,
-                response_length=0,
-                exception=None,
-                context={},
-            )
+            elapsed_ms = (time.perf_counter() - sent_at) * 1000
+        else:
+            # Sent by a tab in another Locust process: the text carries the send time (wall clock, same host).
+            m = re.search(r"@(\d{13})$", str((data or {}).get("body_text") or ""))
+            if not m:
+                return
+            elapsed_ms = time.time() * 1000 - int(m.group(1))
+        events.request.fire(
+            request_type="WS",
+            name="message.created (send -> a listener)",
+            response_time=elapsed_ms,
+            response_length=0,
+            exception=None,
+            context={},
+        )
 
     @task
     def tick(self):
@@ -387,7 +458,7 @@ class WebSocketUser(_Journey, HttpUser):
         if v3 is not None and self.send_every > 0 and now - self.last_send >= self.send_every:
             self.last_send = now
             corr = str(uuid.uuid4())
-            text = f"ws load test {corr[:8]}"
+            text = f"ws load test {corr[:8]} @{int(time.time() * 1000)}"
             now_pc = time.perf_counter()
             WebSocketUser.SENT[corr] = now_pc
             for old in [k for k, t in WebSocketUser.SENT.items() if now_pc - t > 60]:
@@ -425,3 +496,87 @@ class WebSocketUser(_Journey, HttpUser):
                 sio.disconnect()
             except Exception:  # noqa: BLE001
                 pass
+
+
+class SearchTyper(HttpUser):  # noqa: D101 - docstring below
+    """A person typing in Spotlight (MIP-636), as genos-frontend's useSpotlight sends it.
+
+    Each time typing pauses past the debounce (150 ms write + 400 ms), the browser fires TWO searches on one
+    abort signal: a keyword pass (`use_vector: false`) and a hybrid pass (`use_vector: true`, which embeds the
+    query: here through the fake provider of fake_ai.py, never a paid one). When typing resumes, both are
+    aborted (the client closes the connections). Per query this user makes
+    LOADTEST_TYPING_PAUSES (default 2) mid-typing pauses whose pair is aborted after 200-600 ms, then a final
+    pause whose pair it waits for, and reports one row `JOURNEY search settled -> hybrid results` (what the
+    person waits for after the last keystroke, minus the debounce). Then it reads for LOADTEST_TYPING_THINK_S
+    (default 8) seconds.
+
+    LOADTEST_TYPING_CACHE_HIT (0..1, default 0): the share of queries taken, with all their prefixes, from a
+    small fixed pool (so after the first round their embeddings are cached in the worker and in Redis); the
+    rest carry a fresh random word, so every prefix is an embedding miss.
+    """
+
+    weight = 1
+    fixed_count = int(os.environ.get("LOADTEST_TYPERS", "0"))
+    POOL = [f"{a} {b}" for a in SEARCH_WORDS for b in ("report", "plan", "notes", "issue", "review")]
+
+    def wait_time(self):
+        return float(os.environ.get("LOADTEST_TYPING_THINK_S", "8")) * random.uniform(0.5, 1.5)
+
+    def on_start(self):
+        self.seed = _load_seed()
+        user = random.choice(self.seed["users"])
+        self.client.headers["Authorization"] = f"Bearer {user['access']}"
+        self.team_id = self.seed["team_id"]
+        self.pauses = int(os.environ.get("LOADTEST_TYPING_PAUSES", "2"))
+        self.hit = float(os.environ.get("LOADTEST_TYPING_CACHE_HIT", "0"))
+
+    def _search(self, query, use_vector, name):
+        with self.client.post(
+            "/api/v2/search/",
+            json={"query": query, "team_id": self.team_id, "use_vector": use_vector, "limit": 20},
+            name=name,
+            catch_response=True,
+        ) as resp:
+            if resp.status_code == 200:
+                resp.success()
+            else:
+                resp.failure(f"HTTP {resp.status_code}: {resp.text[:120]}")
+
+    @task
+    def type_query(self):
+        if random.random() < self.hit:
+            final = random.choice(self.POOL)
+        else:
+            final = f"{random.choice(SEARCH_WORDS)} {uuid.uuid4().hex[:6]}"
+        cuts = sorted(random.sample(range(3, len(final)), min(self.pauses, max(0, len(final) - 3))))
+        for cut in cuts:
+            prefix = final[:cut]
+            pair = [
+                gevent.spawn(self._search, prefix, False, "POST /search keyword (aborted)"),
+                gevent.spawn(self._search, prefix, True, "POST /search hybrid (aborted)"),
+            ]
+            gevent.sleep(random.uniform(0.2, 0.6))  # the person types on: the browser aborts both
+            gevent.killall(pair, block=True)
+            gevent.sleep(0.15 * random.randint(1, 4))  # a few more keystrokes before the next pause
+        started = time.perf_counter()
+        pair = [
+            gevent.spawn(self._search, final, False, "POST /search keyword"),
+            gevent.spawn(self._search, final, True, "POST /search hybrid"),
+        ]
+        gevent.joinall(pair)
+        events.request.fire(
+            request_type="JOURNEY",
+            name="search settled -> hybrid results",
+            response_time=(time.perf_counter() - started) * 1000,
+            response_length=0,
+            exception=None,
+            context={},
+        )
+
+
+# LOADTEST_FIXED_<CLASS>=n (e.g. LOADTEST_FIXED_PAGEOPEN=28): run exactly n users of that class, for a fixed mix
+# (a soak of page opens, idle tabs and sockets together). Unset classes share the rest by weight.
+for _cls in (Member, PageOpen, IdleTab, TokenRenewal, WebSocketUser, SearchTyper):
+    _n = os.environ.get(f"LOADTEST_FIXED_{_cls.__name__.upper()}")
+    if _n:
+        _cls.fixed_count = int(_n)

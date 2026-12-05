@@ -20,11 +20,29 @@ Runbook, why Locust, what each user class sends, and the numbers:
 | --- | --- |
 | `stack.sh` | starts/stops the scratch stack (gunicorn as in production, capped like Railway; with `LOADTEST_REALTIME=1` also sockets and collab); seeds it |
 | `seed.py` | run by `stack.sh seed`: users, team, project, tasks, channels with message history, search documents, tokens |
-| `locustfile.py` | users: `Member` (single endpoints), `PageOpen`, `IdleTab`, `TokenRenewal` (browser journeys), `WebSocketUser`, `SignIn` |
+| `locustfile.py` | users: `Member` (single endpoints), `PageOpen`, `IdleTab`, `TokenRenewal` (browser journeys), `WebSocketUser`, `SearchTyper` (Spotlight typing with aborted passes), `SignIn` |
 | `journeys.py` | the requests of a real page load, an idle minute and a token renewal, as data |
 | `shape_spike.py`, `shape_soak.py` | load shapes, loaded only with `LOADTEST_SHAPE=Spike` / `Soak` |
 | `collab-load.mjs`, `collab.sh` | Hocuspocus clients: open N documents with M editors, time connect/sync and propagation |
 | `run.sh` | runs Locust headless in a pinned container (`LOADTEST_CLASSES` picks the users) |
 | `storm.sh` | reconnect cost of one tab and a storm of 50 / 100 / 200 tabs on the production-sized stack (`WebSocketUser` with `LOADTEST_WS_SINCE_S`), for comparing two code versions (MIP-2734) |
 | `layouts.sh` | one gunicorn layout (workers x threads, optional DB delay, recycle limit) end to end: stack up, seed, ramp, with CPU and memory samples (MIP-2732) |
+| `fake_ai.py` | fake embedding provider (OpenAI wire format, set latency and 429 share): search runs its real code with no paid call |
 | `Dockerfile` | `locust==2.47.0` + `python-socketio` |
+
+## Pinning, several stacks, fixed mixes
+
+- **Cores:** `LOADTEST_API_CPUSET`, `LOADTEST_SOCKETS_CPUSET`, `LOADTEST_COLLAB_CPUSET`, `LOADTEST_PG_CPUSET` and
+  `LOADTEST_GEN_CPUSET` (load generator) pin each container, so services do not share cores with each other or
+  with Locust. Record the host load average with each run: other work on the host still moves the latency numbers.
+- **Two stacks side by side:** give each its own container names (`LOADTEST_CONTAINER`, `LOADTEST_PG_CONTAINER`,
+  `LOADTEST_SOCKETS_CONTAINER`, `LOADTEST_COLLAB_CONTAINER`, `LOADTEST_REDIS_CONTAINER`,
+  `LOADTEST_OPENSEARCH_CONTAINER`), ports, network (`DT_NETWORK`, with `LOADTEST_SKIP_COMPOSE=1`) and
+  `LOADTEST_OUT` (where `seed.json` and the results go).
+- **Search without AI cost:** start `fake_ai.py` on the network as `fake-ai` and pass
+  `LOADTEST_API_EXTRA_ENV="-e EMBEDDING_PROVIDER=openai -e OPENAI_API_KEY=fake -e OPENAI_BASE_URL=http://fake-ai:8080/v1"`;
+  seed with `LOADTEST_SEED_VECTORS=1 LOADTEST_SEARCH_DOCS=20000`.
+- **Fixed mix** (a soak): `LOADTEST_FIXED_PAGEOPEN=28 LOADTEST_FIXED_IDLETAB=50 LOADTEST_FIXED_WEBSOCKETUSER=100`.
+- **Browser-like reconnect:** `LOADTEST_WS_RECONNECT=1` reconnects with the frontend's delays and reports
+  `WS reconnect /` and `/v3` (drop to connected again).
+- `LOADTEST_GEN_PROCESSES` runs Locust with several processes; `LOADTEST_RESET_STATS=1` drops the ramp from the stats.
