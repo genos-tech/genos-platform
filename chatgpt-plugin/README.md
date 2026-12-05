@@ -2,7 +2,7 @@
 
 The package Genos submits to OpenAI's plugin directory so a Genos member can use
 their own workspace from ChatGPT (MIP-1109, under MIP-1108). It is a manifest, an
-MCP declaration and a build script. There is no app code and no secret in it.
+MCP declaration, the skills staging and a build script. There is no app code and no secret in it.
 
 The submission steps, the test cases in prose, the release notes, the reviewer
 sample-data spec and what the reviewer sees on the consent page are in
@@ -17,13 +17,17 @@ launch-plan seed; the paste-ready package note on MIP-1108 matches this file.
 | --- | --- |
 | `plugin.json` | Root manifest, Agent Plugins format. Listing, review cases and release notes sit under `extensions.com.openai`. |
 | `mcp.json` | The one remote server (`streamable-http`) and its OAuth declaration under `extensions["com.openai"].auth` in the server entry. |
+| `stage_skills.py` | Copies the 15 general skills (the `SKILLS` list) from genos-docs into `skills/`, generates `genos-rules` from the core-rules block, rewrites `/genos:<name>` to "the <name> skill", and fails on Claude-only wording or on a tool that is not on the core endpoint. |
+| `overrides/setup/` | The ChatGPT version of `setup` (the Claude one is about Claude's memory files). |
 | `build-zip.sh` | Validates both files against the limits in OpenAI's docs, copies the icon in, and writes the ZIP to `dist/` (ignored by git). |
 
-Run it from a checkout where `genos-frontend` is a sibling directory:
+Run it from a checkout where `genos-frontend`, `genos-docs` and `genos-api` are sibling directories
+(or give their paths), at the versions that are deployed. The three skill tools must be on the core
+endpoint in that genos-api.
 
 ```
 cd chatgpt-plugin
-./build-zip.sh                       # or ./build-zip.sh <path to genos-frontend> <output dir>
+./build-zip.sh                       # or ./build-zip.sh <frontend> <output dir> <genos-docs> <genos-api>
 ```
 
 The icon is `genos-frontend/public/icons/icon-512.png` (512 by 512, square, with
@@ -71,7 +75,9 @@ rewrites every path to `index.html`), so someone has to open each URL.
   section 6). This keeps ChatGPT from adding `openid`, `email` or `profile`.
 - **No `headers`, no `apps`, no `hooks`, no `onboardingSkill`, no `id`.** OpenAI
   rejects non-empty server headers, and ZIPs with `apps` or hooks cannot be
-  submitted. The skill is optional and none is written.
+  submitted. `onboardingSkill` is optional and left out.
+- **No `skills` field.** A portable package's `skills/` folder is found by itself
+  (OpenAI's package and submission pages, read 2026-12-05).
 - **`demo_recording_url` and `countries` are left out.** Omitting them keeps
   whatever the portal holds. The demo video is recorded later (Ken) and its URL
   goes into the portal, or into `plugin.json` before the ZIP is built.
