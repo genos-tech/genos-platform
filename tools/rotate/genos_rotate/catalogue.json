@@ -561,17 +561,18 @@
             "handler": "guided",
             "breaks": "Nothing: a wrong value lets every request through and logs turnstile.misconfigured.",
             "services": {
-                "TURNSTILE_SECRET_KEY": []
+                "TURNSTILE_SECRET_KEY": [
+                    "backend-django"
+                ]
             },
             "url": "https://dash.cloudflare.com/?to=/:account/turnstile",
             "steps": [
-                "Not set on any service today: the check is off (genos-docs operations/CLOUDFLARE_EDGE_RUNBOOK.md 9). When it is switched on, list backend-django here and remove \"absent\"."
+                "Cloudflare dashboard > Turnstile > the widget > rotate the secret key, keeping the grace period (genos-docs operations/CLOUDFLARE_EDGE_RUNBOOK.md 9)."
             ],
             "minutes": 3,
             "format": "^0x",
             "format_hint": "0x…",
-            "revoke": "the same page: the old secret ends with the rotation's grace period.",
-            "absent": true
+            "revoke": "the same page: the old secret ends with the rotation's grace period."
         },
         {
             "name": "COHERE_API_KEY",
