@@ -21,7 +21,7 @@
             "interface": {
                 "displayName": "Genos",
                 "shortDescription": "Your Genos tasks and notes",
-                "longDescription": "Genos is a workspace for tasks, milestones, notes and team chat. Connect ChatGPT to Genos and keep working as usual: ChatGPT finds and reads your work and, when your connection allows it, writes it down for you.\n\nWhat ChatGPT can do with Genos:\n- Catch up: your briefing of what changed and what waits on you, and search across your tasks, notes and chats.\n- Read tasks: your tasks, any task with its comments and history, its blockers and dependencies, milestone progress, and project tags.\n- Write tasks: create a task or a whole plan with its dependencies, update one task or many, comment, and link a pull request to its task.\n- Notes: read a note, create one, rewrite it, or edit a single block.\n- Keep a record: a change made through ChatGPT is marked in the task or note history as made through a connected app.\n\nYou stay in control: ChatGPT sees only what your account can open, and writes only when your connection allows it. Open Genos at any time to see or change what was done. Requires a Genos account.",
+                "longDescription": "Genos is a workspace for tasks, milestones, notes and team chat. Connect ChatGPT to Genos and keep working as usual: ChatGPT finds and reads your work and, when your connection allows it, writes it down for you.\n\nWhat ChatGPT can do with Genos:\n- Catch up: your briefing of what changed and what waits on you, and search across your tasks, notes and chats.\n- Read tasks: your tasks, any task with its comments and history, its blockers and dependencies, milestone progress, and project tags.\n- Write tasks: create a task or a whole plan with its dependencies, update one task or many, comment, and link a pull request to its task.\n- Notes: read a note, create one, rewrite it, or edit a single block.\n- Keep a record: a change made through ChatGPT is marked in the task or note history as made through a connected app.\n\nSkills included: ready-made routines you can ask for by name, such as the daily catch-up, wrap-up, weekly review, creating a task, planning a project, recording a decision, turning meeting notes into tasks, triage and tidying a board. You can also run the skills you and your team saved in Genos.\n\nYou stay in control: ChatGPT sees only what your account can open, and writes only when your connection allows it. Open Genos at any time to see or change what was done. Requires a Genos account.",
                 "developerName": "Genos",
                 "category": "Productivity",
                 "capabilities": [
@@ -29,7 +29,8 @@
                     "Search tasks, notes and chats",
                     "Read tasks, milestones and notes",
                     "Create and update tasks and notes",
-                    "Comment on tasks"
+                    "Comment on tasks",
+                    "Skills for catch-up, planning, triage and more"
                 ],
                 "websiteURL": "https://genosai.dev",
                 "supportURL": "https://genosai.dev/support",
@@ -55,10 +56,10 @@
                             "expected_behavior": "Lists the tasks of the project 'Launch plan' that are not closed: 'Confirm legal sign-off' (in progress), 'Draft the announcement', 'Book the demo room' and 'Prepare the demo script', with status and due date as Genos shows them. The milestone 'Launch readiness' may also be mentioned. Nothing is changed in Genos."
                         },
                         {
-                            "description": "Catch me up: a short briefing of what needs the user",
+                            "description": "Catch me up with the catch-up skill: a short briefing of what needs the user",
                             "prompt": "Catch me up on my Genos workspace.",
-                            "tools_triggered": "get_my_briefing",
-                            "expected_behavior": "Calls get_my_briefing and gives a short summary of what needs the user and what changed recently. Nothing is changed in Genos."
+                            "tools_triggered": "get_my_briefing, then list_tasks and get_task as the catchup skill needs",
+                            "expected_behavior": "Follows the catchup skill: calls get_my_briefing and gives a short summary of what needs the user and what changed recently. Nothing is changed in Genos."
                         },
                         {
                             "description": "Find one task and read it",
@@ -98,7 +99,7 @@
                 "commerce_description": "This plugin does not sell products or take payments."
             },
             "publication": {
-                "release_notes": "Version 1.0.0, first release. Connect a Genos workspace with a Genos sign-in. Get a catch-up briefing, search tasks, notes and chats, and read tasks (with comments, history, blockers and dependencies), milestone progress and notes. With change access, create and update tasks and notes, add comments and link a pull request to a task."
+                "release_notes": "Version 1.0.0, first release. Connect a Genos workspace with a Genos sign-in. Get a catch-up briefing, search tasks, notes and chats, and read tasks (with comments, history, blockers and dependencies), milestone progress and notes. With change access, create and update tasks and notes, add comments and link a pull request to a task. Includes skills for common routines (catch-up, wrap-up, planning, triage and more) and runs the skills saved in Genos."
             }
         }
     }

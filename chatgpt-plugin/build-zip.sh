@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Builds the ChatGPT plugin ZIP for OpenAI's plugin portal (MIP-1109).
 #
-#   ./build-zip.sh [path-to-genos-frontend] [output-dir]
+#   ./build-zip.sh [path-to-genos-frontend] [output-dir] [path-to-genos-docs] [path-to-genos-api]
 #
 # The icon is not stored in this repo: it is copied from genos-frontend/public/icons
 # (512 x 512, square, RGBA) into assets/ inside the ZIP, because the manifest must
 # only name files that are in the package. Nothing is generated or resized.
-# The ZIP has plugin.json and mcp.json at its root, as the portal expects.
+# The ZIP has plugin.json and mcp.json at its root, as the portal expects, and the Genos skills in
+# skills/ (stage_skills.py, from genos-docs; no `skills` field: the portable format finds them).
+# Use checkouts of genos-docs and genos-api that match what is deployed.
 set -euo pipefail
 export PYENV_VERSION=system
 
 here="$(cd "$(dirname "$0")" && pwd)"
 frontend="${1:-$here/../../genos-frontend}"
 out="${2:-$here/dist}"
+docs="${3:-$here/../../genos-docs}"
+api="${4:-$here/../../genos-api}"
 icon="$frontend/public/icons/icon-512.png"
 
 [ -f "$icon" ] || { echo "icon not found: $icon" >&2; exit 1; }
@@ -23,6 +27,7 @@ mkdir -p "$stage/assets" "$out"
 cp "$here/plugin.json" "$here/mcp.json" "$stage/"
 cp "$icon" "$stage/assets/icon.png"
 cp "$icon" "$stage/assets/logo.png"
+python3 -I "$here/stage_skills.py" "$docs" "$api" "$here" "$stage"
 
 python3 -I - "$stage" <<'PY'
 import json, struct, sys, pathlib
@@ -88,7 +93,7 @@ assert plugin["author"]["url"] == expected_urls["websiteURL"], "author.url must 
 assert len(mcp["mcpServers"]) == 1
 server = next(iter(mcp["mcpServers"].values()))
 assert server["type"] == "streamable-http" and server["url"].startswith("https://")
-# The server is the MCP core (22 tools; Ken, 2026-11-21): the tool list is a public promise once listed.
+# The server is the MCP core (Ken, 2026-11-21): the tool list is a public promise once listed.
 assert server["url"] == "https://api.genosai.dev/api/public/v1/mcp/core", server["url"]
 
 # Referenced files exist, and the icon is square and at least 48 px.
@@ -103,6 +108,6 @@ PY
 
 zip_path="$out/genos-chatgpt-plugin.zip"
 rm -f "$zip_path"
-(cd "$stage" && zip -q -X -r "$zip_path" plugin.json mcp.json assets)
+(cd "$stage" && zip -q -X -r "$zip_path" plugin.json mcp.json assets skills)
 echo "wrote $zip_path"
 unzip -l "$zip_path"
