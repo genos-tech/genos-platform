@@ -28,6 +28,12 @@ NET="${DT_NETWORK:-docker_default}"
 HOST="${LOADTEST_HOST:-http://${LOADTEST_PG_CONTAINER:-genos-loadtest-pg}:${LOADTEST_PORT:-18890}}"
 OUT="${LOADTEST_OUT:-$HERE/out}"  # where seed.json is read and results are written (stack.sh seed writes there too)
 [ -f "$OUT/seed.json" ] || { echo "run.sh: no out/seed.json, run stack.sh seed first" >&2; exit 1; }
+# MIP-2945: refuse to start when a seeded token expires before the planned end of the run (the 12 h soak of
+# 2026-12-05 turned into a 401 test after 8 h). Needs the planned duration in seconds: 90s, 30m, 12h, 1h30m.
+SECS=$(printf '%s' "$TIME" | awk '{ s=0; t=$0; while (match(t, /^[0-9]+[hms]/)) { n=substr(t,1,RLENGTH-1)+0; u=substr(t,RLENGTH,1); s+= n*(u=="h"?3600:(u=="m"?60:1)); t=substr(t,RLENGTH+1) } print s }')
+if [ "${LOADTEST_SKIP_TOKEN_CHECK:-}" != 1 ] && [ "${SECS:-0}" -gt 0 ]; then
+  python3 -I "$HERE/check_tokens.py" "$OUT/seed.json" "$SECS" || exit 1
+fi
 docker image inspect genos-loadtest-locust:2.47.0-ws1 >/dev/null 2>&1 \
   || docker build -q -t genos-loadtest-locust:2.47.0-ws1 "$HERE" >&2
 FILES=/loadtest/locustfile.py
