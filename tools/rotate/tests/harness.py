@@ -119,6 +119,8 @@ def base_state() -> dict:
         "writes": [],
         "argv": [],
         "gh": [],
+        "npx": [],
+        "fail_npx": False,
         "app_audit": [],
         "violations": [],
         "rows": {k: [v, v] for k, v in ring.items()},

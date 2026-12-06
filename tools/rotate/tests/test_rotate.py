@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import unittest
+from pathlib import Path
 
 from genos_rotate import cli, inventory, keys, railway, secretstr
 from genos_rotate.proc import run
@@ -657,6 +658,53 @@ class TierCTests(RotateTest):
         self.vendors.good.add(new)
         self.assertEqual(self.rotate("run", "PLUGIN_REPO_TOKEN", "--apply", secrets=[new]), 0, self.text)
         self.assertEqual(self.state()["gh"], [["PLUGIN_REPO_TOKEN", new]])
+        self.assert_no_leak()
+
+
+class WorkerSecretTests(RotateTest):
+    NEW = "github_pat_" + "w" * 30
+
+    def test_the_dry_run_shows_the_steps_and_starts_nothing(self):
+        self.assertEqual(self.rotate("run", "GH_DISPATCH_TOKEN"), 0, self.text)
+        self.assertIn("secret put", self.text)
+        self.assertIn("tools/uptime-dispatch", self.text)
+        self.assertEqual(self.state()["npx"], [])
+
+    def test_the_value_reaches_wrangler_on_stdin_in_the_worker_folder(self):
+        self.vendors.good.add(self.NEW)
+        self.assertEqual(self.rotate("run", "GH_DISPATCH_TOKEN", "--apply", secrets=[self.NEW]), 0, self.text)
+        [[cwd, argv, value]] = self.state()["npx"]
+        self.assertEqual(Path(cwd), cli.REPO / "tools/uptime-dispatch")
+        self.assertEqual(argv, ["--yes", "wrangler@4.165.0", "secret", "put", "GH_DISPATCH_TOKEN"])
+        self.assertEqual(value, self.NEW)
+        self.assertIn("GH_DISPATCH_TOKEN: done", self.text)
+        self.assertEqual(self.state()["writes"], [])
+        self.assert_no_leak()
+
+    def test_a_token_github_refuses_is_never_set(self):
+        self.assertEqual(self.rotate("run", "GH_DISPATCH_TOKEN", "--apply", secrets=[self.NEW]), 1)
+        self.assertIn("does not work", self.text)
+        self.assertEqual(self.state()["npx"], [])
+        self.assert_no_leak()
+
+    def test_a_failed_wrangler_says_to_keep_both_tokens(self):
+        self.vendors.good.add(self.NEW)
+        self.change(fail_npx=True)
+        self.assertEqual(self.rotate("run", "GH_DISPATCH_TOKEN", "--apply", secrets=[self.NEW]), 1)
+        self.assertIn("may not be set", self.text)
+        self.assertIn("Revoke NOTHING", self.text)
+        self.assertIn("GH_DISPATCH_TOKEN: failed_rollback_incomplete", self.text)
+        self.assertNotIn("Now revoke the OLD", self.text)
+        self.assert_no_leak()
+        self.output.clear()
+        self.rotate("due")
+        self.assertIn("OPEN:", self.text)
+
+    def test_the_token_is_not_set_when_the_run_fails(self):
+        self.vendors.good.add(self.NEW)
+        self.change(fail_deploy=["backend-flask"])
+        self.rotate("run", "GH_DISPATCH_TOKEN", "SOCKETS_INTERNAL_SECRET", "--apply", secrets=[self.NEW])
+        self.assertEqual(self.state()["npx"], [])
         self.assert_no_leak()
 
 

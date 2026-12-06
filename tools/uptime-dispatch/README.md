@@ -35,5 +35,13 @@ A full day should show about 144. A failed dispatch is logged in the Worker's lo
 
 ## New token
 
-Create it as in step 1, run `npx wrangler secret put GH_DISPATCH_TOKEN`, check, then
-delete the old token on GitHub.
+From the repo root (after `npx wrangler login`):
+
+```sh
+tools/rotate/rotate run GH_DISPATCH_TOKEN                                    # dry run: the steps
+tools/rotate/rotate run GH_DISPATCH_TOKEN -e production --project <id> --apply
+```
+
+It asks for the new token (hidden), checks that GitHub accepts it and sets the Worker secret.
+Then do the check above before you delete the old token, and write the new expiry date in
+genos-docs `operations/SECRETS_INVENTORY.md`.

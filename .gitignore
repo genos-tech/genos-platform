@@ -31,6 +31,9 @@ infra/cp-helm-charts
 infra/kafdrop
 infra/deployments/kafka-connect-custom
 
+# Wrangler's local cache
+tools/uptime-dispatch/.wrangler/
+
 # Terraform
 *.tfstate
 *.tfstate.backup
