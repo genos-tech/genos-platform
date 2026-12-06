@@ -394,7 +394,9 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
             if rotation not in prepared and not finish:
                 results[rotation.name] = "not_started"
                 continue
-            first = number == 0 or not groups
+            # A rotation with no rounds (its value is set in retire) has set nothing yet: a failure
+            # later in the run is a first-round failure for it.
+            first = number == 0 or not groups or (not groups[rotation.name] and not rotation.whole)
             if first and clean and finish:
                 results[rotation.name] = "finish_rolled_back"
             elif first and clean:
@@ -406,6 +408,8 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
                         "still the live one. Keep the new value you copied and run this again before then.")
                 elif ctx.store.get(rotation.name).get("pending") == "in_progress":
                     ctx.store.put(rotation.name, None)
+                    if not groups.get(rotation.name) and not rotation.whole:
+                        out(f"  {rotation.name}: nothing was set. Delete the new value at its issuer.")
             else:
                 results[rotation.name] = (
                     "failed_rollback_incomplete" if not clean else f"stopped_after_round_{number}"
