@@ -117,7 +117,7 @@ services:
       # docker/opensearch/...).
       context: ..
       dockerfile: docker/opensearch/Dockerfile
-    image: opensearch-multilingual:3.6.0
+    image: opensearch-multilingual:3.10.1
     container_name: genos-opensearch
     environment:
       - cluster.name=semantic-search-cluster
@@ -151,7 +151,7 @@ services:
       start_period: 40s
 
   opensearch-dashboards:
-    image: opensearchproject/opensearch-dashboards:3.6.0
+    image: opensearchproject/opensearch-dashboards:3.10.0
     container_name: genos-opensearch-dashboards
     environment:
       - OPENSEARCH_HOSTS=["http://opensearch:9200"]

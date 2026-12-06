@@ -95,7 +95,7 @@ variable "opensearch_data_disk_gb" {
 variable "opensearch_image" {
   type        = string
   description = "Full Artifact Registry path to the custom opensearch-multilingual image. Built + pushed in the bootstrap step."
-  # e.g. asia-northeast1-docker.pkg.dev/<project>/genos/opensearch-multilingual:3.6.0
+  # e.g. asia-northeast1-docker.pkg.dev/<project>/genos/opensearch-multilingual:3.10.1
   default = ""
 }
 
