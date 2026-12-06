@@ -455,7 +455,7 @@ services:
       - api
 
   collab:
-    image: node:22-slim
+    image: node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
     container_name: genos-collab
     working_dir: /app
     command: sh -c "npm install && exec node server.js"
@@ -498,7 +498,7 @@ services:
         condition: service_healthy
 
   frontend:
-    image: node:22-slim
+    image: node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
     container_name: genos-frontend
     working_dir: /app
     command: sh -c "npm install && exec npm run dev"
