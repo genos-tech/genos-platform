@@ -59,7 +59,6 @@
                 "JWT_PUBLIC_KEY"
             ],
             "also": [
-                "JWT_SECRET",
                 "JWT_EXTRA_PUBLIC_KEYS"
             ],
             "due_from": [
@@ -356,22 +355,19 @@
             "handler": "openai",
             "breaks": "Nothing.",
             "services": {
-                "OPENAI_API_KEY": [
-                    "backend-django",
-                    "opensearch-reindexer",
-                    "schedule-tick"
-                ]
+                "OPENAI_API_KEY": []
             },
             "verify": "openai",
             "format": "^sk-",
             "format_hint": "sk-…",
             "url": "https://platform.openai.com/api-keys",
             "steps": [
-                "Create a new secret key in the production project."
+                "Removed from production on 2026-11-29 and not set on any service: delete the key at OpenAI if one still exists."
             ],
             "revoke": "https://platform.openai.com/api-keys: delete the old key.",
             "needs": "an OpenAI admin key (or paste a key by hand)",
-            "minutes": 3
+            "minutes": 3,
+            "absent": true
         },
         {
             "name": "RESEND_API_KEY",
@@ -541,19 +537,18 @@
             "handler": "guided",
             "breaks": "Nothing.",
             "services": {
-                "GEMINI_API_KEY": [
-                    "agent-judge-sampler"
-                ]
+                "GEMINI_API_KEY": []
             },
             "url": "https://aistudio.google.com/apikey",
             "steps": [
-                "Create an API key in the production project. If production only uses Vertex, remove the variable instead."
+                "Removed from production (Vertex mode never reads it): delete the key at Google AI Studio if one still exists."
             ],
             "minutes": 2,
             "verify": "gemini",
             "format": "^[A-Za-z0-9_.\\-]{20,}$",
             "format_hint": "an AI Studio key",
-            "revoke": "the same page: delete the old key."
+            "revoke": "the same page: delete the old key.",
+            "absent": true
         },
         {
             "name": "TURNSTILE_SECRET_KEY",

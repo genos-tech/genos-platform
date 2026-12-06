@@ -15,6 +15,11 @@ tools/rotate/rotate check [-e ...]       # inventory = catalogue = live names?
 Python 3 standard library only, plus `railway` (logged in; `railway api` must exist), `openssl`, and
 for some secrets `gcloud`, `gh` or `npx wrangler`. No token of its own: it uses the operator's logins.
 
+**Which Python:** use the system or Homebrew `python3` that has CA certificates. A python.org build
+(for example `/usr/local/bin/python3` on a Mac) may have none, and then every vendor check fails with
+`could not reach <host>: URLError: [SSL: CERTIFICATE_VERIFY_FAILED] ...`. The message now says why; the
+fix is to run `Install Certificates.command` for that Python, or to use another `python3`.
+
 ## What is where
 
 | File | What |

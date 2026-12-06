@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -247,6 +248,25 @@ class Vendors:
 
 
 class RotateTest(unittest.TestCase):
+    def openai_is_set(self):
+        """The OpenAI key left production (2026-11-29), so its catalogue row says `absent`. These tests
+        exercise the handler that still ships, so they put the row back as if the key were set."""
+        real = cli.catalogue
+
+        def catalogue():
+            data = real()
+            for entry in data["secrets"]:
+                if entry["name"] == "OPENAI_API_KEY":
+                    entry.pop("absent", None)
+                    entry["services"] = {
+                        "OPENAI_API_KEY": ["backend-django", "opensearch-reindexer", "schedule-tick"]
+                    }
+            return data
+
+        patcher = mock.patch.object(cli, "catalogue", catalogue)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def setUp(self):
         secretstr.reset_for_tests()
         self.tmp = tempfile.TemporaryDirectory()
