@@ -13,7 +13,7 @@ tools/rotate/rotate check [-e ...]       # inventory = catalogue = live names?
 ```
 
 Python 3 standard library only, plus `railway` (logged in; `railway api` must exist), `openssl`, and
-for some secrets `gcloud` or `gh`. No token of its own: it uses the operator's logins.
+for some secrets `gcloud`, `gh` or `npx wrangler`. No token of its own: it uses the operator's logins.
 
 ## What is where
 

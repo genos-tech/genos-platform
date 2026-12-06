@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from . import inventory
 from .engine import Context, Engine, RollbackFailed, Round, describe, merge_rounds
-from .errors import Aborted, RotateError
+from .errors import Aborted, RotateError, Unconfirmed
 from .http import Http
 from .railway import Railway
 from .rotations import API, CLASSES, Rotation
@@ -487,6 +487,11 @@ def _retire(rotation: Rotation, ctx: Context, out) -> str:
                 always=True,
             )
         rotation.retire()
+    except Unconfirmed as exc:
+        # The in_progress record stays, so `due` shows it and the next run says so.
+        out(f"  {rotation.name}: {exc}")
+        out("  Revoke NOTHING: keep both the old and the new value, and run this again.")
+        return "failed_rollback_incomplete"
     except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001
         out(f"  {rotation.name}: the new value is live; the old one is NOT revoked: {describe(exc)}")
         ctx.store.put(rotation.name, {"pending": "revoke", "started": ctx.options.today.isoformat()})

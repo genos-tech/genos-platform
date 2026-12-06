@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from pathlib import Path
 
 from .errors import RotateError
 from .secretstr import Secret, _known, scrub
@@ -15,6 +16,7 @@ def run(
     stdin: bytes | str | None = None,
     timeout: int = 120,
     with_stderr: bool = False,
+    cwd: Path | None = None,
 ) -> str:
     """stdout of `argv`. The output is the caller's to wrap in `Secret` when it holds one."""
     for arg in argv:
@@ -26,7 +28,7 @@ def run(
     data = stdin.encode() if isinstance(stdin, str) else stdin
     kwargs = {"input": data} if data is not None else {"stdin": subprocess.DEVNULL}
     try:
-        done = subprocess.run(argv, capture_output=True, timeout=timeout, check=False, **kwargs)
+        done = subprocess.run(argv, capture_output=True, timeout=timeout, check=False, cwd=cwd, **kwargs)
     except subprocess.TimeoutExpired:
         raise RotateError(f"{argv[0]} did not answer in {timeout} s") from None
     if done.returncode != 0:

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import keys, verify
 from .engine import SKIPPED, WAVE_STORE, WAVE_VERIFIER, Context, Hook, Round
-from .errors import RotateError
+from .errors import RotateError, Unconfirmed
 from .http import error_text
 from .proc import run, run_bytes
 from .railway import SHARED, is_reference
@@ -23,6 +23,9 @@ from .secretstr import Plain, Secret
 
 API = "backend-django"
 COLLAB = "backend-collab"
+REPO = Path(__file__).resolve().parents[3]
+# Pinned: it receives a live token, and npx would otherwise fetch the newest release unasked.
+WRANGLER = "wrangler@4.165.0"
 REFRESH_DAYS = 7  # SIMPLE_JWT refresh lifetime: how long an old token can still come back
 PLACEHOLDER = Plain("<new>")
 NOTHING = "nothing was pasted"
@@ -603,7 +606,7 @@ class OpenSearchTls(Rotation):
         return ["make a new CA and node pair (docker/opensearch/make-certs.sh), read it, delete the files"]
 
     def prepare(self) -> None:
-        script = Path(__file__).resolve().parents[3] / "docker/opensearch/make-certs.sh"
+        script = REPO / "docker/opensearch/make-certs.sh"
         parent = tempfile.mkdtemp(prefix="rotate-")
         out = Path(parent) / "certs"
         try:
@@ -1055,8 +1058,28 @@ class Guided(VendorKey):
             )
             self.ctx.say(f"  Set the Actions secret {spec['name']} in {spec['repo']}.")
 
+    def _set_worker_secrets(self) -> None:
+        """Cloudflare Worker secrets, through the operator's wrangler login. The value is on stdin."""
+        for spec in self.entry.get("worker_secrets", []):
+            try:
+                run(
+                    ["npx", "--yes", WRANGLER, "secret", "put", spec["name"]],
+                    stdin=self.value(self.name).reveal(),
+                    cwd=REPO / spec["dir"],
+                    timeout=300,
+                )
+            except (Exception, KeyboardInterrupt) as exc:
+                detail = str(exc) if isinstance(exc, RotateError) else type(exc).__name__
+                # A timeout or Ctrl-C can come after the upload, so no failure proves it is unset.
+                raise Unconfirmed(f"the Worker secret {spec['name']} may not be set: {detail}") from None
+            self.ctx.say(f"  Set the Worker secret {spec['name']} ({spec['dir']}).")
+
     def retire_lines(self) -> list[str]:
         return [
+            *(
+                f"set the Worker secret {w['name']} (npx {WRANGLER} secret put, in {w['dir']}; value on stdin)"
+                for w in self.entry.get("worker_secrets", [])
+            ),
             *(f"set the Actions secret {g['name']} in {g['repo']}" for g in self.entry.get("github_secrets", [])),
             f"you revoke the old one: {self.entry.get('revoke', self.entry['url'])}",
         ]
@@ -1067,6 +1090,7 @@ class Guided(VendorKey):
         ctx.confirm("  Revoked, or set to expire?", always=True)
 
     def retire(self) -> None:
+        self._set_worker_secrets()
         self._set_actions_secrets()
         self.revoke_reminder()
         path = getattr(self, "downloaded", None)

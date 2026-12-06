@@ -716,6 +716,33 @@
             ]
         },
         {
+            "name": "GH_DISPATCH_TOKEN",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing while the old token lives. A wrong or expired one stops the 10-minute uptime checks.",
+            "services": {
+                "GH_DISPATCH_TOKEN": []
+            },
+            "needs": "`npx wrangler login` on this machine (the Cloudflare account of the Worker).",
+            "url": "https://github.com/settings/personal-access-tokens/new",
+            "steps": [
+                "Fine-grained, owner genos-tech, only genos-frontend, Actions read+write and nothing else, with an expiry (366 days).",
+                "Afterwards write the new expiry date in the inventory row."
+            ],
+            "minutes": 4,
+            "due_days": 335,
+            "verify": "uptime_workflow",
+            "format": "^github_pat_",
+            "format_hint": "github_pat_…",
+            "revoke": "https://github.com/settings/personal-access-tokens: wait 20 minutes, see NEW `workflow_dispatch` runs of uptime.yml (tools/uptime-dispatch/README.md, Check), then delete the old token. The check above cannot prove the new token may write.",
+            "worker_secrets": [
+                {
+                    "dir": "tools/uptime-dispatch",
+                    "name": "GH_DISPATCH_TOKEN"
+                }
+            ]
+        },
+        {
             "name": "DATABASE_URL",
             "tier": "C",
             "handler": "manual",

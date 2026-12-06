@@ -133,6 +133,17 @@ def plugin_repo(http: Http, key: Secret, info: dict) -> str | None:
     )
 
 
+def uptime_workflow(http: Http, key: Secret, info: dict) -> str | None:
+    """Reads the workflow the token starts. It cannot prove the write permission without a run."""
+    return _status(
+        *http.call(
+            "GET",
+            "https://api.github.com/repos/genos-tech/genos-frontend/actions/workflows/uptime.yml",
+            bearer=key,
+        )
+    )
+
+
 def vertex(http: Http, key: Secret, info: dict, *, attempts: int = 8, pause: float = 5) -> str | None:
     """Sign in as the service account and count tokens (free). A new key needs a minute to work."""
     try:
@@ -205,5 +216,6 @@ CHECKS = {
     "github_app_client": github_app_client,
     "google_oauth": google_oauth,
     "plugin_repo": plugin_repo,
+    "uptime_workflow": uptime_workflow,
     "vertex": vertex,
 }

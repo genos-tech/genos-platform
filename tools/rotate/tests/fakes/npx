@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+import json, os, sys
+path = os.environ["FAKE_STATE"]
+state = json.load(open(path))
+value = sys.stdin.read()
+state["argv"].append(sys.argv[1:])
+if state["fail_npx"]:
+    json.dump(state, open(path, "w"))
+    sys.exit(f"not logged in; got {value}")  # echoes the value, like a careless tool
+state["npx"].append([os.getcwd(), sys.argv[1:], value])
+json.dump(state, open(path, "w"))
