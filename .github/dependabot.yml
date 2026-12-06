@@ -31,11 +31,9 @@ updates:
   - package-ecosystem: docker
     directories:
       - /docker
-      - /docker/ingestion
       - /docker/opensearch
       - /docker/python
       - /docker/react
-      - /infra/deployments
       - /loadtest
     schedule:
       interval: monthly
