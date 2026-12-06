@@ -833,6 +833,23 @@ class ReviewTests(RotateTest):
         self.rotate("run", "PLUGIN_REPO_TOKEN", "SOCKETS_INTERNAL_SECRET", "--apply", secrets=[new])
         self.assertEqual(self.state()["gh"], [])
 
+    def test_an_actions_token_is_rolled_back_when_a_later_round_fails(self):
+        new = "github_pat_" + "n" * 30
+        self.vendors.good.add(new)
+        self.change(fail_ssh=["rotate_field_keys$"])
+        code = self.rotate(
+            "run", "PLUGIN_REPO_TOKEN", "FIELD_ENCRYPTION_KEYS", "BLIND_INDEX_KEYS", "--apply", secrets=[new]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("stopped_after_round_1", self.text)
+        self.assertIn("PLUGIN_REPO_TOKEN: failed_rolled_back", self.text)
+        self.assertIn("Delete the new value at its issuer", self.text)
+        self.assertEqual(self.state()["gh"], [])
+        self.assertNotIn("PLUGIN_REPO_TOKEN", json.dumps(self.record()))
+        self.output.clear()
+        self.rotate("due", environment="test")
+        self.assertNotIn("rotate run PLUGIN_REPO_TOKEN", self.text)
+
     def test_confirmed_manual_steps_stay_done_when_a_later_one_is_refused(self):
         code = self.rotate("run", "REDIS_URL", "GENOS_API_KEYS", "--apply", "--ask", answers=["y", "y", "y", "n"])
         self.assertEqual(code, 1)
