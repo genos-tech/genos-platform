@@ -26,11 +26,13 @@
 services:
   # ---- Backing services (unchanged by the split) --------------------------
   pg:
-    # OS flavour pinned, not just `15`: a Debian jump changes glibc under the existing volume and
-    # Postgres then refuses CREATE DATABASE from a template with a stale collation version (MIP-1637,
-    # docker/PG_COLLATION.md). The local `postgres:15` is an older pull of the same flavour,
-    # so this pulls the tag and recreates genos-pg on the next `docker compose up`.
-    image: postgres:15-trixie
+    # Postgres 18, as production (MIP-2964). OS flavour pinned, not just `18`: a Debian jump changes glibc under
+    # the existing volume and Postgres then refuses CREATE DATABASE from a template with a stale collation
+    # version (MIP-1637, docker/PG_COLLATION.md).
+    # The 18 image keeps its data in /var/lib/postgresql/18/docker, so the volume mounts at /var/lib/postgresql
+    # (not .../data). A volume written by Postgres 15 cannot be read by 18: remove it once (dev data only):
+    #   docker compose down && docker volume rm docker_db-store && docker compose up -d
+    image: postgres:18-trixie
     container_name: genos-pg
     environment:
       POSTGRES_USER: postgres
@@ -39,7 +41,7 @@ services:
     ports:
       - "15432:5432"
     volumes:
-      - db-store:/var/lib/postgresql/data
+      - db-store:/var/lib/postgresql
     # Diagnostics for the unexplained "server process (PID n) exited with exit code 2" crash-restarts
     # (MIP-1636, see README "Dev Postgres: reading a crash"). log_connections / log_disconnections name
     # the client of the dying PID. recovery_init_sync_method=syncfs makes crash recovery flush the
@@ -68,7 +70,7 @@ services:
   # `docker/dt.sh` uses it when it is running (DT_DB=tmpfs starts it); see the README.
   pg-test:
     profiles: ["test"]
-    image: postgres:15-trixie
+    image: postgres:18-trixie
     container_name: genos-pg-test
     environment:
       POSTGRES_USER: postgres
@@ -78,7 +80,7 @@ services:
       # Holds every test database that exists at once (one is 20-100 MB, and one `--parallel 6` run has
       # seven) plus WAL. A cap, not a reservation: RAM is used only as the databases need it. It was 2g,
       # which several agents' whole suites filled ("No space left on device", MIP-2649).
-      - /var/lib/postgresql/data:size=${PG_TEST_TMPFS_SIZE:-6g}
+      - /var/lib/postgresql:size=${PG_TEST_TMPFS_SIZE:-6g}
     # tmpfs pages count against this limit, with shared_buffers, backends and WAL on top of the data.
     mem_limit: ${PG_TEST_MEM_LIMIT:-8g}
     shm_size: 256m

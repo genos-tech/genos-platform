@@ -91,3 +91,10 @@ first**, or test-database creation fails. `genos-pg`'s `template1` is 2.41 today
 that still has a 2.36 `template1` needs that refresh before it uses this image. GitHub Actions service
 containers (`postgres:15` in genos-api's workflows) start from an empty cluster in every job, so they never
 carry an old version; they float independently of this pin.
+
+## Postgres 18 (MIP-2964)
+
+The dev stack moved from `postgres:15-trixie` to `postgres:18-trixie` to match production. A data directory written
+by 15 does not open under 18, so the `db-store` volume is created fresh (the 18 image also mounts at
+`/var/lib/postgresql`, not `.../data`). A fresh volume is initialised on Debian 13, so the 2.36/2.41 mismatch
+described above does not exist on it. The commands in this file that name `postgres:15` describe the old volume.
