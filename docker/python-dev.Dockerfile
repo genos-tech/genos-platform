@@ -9,7 +9,7 @@
 # the one both apps require (`python_version` in their Pipfile) and run in CI and production: with
 # another one `pipenv install --deploy` aborts and the image does not build (MIP-2473). Move it here
 # together with the apps.
-FROM python:3.11-slim@sha256:61e01f72680f86a5279ad510818ab7b2ee9f049822589d4e34e33e044360356c
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
