@@ -39,10 +39,12 @@ Run it from the repo root: inside `.railway/` the CLI loads the SDK before
 Collab and frontend were applied first (from a temporary copy); then
 `backend-django`, then `backend-flask`, each with `railway config migrate cutover
 --service X --yes`, a read of `railway config plan`, and `railway config apply`.
-The full-file `railway config plan` is now clean apart from four apparently cosmetic
-`deploy.restartPolicyType (null -> ON_FAILURE)` lines that did not stick after the
-collab, frontend and django applies;
-do not apply for those, because an apply redeploys all four services.
+`restartPolicyType` is not declared: production stores null for all four services (an
+`ON_FAILURE` value never stuck, MIP-2958), so the full-file `railway config plan` is clean.
+
+**A variable set by hand (`railway variables --set`) must also be declared in `railway.ts`**, or
+the next `apply` deletes it (MIP-2958: two switches and the draining time were missed for a day).
+Run `node tools/railway-plan-guard/check.mjs` before any apply: it fails on any variable delete.
 
 ## Volume backups (MIP-2769): check before every apply
 
