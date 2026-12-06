@@ -67,7 +67,19 @@ class Http:
             return exc.code, _parse(exc.read())
         except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
             host = urllib.parse.urlsplit(url).netloc
-            raise RotateError(f"could not reach {host}: {type(exc).__name__}") from None
+            raise RotateError(f"could not reach {host}: {_reason(exc)}") from None
+
+
+def _reason(exc: BaseException) -> str:
+    """The class and why: `URLError: CERTIFICATE_VERIFY_FAILED`, not only `URLError`.
+
+    Never the request or its headers: only the library's own reason text, scrubbed.
+    """
+    inner = getattr(exc, "reason", None) or exc
+    why = getattr(inner, "verify_message", None) or getattr(inner, "reason", None) or str(inner)
+    text = scrub(" ".join(str(why).split()))[:120]
+    name = type(exc).__name__
+    return f"{name}: {text}" if text and text != name else name
 
 
 def _parse(raw: bytes) -> object:

@@ -80,6 +80,46 @@ class PlanTests(RotateTest):
         self.assert_no_leak()
 
 
+    def test_check_ignores_railways_own_database_variables(self):
+        state = self.state()
+        state["services"].setdefault("Postgres", {"vars": {}})["vars"]["PGPASSWORD"] = "x"
+        state["services"].setdefault("Redis", {"vars": {}})["vars"]["REDIS_PASSWORD"] = "x"
+        self.save(state)
+        self.rotate("check")
+        self.assertNotIn("Postgres", self.text)
+        self.assertNotIn("Redis", self.text)
+
+    def test_check_reports_a_key_variable_that_holds_placeholder_text(self):
+        state = self.state()
+        state["services"]["email-notify"]["vars"]["FIELD_ENCRYPTION_KEYS"] = "<set me>"
+        state["services"]["email-notify"]["vars"]["BLIND_INDEX_KEYS"] = "${{backend-django.BLIND_INDEX_KEYS}}"
+        self.save(state)
+        self.rotate("check")
+        self.assertIn("FIELD_ENCRYPTION_KEYS on email-notify is not a key or a reference", self.text)
+        self.assertNotIn("BLIND_INDEX_KEYS on email-notify", self.text)
+        self.assertNotIn("<set me>", self.text)
+
+    def test_keyring_shape(self):
+        good = str(keys.keyring_key().reveal())
+        self.assertIsNone(cli.keyring_problem(good))
+        self.assertIsNone(cli.keyring_problem(good + "," + good))
+        self.assertIsNone(cli.keyring_problem("${{backend-django.FIELD_ENCRYPTION_KEYS}}"))
+        for bad in ("", "changeme", "aGVsbG8=", "<placeholder>"):
+            self.assertIsNotNone(cli.keyring_problem(bad), bad)
+
+
+class HttpReasonTests(unittest.TestCase):
+    def test_an_unreachable_host_says_why(self):
+        import ssl
+        import urllib.error
+
+        from genos_rotate import http
+
+        error = urllib.error.URLError(ssl.SSLCertVerificationError(1, "[SSL: CERTIFICATE_VERIFY_FAILED] failed"))
+        self.assertIn("CERTIFICATE_VERIFY_FAILED", http._reason(error))
+        self.assertTrue(http._reason(error).startswith("URLError: "))
+
+
 class DryRunTests(RotateTest):
     def test_every_secret_has_a_dry_run_that_writes_nothing(self):
         for environment in (None, "test"):
@@ -102,6 +142,7 @@ class DryRunTests(RotateTest):
         self.assertFalse([d for d in documents if "variables(projectId" in d])
 
     def test_dry_run_names_references_as_deploys_not_writes(self):
+        self.openai_is_set()
         self.rotate("run", "OPENAI_API_KEY")
         self.assertIn("set OPENAI_API_KEY on backend-django\n", self.text)
         self.assertIn("deploy schedule-tick", self.text)
@@ -138,11 +179,13 @@ class ProductionGuardTests(RotateTest):
         self.assertEqual(self.state()["writes"], [])
 
     def test_fake_vendor_addresses_are_refused_in_production(self):
+        self.openai_is_set()
         code = self.rotate("run", "OPENAI_API_KEY", "--config", str(self.config), environment="production")
         self.assertEqual(code, 1)
         self.assertIn("refused for production", self.text)
 
     def test_fake_vendor_addresses_must_be_this_machine(self):
+        self.openai_is_set()
         self.config.write_text(json.dumps({"endpoints": {"https://api.openai.com": "https://evil.example"}}))
         self.assertEqual(self.rotate("run", "OPENAI_API_KEY", "--apply"), 1)
         self.assertIn("only point at this machine", self.text)
@@ -537,6 +580,7 @@ class TierBTests(RotateTest):
         self.assertIn("the old value is not revoked yet", self.text)
 
     def test_openai_key(self):
+        self.openai_is_set()
         code = self.rotate("run", "OPENAI_API_KEY", "--apply", secrets=["sk-admin-" + "z" * 30], answers=["proj_1"])
         self.assertEqual(code, 0, self.text)
         self.assertEqual(self.vars(API)["OPENAI_API_KEY"], "sk-new" + "n" * 30)
@@ -545,6 +589,7 @@ class TierBTests(RotateTest):
         self.assert_no_leak()
 
     def test_openai_without_an_admin_key_is_guided(self):
+        self.openai_is_set()
         self.vendors.good.add("sk-pasted" + "n" * 30)
         self.assertEqual(self.rotate("run", "OPENAI_API_KEY", "--apply", secrets=["", "sk-pasted" + "n" * 30]), 0, self.text)
         self.assertEqual(self.vars(API)["OPENAI_API_KEY"], "sk-pasted" + "n" * 30)

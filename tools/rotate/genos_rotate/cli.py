@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import getpass
 import json
@@ -29,6 +30,44 @@ REPO = HERE.parents[2]
 SECRET_NAME = re.compile(
     r"(SECRET|PASSWORD|TOKEN|PRIVATE_KEY|API_KEY|ENCRYPTION_KEYS|BLIND_INDEX_KEYS|_SA_BASE64|SIGNING)"
 )
+
+
+# Railway's own database services hold their own PG*/REDIS* variables: not ours to list.
+RAILWAY_OWN = {"Postgres", "Redis"}
+# Variables that must hold a keyring (32 url-safe base64 bytes each, comma-separated) or a reference.
+KEYRINGS = ("FIELD_ENCRYPTION_KEYS", "BLIND_INDEX_KEYS")
+
+
+def keyring_problem(value: str) -> str | None:
+    """Why `value` is not a keyring, or None. A reference (`${{svc.VAR}}`) is fine. Never echoes it."""
+    if "${{" in value:
+        return None
+    parts = [p.strip() for p in value.split(",") if p.strip()]
+    if not parts:
+        return "is empty"
+    for part in parts:
+        try:
+            raw = base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+        except ValueError:
+            return "is not a key or a reference (not base64)"
+        if len(raw) != 32:
+            return "is not a key or a reference (a key is 32 bytes)"
+    return None
+
+
+def key_problems(railway: Railway, held_all: list) -> list[str]:
+    """A key variable that holds placeholder text instead of a key or a reference (MIP-2701).
+
+    Reads only the variables named in KEYRINGS, only as far as the shape: a value is never printed.
+    """
+    problems = []
+    for service in sorted({h.service for h in held_all if h.name in KEYRINGS and h.service in railway.service_ids}):
+        names = {h.name for h in held_all if h.service == service and h.name in KEYRINGS}
+        for name, value in railway.values(service, names, unrendered=True).items():
+            why = keyring_problem(value.reveal())
+            if why:
+                problems.append(f"{name} on {service} {why}: set a valid key or a reference to backend-django")
+    return problems
 
 
 def catalogue() -> dict:
@@ -165,7 +204,10 @@ def cmd_check(args, out) -> int:
     if args.environment:
         railway = connect(args)
         live: dict[str, set[str]] = {}
-        for held in railway.held():
+        held_all = railway.held()
+        for held in held_all:
+            if held.service in RAILWAY_OWN:
+                continue
             if SECRET_NAME.search(held.name) and held.name not in ignore:
                 live.setdefault(held.name, set()).add(held.service)
         for name in sorted(set(live) - covered - also):
@@ -175,6 +217,7 @@ def cmd_check(args, out) -> int:
                 extra = sorted(live.get(name, set()) - set(services))
                 if extra:
                     problems.append(f"{name} is also on: {', '.join(extra)}")
+        problems += key_problems(railway, held_all)
     for problem in problems:
         out(problem)
     agree = "inventory, catalogue and live names" if args.environment else "inventory and catalogue"

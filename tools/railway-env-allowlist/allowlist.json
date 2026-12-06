@@ -19,7 +19,6 @@
         "GOOGLE_OAUTH_CLIENT_SECRET": "apis/settings.py",
         "JWT_PRIVATE_KEY": "apis/settings.py",
         "JWT_SECRET_KEY": "apis/settings.py",
-        "OPENAI_API_KEY": "apis/settings.py",
         "OPENSEARCH_PASSWORD": "apis/settings.py",
         "OPS_HEALTH_TOKEN": "apis/settings.py",
         "RESEND_API_KEY": "apis/settings.py",
@@ -36,7 +35,6 @@
     },
     "backend-collab": {
         "COLLAB_INTERNAL_SECRET": "bodyReplace.js",
-        "JWT_SECRET": "server.js",
         "PG_PASSWORD": "orphanSweep.js"
     },
     "frontend": {}
