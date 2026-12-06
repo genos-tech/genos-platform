@@ -68,6 +68,44 @@ def _refuse_non_local(environment, **_kwargs):
         raise SystemExit("loadtest: seed.json does not come from the scratch database")
 
 
+# MIP-2945: a soak must never silently turn into a 401 test (the seeded tokens expire). When more than
+# LOADTEST_MAX_401_PCT (default 1) percent of at least 500 requests return 401, say so and stop the run
+# with a non-zero exit code. LOADTEST_MAX_401_PCT=100 switches the guard off.
+_AUTH = {"total": 0, "bad": 0, "tripped": False}
+
+
+@events.request.add_listener
+def _watch_401(request_type, name, response, exception, **_kwargs):
+    if request_type not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+        return
+    _AUTH["total"] += 1
+    if getattr(response, "status_code", None) == 401:
+        _AUTH["bad"] += 1
+
+
+@events.init.add_listener
+def _start_401_guard(environment, **_kwargs):
+    limit = float(os.environ.get("LOADTEST_MAX_401_PCT", "1"))
+
+    def loop():
+        while True:
+            gevent.sleep(30)
+            total, bad = _AUTH["total"], _AUTH["bad"]
+            if total >= 500 and bad * 100.0 > limit * total and not _AUTH["tripped"]:
+                _AUTH["tripped"] = True
+                logging.error(
+                    "LOADTEST ABORT: %d of %d requests (%.1f%%) returned 401, over the %.1f%% limit: "
+                    "the seeded tokens expired, this run no longer measures the API.",
+                    bad, total, 100.0 * bad / total, limit,
+                )
+                environment.process_exit_code = 3
+                if environment.runner is not None:
+                    environment.runner.quit()
+                return
+
+    gevent.spawn(loop)
+
+
 class Member(HttpUser):
     """A signed-in team member working in the app: mostly reads, some writes, some search."""
 

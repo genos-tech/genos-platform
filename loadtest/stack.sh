@@ -24,7 +24,7 @@
 #   127.0.0.1: settings.py refuses a plaintext database connection to any other host when DEBUG is off.
 #   The Postgres container is on the compose network (reaches redis + opensearch by name) and publishes
 #   the API port on 127.0.0.1 only, which also makes the API unreachable from other machines.
-# * ACCESS_TOKEN_LIFETIME_MINUTES=480, so one seeded token lasts a whole run (the only deviation from
+# * ACCESS_TOKEN_LIFETIME_MINUTES=480 (LOADTEST_TOKEN_MINUTES: use 1800 for a soak of 12 h, MIP-2945), so one seeded token lasts a whole run (the only deviation from
 #   production settings that changes behaviour; sign-in itself is still tested for real).
 # * DEBUG: the dev OpenSearch is plain http without a login, which settings.py refuses once DEBUG is off,
 #   so the default runs with DJANGO_DEBUG=true (Django then keeps every query in memory: a small overhead,
@@ -114,7 +114,7 @@ ENVARGS="--env-file $DOCKER_DIR/test.env \
   -e DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/loadtest \
   -e REDIS_URL=redis://redis:6379/7 \
   -e OPENSEARCH_HOST=opensearch -e OPENSEARCH_INDEX=loadtest_chunks \
-  -e CORS_ALLOWED_ORIGINS=http://loadtest.invalid -e ACCESS_TOKEN_LIFETIME_MINUTES=480 \
+  -e CORS_ALLOWED_ORIGINS=http://loadtest.invalid -e ACCESS_TOKEN_LIFETIME_MINUTES=${LOADTEST_TOKEN_MINUTES:-480} \
   $RT_ENV -e PYTHONDONTWRITEBYTECODE=1 ${LOADTEST_API_EXTRA_ENV:-}"
 
 case "${1:-}" in
@@ -133,7 +133,7 @@ case "${1:-}" in
       sleep 1
     done
     # shellcheck disable=SC2086
-    docker run -d --name "$NAME" --network "container:$PG_NAME" $API_LIMITS -v "$API_SRC":/app \
+    docker run -d --name "$NAME" --network "container:$PG_NAME" $API_LIMITS --log-opt max-size="${LOADTEST_LOG_MAX_SIZE:-50m}" --log-opt max-file="${LOADTEST_LOG_MAX_FILE:-40}" -v "$API_SRC":/app \
       -v "$SYNC":/usr/local/bin/dev-sync-deps.sh:ro -w /app $ENVARGS -e PORT="$PORT" \
       -e WEB_CONCURRENCY="${WEB_CONCURRENCY:-1}" -e GUNICORN_THREADS="${GUNICORN_THREADS:-8}" \
       -e GUNICORN_MAX_REQUESTS="${GUNICORN_MAX_REQUESTS:-300}" \

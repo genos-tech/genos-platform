@@ -43,6 +43,11 @@ Runbook, why Locust, what each user class sends, and the numbers:
   `LOADTEST_API_EXTRA_ENV="-e EMBEDDING_PROVIDER=openai -e OPENAI_API_KEY=fake -e OPENAI_BASE_URL=http://fake-ai:8080/v1"`;
   seed with `LOADTEST_SEED_VECTORS=1 LOADTEST_SEARCH_DOCS=20000`.
 - **Fixed mix** (a soak): `LOADTEST_FIXED_PAGEOPEN=28 LOADTEST_FIXED_IDLETAB=50 LOADTEST_FIXED_WEBSOCKETUSER=100`.
+- **Long soak (more than 8 h):** `LOADTEST_TOKEN_MINUTES=1800 loadtest/stack.sh up` (default 480) before `seed`.
+  `run.sh` reads the planned duration and refuses to start when a seeded token expires before the end
+  (`check_tokens.py`; `LOADTEST_SKIP_TOKEN_CHECK=1` skips it). During the run Locust stops with exit code 3 and
+  an `LOADTEST ABORT` log line when more than 1% of requests return 401 (`LOADTEST_MAX_401_PCT`, 100 = off).
+  The api container keeps `LOADTEST_LOG_MAX_SIZE` x `LOADTEST_LOG_MAX_FILE` of log (50m x 40 = 2 GB, enough for 12 h).
 - **Browser-like reconnect:** `LOADTEST_WS_RECONNECT=1` reconnects with the frontend's delays and reports
   `WS reconnect /` and `/v3` (drop to connected again).
 - `LOADTEST_GEN_PROCESSES` runs Locust with several processes; `LOADTEST_RESET_STATS=1` drops the ramp from the stats.
