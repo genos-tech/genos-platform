@@ -110,7 +110,7 @@ fi
 if printf '%s\n' "$PGLOG" | grep -q 'No space left on device'; then
   {
     echo "dt.sh: THE DATABASE RAN OUT OF DISK SPACE during this run (container $PG): errors such as DiskFull are"
-    echo "dt.sh: not your code's. Re-run when fewer suites run. See: docker exec $PG df -h /var/lib/postgresql/data"
+    echo "dt.sh: not your code's. Re-run when fewer suites run. See: docker exec $PG df -h /var/lib/postgresql"
   } >&2
 fi
 exit "$rc"
