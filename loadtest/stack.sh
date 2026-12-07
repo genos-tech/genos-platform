@@ -13,7 +13,8 @@
 #   loadtest/stack.sh stats   CPU / memory of the stack's containers (a snapshot)
 #
 # What it starts, and why it differs from `docker compose up`:
-# * gunicorn with the production server settings (gthread, WEB_CONCURRENCY workers, GUNICORN_THREADS threads).
+# * gunicorn with the production server settings (gthread, WEB_CONCURRENCY workers, GUNICORN_THREADS threads,
+#   and the app's own hooks, `apis/gunicorn_conf.py`, as the Dockerfile loads them).
 #   The dev stack's `runserver` is not what production runs, so its numbers mean little.
 # * the credential-free environment of docker/test.env: it has no AI key, so a scenario cannot spend
 #   AI credits even by mistake.
@@ -141,7 +142,7 @@ case "${1:-}" in
       "$IMAGE" sh -c "\
         /usr/local/bin/dev-sync-deps.sh && python manage.py migrate --noinput && \
         (python manage.py opensearch_setup || true) && \
-        exec gunicorn apis.wsgi:application --bind 0.0.0.0:$PORT --workers \$WEB_CONCURRENCY \
+        exec gunicorn apis.wsgi:application --config python:apis.gunicorn_conf --bind 0.0.0.0:$PORT --workers \$WEB_CONCURRENCY \
         --worker-class gthread --threads \$GUNICORN_THREADS --worker-tmp-dir /dev/shm --timeout 60 \
         --graceful-timeout 30 --keep-alive 0 --preload --max-requests \$GUNICORN_MAX_REQUESTS \
         --max-requests-jitter \$GUNICORN_MAX_REQUESTS_JITTER" >/dev/null
