@@ -75,7 +75,7 @@ _AUTH = {"total": 0, "bad": 0, "tripped": False}
 
 
 @events.request.add_listener
-def _watch_401(request_type, name, response, exception, **_kwargs):
+def _watch_401(request_type, name, response=None, exception=None, **_kwargs):
     if request_type not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
         return
     _AUTH["total"] += 1
