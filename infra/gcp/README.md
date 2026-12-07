@@ -46,8 +46,8 @@ gcloud auth configure-docker asia-northeast1-docker.pkg.dev
 agent's JA/EN search needs — the same image `docker-compose` builds):
 ```bash
 AR=asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/genos
-docker build -t $AR/opensearch-multilingual:3.6.0 ../../docker/opensearch
-docker push $AR/opensearch-multilingual:3.6.0
+docker build -t $AR/opensearch-multilingual:3.10.1 ../../docker/opensearch
+docker push $AR/opensearch-multilingual:3.10.1
 ```
 Set `opensearch_image` in `terraform.tfvars` to that tag.
 

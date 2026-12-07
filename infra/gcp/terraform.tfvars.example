@@ -14,7 +14,7 @@ vertex_location = "asia-northeast1"
 # vertex_llm_location = "global"
 
 # Set after bootstrap step 3 (build + push the custom OpenSearch image):
-opensearch_image = "asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/genos/opensearch-multilingual:3.6.0"
+opensearch_image = "asia-northeast1-docker.pkg.dev/amplified-album-496413-t2/genos/opensearch-multilingual:3.10.1"
 
 # After you build + push the 4 app images (CI or bootstrap step 5), set these
 # so `terraform apply` points the services at real images. (Image is under
