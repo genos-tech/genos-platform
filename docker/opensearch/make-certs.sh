@@ -25,33 +25,62 @@ shift
 days=1825
 
 [ -e "$out" ] && { echo "$out already exists." >&2; exit 1; }
-mkdir -m 700 "$out"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 san="DNS:opensearch.railway.internal,DNS:opensearch,DNS:localhost"
 for name in "$@"; do san="$san,DNS:$name"; done
 
+# Python 3.13 clients verify strictly (VERIFY_X509_STRICT): the CA needs a
+# Subject Key Identifier and the node certificate an Authority Key Identifier.
+# OpenSSL 3 adds both by itself; LibreSSL (macOS /usr/bin/openssl) adds
+# neither, so they are written out. Our own -config, so that the machine's
+# openssl.cnf cannot add or repeat extensions.
+cat > "$work/req.cnf" <<EOF
+[req]
+distinguished_name=dn
+[dn]
+[v3_ca]
+basicConstraints=critical,CA:TRUE,pathlen:0
+keyUsage=critical,keyCertSign,cRLSign
+subjectKeyIdentifier=hash
+EOF
+
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$work/ca-key.pem" 2>/dev/null
 openssl req -x509 -new -key "$work/ca-key.pem" -sha256 -days "$days" \
   -subj "/O=Genos/CN=Genos OpenSearch CA" \
-  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
-  -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  -config "$work/req.cnf" -extensions v3_ca \
   -out "$work/ca.pem"
 
 # genpkey writes PKCS#8 (BEGIN PRIVATE KEY), which the security plugin needs.
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$work/node-key.pem" 2>/dev/null
-openssl req -new -key "$work/node-key.pem" -subj "/O=Genos/CN=opensearch" -out "$work/node.csr"
+openssl req -new -key "$work/node-key.pem" -subj "/O=Genos/CN=opensearch" \
+  -config "$work/req.cnf" -out "$work/node.csr"
 cat > "$work/ext" <<EOF
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth,clientAuth
 subjectAltName=$san
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid:always
 EOF
 openssl x509 -req -in "$work/node.csr" -CA "$work/ca.pem" -CAkey "$work/ca-key.pem" \
-  -CAcreateserial -sha256 -days "$days" -extfile "$work/ext" -out "$work/node.pem" 2>/dev/null
-openssl verify -CAfile "$work/ca.pem" "$work/node.pem" >/dev/null
+  -CAcreateserial -sha256 -days "$days" -extfile "$work/ext" -out "$work/node.pem" 2>"$work/sign.log" \
+  || { cat "$work/sign.log" >&2; echo "Signing the node certificate failed; nothing written." >&2; exit 1; }
+openssl verify -x509_strict -CAfile "$work/ca.pem" "$work/node.pem" >/dev/null
+# LibreSSL's -x509_strict passes a certificate without the identifiers, so
+# look for them too.
+require_extension() {
+  local text
+  text=$(openssl x509 -in "$work/$1.pem" -noout -text)
+  [[ $text == *"X509v3 $2:"* ]] || { echo "$1.pem has no $2; nothing written." >&2; exit 1; }
+}
+require_extension ca "Subject Key Identifier"
+require_extension node "Subject Key Identifier"
+require_extension node "Authority Key Identifier"
 
+# Only now, so a failed run leaves no directory behind to stop the next one.
+mkdir -m 700 "$out"
 (
   umask 077
   for f in ca node node-key; do
