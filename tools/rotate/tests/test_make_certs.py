@@ -20,36 +20,42 @@ SCRIPT = Path(__file__).resolve().parents[3] / "docker/opensearch/make-certs.sh"
 OPENSSL = shutil.which("openssl")
 IDENTIFIERS = ("subjectKeyIdentifier", "authorityKeyIdentifier")
 
-# STRIP drops the identifiers the script asks for from the node certificate.
+# DROP_CA / DROP_NODE name identifiers to remove from what the script asks for.
 # LENIENT answers `verify` with OK, as LibreSSL does for a chain that lacks them.
 SHIM = """#!{python}
 import os, subprocess, sys
 
 REAL, IDENTIFIERS, args = {real!r}, {identifiers!r}, sys.argv[1:]
-adds_by_default = subprocess.run([REAL, "version"], capture_output=True).stdout.startswith(b"OpenSSL 3")
+version = subprocess.run([REAL, "version"], capture_output=True).stdout
+adds_by_default = not version.startswith((b"LibreSSL", b"OpenSSL 1"))
 
 def value_of(flag):
     return args[args.index(flag) + 1] if flag in args else None
 
-def asked(text, name):
-    return any(line.startswith(name + "=") for line in text.splitlines())
+def asked(lines, name):
+    return any(line.startswith(name + "=") for line in lines)
+
+def drop(path, variable):
+    dropped = os.environ.get(variable, "").split(",")
+    lines = [l for l in open(path).read().splitlines() if l.split("=")[0] not in dropped]
+    open(path, "w").write("\\n".join(lines) + "\\n")
+    return lines
 
 if args[0] == "verify" and os.environ.get("LENIENT"):
     sys.exit(0)
 if args[:2] == ["x509", "-req"]:
     path = value_of("-extfile")
-    lines = open(path).read().splitlines()
-    if os.environ.get("STRIP"):
-        lines = [line for line in lines if line.split("=")[0] not in IDENTIFIERS]
+    lines = drop(path, "DROP_NODE")
     if adds_by_default:
-        lines += [name + "=none" for name in IDENTIFIERS if not asked("\\n".join(lines), name)]
-    open(path, "w").write("\\n".join(lines) + "\\n")
-elif args[0] == "req" and "-x509" in args and adds_by_default:
+        with open(path, "a") as extfile:
+            extfile.writelines(n + "=none\\n" for n in IDENTIFIERS if not asked(lines, n))
+elif args[0] == "req" and "-x509" in args:
     config = value_of("-config")
-    text = open(config).read() if config else ""
-    for name in IDENTIFIERS:
-        if not asked(text, name) and not any(a.startswith(name + "=") for a in args):
-            args += ["-addext", name + "=none"]
+    lines = drop(config, "DROP_CA") if config else []
+    if adds_by_default:
+        for name in IDENTIFIERS:
+            if not asked(lines, name) and not asked(args, name):
+                args += ["-addext", name + "=none"]
 os.execv(REAL, [REAL, *args])
 """
 
@@ -95,16 +101,39 @@ class MakeCerts(unittest.TestCase):
         self.assertIn("X509v3 Subject Key Identifier:", node_text)
         self.assertIn("X509v3 Authority Key Identifier:", node_text)
 
-    def test_a_chain_without_the_identifiers_writes_nothing(self):
-        made = self.make(STRIP="1")
+    def assert_refused(self, message="", **env):
+        made = self.make(**env)
         self.assertNotEqual(made.returncode, 0)
-        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertIn(message, made.stderr)
+        self.assertFalse(self.out.exists())
 
-    def test_a_lenient_verify_is_not_enough(self):
-        made = self.make(STRIP="1", LENIENT="1")
-        self.assertNotEqual(made.returncode, 0)
-        self.assertIn("node.pem has no Subject Key Identifier", made.stderr)
-        self.assertEqual(list(self.out.iterdir()), [])
+    def test_strict_verification_stops_the_script(self):
+        self.assert_refused(DROP_NODE="authorityKeyIdentifier")
+
+    # With a lenient `verify`, each of the script's own three checks has to hold on its own.
+
+    def test_node_without_an_authority_key_identifier_is_refused(self):
+        self.assert_refused(
+            "node.pem has no Authority Key Identifier",
+            DROP_NODE="authorityKeyIdentifier",
+            LENIENT="1",
+        )
+
+    def test_node_without_a_subject_key_identifier_is_refused(self):
+        self.assert_refused(
+            "node.pem has no Subject Key Identifier",
+            DROP_NODE="subjectKeyIdentifier",
+            LENIENT="1",
+        )
+
+    def test_ca_without_a_subject_key_identifier_is_refused(self):
+        # The node's identifier points at the CA's, so it cannot be asked for either.
+        self.assert_refused(
+            "ca.pem has no Subject Key Identifier",
+            DROP_CA="subjectKeyIdentifier",
+            DROP_NODE="authorityKeyIdentifier",
+            LENIENT="1",
+        )
 
 
 if __name__ == "__main__":

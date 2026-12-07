@@ -25,7 +25,6 @@ shift
 days=1825
 
 [ -e "$out" ] && { echo "$out already exists." >&2; exit 1; }
-mkdir -m 700 "$out"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -66,7 +65,8 @@ subjectKeyIdentifier=hash
 authorityKeyIdentifier=keyid:always
 EOF
 openssl x509 -req -in "$work/node.csr" -CA "$work/ca.pem" -CAkey "$work/ca-key.pem" \
-  -CAcreateserial -sha256 -days "$days" -extfile "$work/ext" -out "$work/node.pem" 2>/dev/null
+  -CAcreateserial -sha256 -days "$days" -extfile "$work/ext" -out "$work/node.pem" 2>"$work/sign.log" \
+  || { cat "$work/sign.log" >&2; echo "Signing the node certificate failed; nothing written." >&2; exit 1; }
 openssl verify -x509_strict -CAfile "$work/ca.pem" "$work/node.pem" >/dev/null
 # LibreSSL's -x509_strict passes a certificate without the identifiers, so
 # look for them too.
@@ -79,6 +79,8 @@ require_extension ca "Subject Key Identifier"
 require_extension node "Subject Key Identifier"
 require_extension node "Authority Key Identifier"
 
+# Only now, so a failed run leaves no directory behind to stop the next one.
+mkdir -m 700 "$out"
 (
   umask 077
   for f in ca node node-key; do
