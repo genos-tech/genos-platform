@@ -11,7 +11,7 @@ is the cross-repo map only.**
 
 | Repo | Role | Stack |
 | --- | --- | --- |
-| `genos-api` | REST API, auth, chat/task/note/project data, Spotlight AI + OpenSearch search (`origin`, `origin.search_engine`) | Django 5 + DRF, gunicorn, Python 3.11 |
+| `genos-api` | REST API, auth, chat/task/note/project data, Spotlight AI + OpenSearch search (`origin`, `origin.search_engine`) | Django 5 + DRF, gunicorn, Python 3.13 |
 | `genos-sockets` | Real-time messaging (chat delivery, mentions, reactions); calls genos-api over HTTP forwarding the JWT | Flask + Socket.IO, gevent, `python app.py` (not gunicorn) |
 | `genos-collab` | Collaborative BlockNote note editing; persists Yjs docs to Postgres | Node, Hocuspocus/Yjs |
 | `genos-frontend` | Web client (chat, tasks, projects, notes) | React 19 + TypeScript + Vite |
