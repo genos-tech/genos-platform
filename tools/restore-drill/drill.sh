@@ -44,11 +44,13 @@ for arg in "$@"; do
     case "$arg" in
         --check) MODE="check" ;;
         --no-password) NO_PASSWORD=1 ;;
+        --sessions) MODE="sessions" ;;
         -h|--help)
             sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
             echo
             echo "Options:"
             echo "  --check         only check that everything is ready (no production data)"
+            echo "  --sessions      only check that no drill command still runs on production"
             echo "  --no-password   you sign in to Genos only with Google or GitHub: the drill"
             echo "                  sets a drill-only password on the COPY (never on production)"
             exit 0 ;;
@@ -105,9 +107,78 @@ bytes_of() { wc -c < "$1" | tr -d ' '; }
 # Railway, always pinned to the production environment, read-only commands only.
 # Runs from the genos-api folder, where the CLI is linked: the CLI finds the
 # linked project from the current folder, and the drill works in another one.
+# Input is /dev/null: a key pressed in this window must never reach the server
+# command (through a terminal it would land inside the copy).
 rw_ssh() {
     local svc="$1"; shift
-    (cd "$API_DIR" && railway ssh --service "$svc" --environment "$ENV_NAME" "$@")
+    (cd "$API_DIR" && railway ssh --service "$svc" --environment "$ENV_NAME" "$@") </dev/null
+}
+
+# Wrap a server command so that only its output comes back, base64-encoded,
+# between a start line and an end line that carries its exit code:
+#   GENOS-DRILL-BEGIN / <base64> / GENOS-DRILL-END rc=<n>
+# Server error text goes to /dev/null on the server (through a terminal it
+# would be mixed into the copy). The end line proves the copy was not cut
+# short and that the command succeeded, whether or not 'railway ssh' passes
+# the exit code on. Plain POSIX sh: the servers run dash.
+frame() {
+    printf '%s' 'exec 2>/dev/null; echo GENOS-DRILL-BEGIN; exec 3>&1; rc=$( { { '"$1"'; echo $? >&4; } | base64 >&3; } 4>&1 ); echo "GENOS-DRILL-END rc=$rc"'
+}
+
+# fetch <service> <server command> <local file>: runs the command framed and
+# writes its decoded output to the file. Returns 0 only when the end line
+# says rc=0 and the text decoded cleanly. FETCH_WHY says why not.
+FETCH_WHY=""
+fetch() {
+    local svc="$1" cmd="$2" out="$3" rc=""
+    rm -f "$out.end"
+    rw_ssh "$svc" "$(frame "$cmd")" \
+        | tr -d '\r' \
+        | awk -v endf="$out.end" '
+            /^GENOS-DRILL-BEGIN$/ { on = 1; next }
+            /^GENOS-DRILL-END rc=/ { print > endf; on = 0; next }
+            on { print }' \
+        | base64 -d > "$out" 2>/dev/null
+    local dec=${PIPESTATUS[3]}
+    [ -f "$out.end" ] && rc=$(sed -n 's/^GENOS-DRILL-END rc=\([0-9]*\)$/\1/p' "$out.end")
+    rm -f "$out.end"
+    if [ -z "$rc" ]; then
+        FETCH_WHY="the copy was cut short (no end line from the server)"; return 1
+    elif [ "$rc" != 0 ]; then
+        FETCH_WHY="the command on the server failed (exit code $rc)"; return 1
+    elif [ "$dec" != 0 ]; then
+        FETCH_WHY="the copy arrived changed (it does not decode)"; return 1
+    fi
+    FETCH_WHY=""
+}
+
+# Run a command for at most $1 seconds (macOS has no 'timeout'). KILL, not
+# TERM: on the exit path INT/TERM/HUP are ignored, and children inherit that.
+run_limited() {
+    local secs="$1"; shift
+    "$@" &
+    local pid=$!
+    ( sleep "$secs"; kill -KILL "$pid" ) >/dev/null 2>&1 &
+    local watcher=$!
+    wait "$pid"; local rc=$?
+    kill -KILL "$watcher" >/dev/null 2>&1
+    return "$rc"
+}
+
+# The server commands. Every one only reads. nice -n 19 lowers their priority
+# on the server; timeout ends them on the server even if this Mac disconnects.
+# PGAPPNAME=genos-drill marks the drill's database sessions, so a stop can
+# check that none is left (sessions_check).
+RO_PG="PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=900000'"
+CMD_DUMP='PGAPPNAME=genos-drill nice -n 19 timeout 3600 pg_dump "$DATABASE_URL" -Fc --no-owner --no-privileges --lock-wait-timeout=20000'
+MEDIA_CD='cd "${DJANGO_MEDIA_ROOT:-$RAILWAY_VOLUME_MOUNT_PATH}"'
+CMD_NFILES="$MEDIA_CD"' && nice -n 19 timeout 600 find . -type f | wc -l'
+CMD_SUMS="$MEDIA_CD"' && find . -type f -print0 | sort -z | nice -n 19 timeout 3600 xargs -0 -r sha256sum'
+CMD_TAR="$MEDIA_CD"' && nice -n 19 timeout 3600 tar -cf - .'
+psql_cmd() {  # <sql> -> server command that runs it read-only, as genos-drill
+    local q
+    q=$(printf '%s\n' "$1" | base64 | tr -d '\n')
+    printf '%s' "echo $q | base64 -d | PGAPPNAME=${2:-genos-drill} $RO_PG nice -n 19 timeout 900 psql -X -P pager=off -v ON_ERROR_STOP=1 \"\$DATABASE_URL\" -At -F' '"
 }
 
 # ----------------------------------------------------- results for the end --
@@ -132,10 +203,19 @@ MEDIA_CHECK_RESULT="not reached"
 ERASURE_RESULT="not reached"
 MIGRATE_RESULT="not reached"
 CLEANUP_RESULT="not reached"
+CLEANUP_LEFT=0
+SESSIONS_RESULT=""
+COPY_PHASE=0
+N_FILES_SRV=""
 API_SHA=""
 STARTED=0
 REPORT=0
 CAFF_PID=""
+# Small scratch files (probe, session check). Outside ~/genos-drill.noindex
+# because the session check runs after the clean-up. Never holds data.
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/genos-drill-check.XXXXXX") || exit 1
+TMPDIR_CHECK="$SCRATCH"
+DRILL_SESS_FILE="$SCRATCH/sessions"
 
 # ----------------------------------------------------------------- cleanup --
 cleanup() {
@@ -156,6 +236,10 @@ cleanup() {
         */genos-drill.noindex) rm -rf "$DRILL_DIR" ;;
     esac
     [ -n "$CAFF_PID" ] && kill "$CAFF_PID" >/dev/null 2>&1
+    # The keys were pasted: empty the clipboard.
+    if [ "$TEST_ON_LINUX" != 1 ] && command -v pbcopy >/dev/null 2>&1; then
+        pbcopy </dev/null 2>/dev/null
+    fi
     T_COPY_DELETED=$(now_iso)
 
     local left=""
@@ -167,9 +251,10 @@ cleanup() {
     [ -e "$DRILL_DIR" ] && left="$left folder(~/genos-drill.noindex)"
     if [ -z "$left" ]; then
         CLEANUP_RESULT="nothing left (containers, volumes, network, image, ~/genos-drill.noindex, keys)"
-        pass "Clean-up: $CLEANUP_RESULT."
+        pass "Clean-up: $CLEANUP_RESULT. Clipboard emptied."
     else
         CLEANUP_RESULT="LEFT OVER:$left"
+        CLEANUP_LEFT=1
         bad "Clean-up left something behind:$left"
         todo "copy this whole screen to the master. To remove it by hand: docker rm -f -v $C_API $C_PG $C_REDIS; docker volume rm $VOL_PG $VOL_MEDIA; docker network rm $NET; docker image rm $IMG_API; rm -rf ~/genos-drill.noindex"
     fi
@@ -187,7 +272,7 @@ report() {
     echo "Postgres version:    ${PG_VERSION_NUM:-?} (image ${PG_IMAGE:-?})"
     echo "RPO (newest Railway backup): Postgres: ${RPO_PG:-?} | uploads: ${RPO_MEDIA:-?}"
     echo "RTO (restore start to verified): ${RTO_SECS:+$(dur "$RTO_SECS")}"
-    echo "Sizes:               dump ${SIZE_DUMP:-?} | restored database ${SIZE_DB:-?} | uploads copy ${SIZE_MEDIA:-?} (${N_FILES:-?} files)"
+    echo "Sizes:               dump ${SIZE_DUMP:-?} | restored database ${SIZE_DB:-?} | uploads copy ${SIZE_MEDIA:-?} (${N_FILES:-?} files, server ${N_FILES_SRV:-?})"
     echo "Copy times:          dump ${DUMP_SECS:+$(dur "$DUMP_SECS")} | uploads ${MEDIA_SECS:+$(dur "$MEDIA_SECS")}"
     echo "Counts:              $COUNTS_RESULT"
     echo "Migrations:          $MIGRATE_RESULT"
@@ -198,6 +283,7 @@ report() {
     echo "Copy taken (UTC):    ${T_COPY_TAKEN:-not taken}"
     echo "Copy deleted (UTC):  ${T_COPY_DELETED:-?}"
     echo "Clean-up:            $CLEANUP_RESULT"
+    [ -n "$SESSIONS_RESULT" ] && echo "After the stop:      $SESSIONS_RESULT"
     echo "Keyrings came from:  (write: offline copy, or Railway dashboard)"
     echo "------------------------------------------------------------------"
     echo
@@ -207,9 +293,23 @@ report() {
 on_exit() {
     local code=$?
     trap '' INT TERM HUP
-    [ -t 0 ] && stty echo 2>/dev/null
+    [ -t 0 ] && stty sane 2>/dev/null
+    local stopped_in_copy="$COPY_PHASE"
+    COPY_PHASE=0
     cleanup
+    if [ "$stopped_in_copy" = 1 ]; then
+        sessions_check
+    fi
+    # Data left on this Mac is a failed drill, whatever the checks said.
+    if [ "$CLEANUP_LEFT" = 1 ]; then
+        case "$RESULT" in
+            PASS|"") RESULT="FAIL: the checks passed, but clean-up left data on this Mac" ;;
+            *) RESULT="$RESULT; also clean-up left data on this Mac" ;;
+        esac
+        [ "$code" = 0 ] && code=1
+    fi
     report
+    rm -rf "$SCRATCH"
     exit "$code"
 }
 on_signal() {
@@ -220,6 +320,46 @@ on_signal() {
 }
 trap on_exit EXIT
 trap on_signal INT TERM HUP
+
+# After a stop during the copy steps: is a drill command still running on
+# production? Reads only: pg_stat_activity for application_name genos-drill,
+# and the process list of backend-django for the drill's tar/sha256sum/find.
+sessions_check() {
+    echo
+    echo "${BOLD}==== Is a drill command still running on production? (read-only check) ====${OFF}"
+    local sql out n age procs
+    sql="select 'drill-sessions ' || count(*) || ' ' || coalesce(max(extract(epoch from now() - backend_start))::int, 0) from pg_stat_activity where application_name = 'genos-drill'"
+    if run_limited 90 fetch "$SVC_PG" "$(psql_cmd "$sql" genos-drill-check)" "$DRILL_SESS_FILE" >/dev/null 2>&1; then
+        out=$(cat "$DRILL_SESS_FILE" 2>/dev/null)
+    else
+        out=""
+    fi
+    rm -f "$DRILL_SESS_FILE"
+    n=$(printf '%s\n' "$out" | awk '/^drill-sessions [0-9]+ [0-9]+$/ {print $2; exit}')
+    age=$(printf '%s\n' "$out" | awk '/^drill-sessions [0-9]+ [0-9]+$/ {print $3; exit}')
+    procs=""
+    if run_limited 90 fetch "$SVC_API" 'n=0; for f in /proc/[0-9]*/cmdline; do c=$(tr "\000" " " < "$f" 2>/dev/null); case "$c" in "tar -cf - ."*|"sha256sum "*|"xargs -0 -r sha256sum"*|"find . -type f"*) n=$((n + 1)) ;; esac; done; echo "drill-procs $n"' "$DRILL_SESS_FILE" >/dev/null 2>&1; then
+        procs=$(awk '/^drill-procs [0-9]+$/ {print $2; exit}' "$DRILL_SESS_FILE" 2>/dev/null)
+    fi
+    rm -f "$DRILL_SESS_FILE"
+    if [ -z "$n" ]; then
+        SESSIONS_RESULT="UNKNOWN: the check on Postgres did not answer"
+        bad "Could not check Postgres for drill sessions."
+        todo "in 5 minutes type: bash $SCRIPT_DIR/drill.sh --sessions   If it still does not answer, tell the master: no genos-api merge or deploy until it is checked."
+    elif [ "$n" = 0 ]; then
+        SESSIONS_RESULT="no drill session on Postgres; ${procs:-?} drill process(es) on backend-django"
+        pass "No drill session is left on Postgres."
+    else
+        SESSIONS_RESULT="$n drill session(s) still on Postgres (oldest ${age}s); ${procs:-?} drill process(es) on backend-django"
+        bad "$n drill database session(s) still run on production (the oldest started ${age} seconds ago)."
+        todo "do nothing on Railway. Each one ends by itself within 60 minutes (timeout 3600). Tell the master: no genos-api merge or deploy until it is gone. Check again in 10 minutes with: bash $SCRIPT_DIR/drill.sh --sessions"
+    fi
+    if [ -n "$procs" ] && [ "$procs" != 0 ]; then
+        warn "$procs drill command(s) (tar, sha256sum or find) still run on backend-django. They read only and end by themselves within 60 minutes. Watch backend-django's memory in the dashboard (Metrics)."
+    elif [ -z "$procs" ]; then
+        warn "Could not check backend-django for drill commands."
+    fi
+}
 
 # ------------------------------------------------------------- preflight --
 preflight() {
@@ -341,18 +481,21 @@ preflight() {
         return 1
     fi
 
-    # The copy travels through exactly this pipe. A banner or stray text from
-    # 'railway ssh' would corrupt it: send a known word through it first.
-    out=$(rw_ssh "$SVC_PG" 'printf genos-drill-probe | base64' 2>/dev/null | tr -d '\r' | base64 -d 2>/dev/null)
-    if [ "$out" = "genos-drill-probe" ]; then
-        pass "The copy pipe through 'railway ssh' is clean."
+    # The copy travels through exactly this path (frame + fetch). Send a known
+    # word through it, with error text on the server side that must not arrive.
+    local probe="$TMPDIR_CHECK/probe"
+    if fetch "$SVC_PG" 'printf genos-drill-probe; echo probe-error-text >&2; true' "$probe" \
+        && [ "$(cat "$probe")" = "genos-drill-probe" ]; then
+        pass "The copy path through 'railway ssh' is clean (server error text kept out, end line and exit code arrive)."
     else
-        bad "Text sent through 'railway ssh' came back changed: the copy would be corrupted."
+        bad "Text sent through 'railway ssh' came back changed or incomplete${FETCH_WHY:+: $FETCH_WHY}."
         todo "copy this screen to the master. The fallback is BACKUP_RESTORE.md section 2.2 (TCP proxy on, dump, proxy off)."
+        rm -f "$probe"
         return 1
     fi
+    rm -f "$probe"
 
-    out=$(rw_ssh "$SVC_API" 'd="${DJANGO_MEDIA_ROOT:-$RAILWAY_VOLUME_MOUNT_PATH}"; test -n "$d" && test -d "$d" && echo "uploads-kb $(du -sk "$d" | cut -f1)"' 2>&1 | tr -d '\r')
+    out=$(rw_ssh "$SVC_API" 'd="${DJANGO_MEDIA_ROOT:-$RAILWAY_VOLUME_MOUNT_PATH}"; test -n "$d" && test -d "$d" && echo "uploads-kb $(nice -n 19 du -sk "$d" | cut -f1)"' 2>&1 | tr -d '\r')
     MEDIA_KB=$(printf '%s\n' "$out" | awk '/^uploads-kb [0-9]+$/ {print $2; exit}')
     if [ -n "$MEDIA_KB" ]; then
         pass "backend-django answers: uploads folder $(human $((MEDIA_KB * 1024)))."
@@ -364,9 +507,9 @@ preflight() {
     fi
 
     section "Is there enough free disk space?"
-    # Home disk: the dump (at most the database size), the uploads archive and
-    # its unpacked copy, plus 2 GB to spare.
-    local need_home=$(( DB_BYTES / 1024 + 2 * MEDIA_KB + 2 * 1024 * 1024 ))
+    # Home disk: the dump (at most the database size) and the uploads archive
+    # (about the uploads' size: no compression), plus 2 GB to spare.
+    local need_home=$(( DB_BYTES / 1024 + MEDIA_KB + MEDIA_KB / 10 + 2 * 1024 * 1024 ))
     local free_home
     free_home=$(df -Pk "$HOME" | awk 'NR == 2 {print $4}')
     if [ "$free_home" -ge "$need_home" ]; then
@@ -376,15 +519,16 @@ preflight() {
         todo "empty the Trash or delete large files, then run: bash drill.sh --check"
         ok=0
     fi
-    # Docker's own disk: the restored database plus the api image (about 1.5 GB).
-    local need_docker=$(( DB_BYTES / 1024 * 2 + 3 * 1024 * 1024 ))
+    # Docker's own disk: the restored database (twice its size, for indexes being
+    # built), the unpacked uploads, and the api image (about 1.5 GB), plus spare.
+    local need_docker=$(( DB_BYTES / 1024 * 2 + MEDIA_KB + 3 * 1024 * 1024 ))
     local free_docker
     free_docker=$(docker run --rm --pull=missing "$PG_IMAGE" df -Pk /var/lib/postgresql 2>/dev/null | awk 'NR == 2 {print $4}')
     if [ -n "$free_docker" ] && [ "$free_docker" -ge "$need_docker" ]; then
         pass "Docker disk: $(human $((free_docker * 1024))) free, about $(human $((need_docker * 1024))) needed."
     else
         bad "Docker disk: ${free_docker:+$(human $((free_docker * 1024)))} free, about $(human $((need_docker * 1024))) needed."
-        todo "Docker Desktop > Settings > Resources > Disk usage limit: raise it, or run 'docker system prune' to free space. Then run: bash drill.sh --check"
+        todo "Docker Desktop > Settings > Resources > Disk usage limit: raise it. If you cannot, tell the master (do not delete Docker data by hand). Then run: bash drill.sh --check"
         ok=0
     fi
 
@@ -522,7 +666,9 @@ compare_counts() {
                     printf "      missing on the copy: %s %s\n", p[1], p[2]; bad++; continue
                 }
                 if (src[k] == dst[k]) continue
-                if (p[1] == "rows" && dst[k] + 10 < src[k] * 0.9) {
+                if (p[1] == "rows" && src[k] > 0 && dst[k] == 0) {
+                    printf "      empty on the copy: table %s production %s, copy 0\n", p[2], src[k]; bad++
+                } else if (p[1] == "rows" && dst[k] + 10 < src[k] * 0.9) {
                     printf "      far lower on the copy: table %s production %s, copy %s\n", p[2], src[k], dst[k]; bad++
                 } else {
                     printf "      small difference: %s %s production %s, copy %s\n", p[1], p[2], src[k], dst[k]; small++
@@ -541,7 +687,7 @@ compare_counts() {
     nbad=$(printf '%s\n' "$verdict" | awk '/^VERDICT/ {print $2}')
     nsmall=$(printf '%s\n' "$verdict" | awk '/^VERDICT/ {print $3}')
     if [ -z "$nbad" ] || [ "$nbad" -gt 0 ]; then
-        COUNTS_RESULT="FAIL: $nbad table(s) missing or far lower, $nsmall small difference(s)"
+        COUNTS_RESULT="FAIL: $nbad table(s) missing, empty or far lower, $nsmall small difference(s)"
         return 1
     fi
     COUNTS_RESULT="match except $nsmall small difference(s) (production kept writing after the dump)"
@@ -573,7 +719,16 @@ start_api() {
     done
 }
 
+# Throw away keys pressed while the drill worked (they would answer the next
+# question). bash 3.2: read -t takes whole seconds.
+flush_input() {
+    [ -t 0 ] || return 0
+    local junk
+    while read -r -t 1 -n 1000 junk; do :; done
+}
+
 ask_keyrings() {
+    flush_input
     say "Open your password manager (or your offline copy of the keys). If you have no offline copy, use Railway: backend-django > Variables > click the eye next to each name > copy."
     say "Paste each key and press Enter. Nothing appears on the screen while you paste: that is normal."
     FIELD_ENCRYPTION_KEYS=""; BLIND_INDEX_KEYS=""
@@ -589,6 +744,13 @@ ask_keyrings() {
 
 # =================================================================== main ==
 echo "${BOLD}Genos restore drill${OFF} ($MODE mode)"
+
+if [ "$MODE" = sessions ]; then
+    API_DIR=$(cd "$API_DIR" 2>/dev/null && pwd) || { echo "No genos-api checkout at $API_DIR"; exit 1; }
+    sessions_check
+    [ "$FAILS" = 0 ]
+    exit $?
+fi
 
 if ! preflight; then
     echo
@@ -609,6 +771,15 @@ echo "${BOLD}Before you start${OFF}"
 say "The drill takes about 40 minutes. Keep this window open and the Mac awake and plugged in. It copies production's database and uploads to this Mac (reading only), restores them into throwaway containers that cannot reach the internet, checks them, and deletes everything at the end, also if something fails or you press Ctrl-C."
 say "Have open: the Railway dashboard (project $PROJECT_NAME, environment $ENV_NAME), your password manager, and your authenticator app."
 say "In the Railway dashboard, NEVER click Restore and NEVER click Deploy today."
+echo
+say "${BOLD}Hold merges first.${OFF} The database copy holds read locks for a few minutes. A genos-api deploy with a database change in that window would make every request on genosai.dev wait. So: tell the master 'starting drill' now, and wait until it answers that merges and deploys are held. This drill tells you when they can resume ('drill copy done')."
+say "During the copy, keep the Railway dashboard on Postgres > Metrics and backend-django > Metrics and watch memory. If either one climbs near its limit, press Ctrl-C: the drill stops, cleans up and checks that nothing is left running on production."
+ok_hold=""
+read -rp "Did the master answer that merges and deploys are held? Type yes: " ok_hold
+case "$ok_hold" in
+    yes|YES|Yes) ;;
+    *) echo "Not started: tell the master 'starting drill', wait for its answer, then run the drill again."; exit 1 ;;
+esac
 read -rp "Press Enter to start (or Ctrl-C to stop): " _
 
 STARTED=1
@@ -626,9 +797,12 @@ docker network rm "$NET" >/dev/null 2>&1
 case "$DRILL_DIR" in */genos-drill.noindex) rm -rf "$DRILL_DIR" ;; esac
 mkdir -p "$DRILL_DIR" && cd "$DRILL_DIR" || die "could not create ~/genos-drill.noindex" "copy this screen to the master."
 if [ "$TEST_ON_LINUX" != 1 ]; then
+    # Set before any data lands in the folder. Local snapshots macOS takes
+    # during the drill may still hold the copy until macOS removes them
+    # (usually within 24 hours); they sit on the same encrypted disk.
     tmutil addexclusion "$DRILL_DIR" >/dev/null 2>&1 \
-        && pass "~/genos-drill.noindex created, kept out of Time Machine." \
-        || warn "~/genos-drill.noindex created; could not keep it out of Time Machine (it is deleted at the end anyway)."
+        && pass "~/genos-drill.noindex created; Time Machine is told to skip it." \
+        || warn "~/genos-drill.noindex created; could not tell Time Machine to skip it (the folder is deleted at the end anyway)."
 else
     pass "~/genos-drill.noindex created."
 fi
@@ -665,12 +839,14 @@ esac
 
 # --------------------------------------------------- copy from production --
 section "Copy the database from production (read-only, about 5 minutes)"
-say "Do not change anything in Genos until the next two steps are done."
+say "Do not change anything in Genos until the next three steps are done. Keys you press now are ignored."
+# From here until the uploads are copied, a stop also checks that nothing the
+# drill started still runs on production (sessions_check in on_exit).
+COPY_PHASE=1
 T_COPY_TAKEN=$(now_iso)
 t0=$(now_s)
-rw_ssh "$SVC_PG" 'pg_dump "$DATABASE_URL" -Fc --no-owner --no-privileges | base64' \
-    | tr -d '\r' | base64 -d > prod.dump \
-    || die "the database copy did not finish" "run the drill again. If it fails twice, tell the master (fallback: BACKUP_RESTORE.md section 2.2)."
+fetch "$SVC_PG" "$CMD_DUMP" prod.dump \
+    || die "the database copy did not finish: $FETCH_WHY" "run the drill again. If it fails twice, tell the master (fallback: BACKUP_RESTORE.md section 2.2). If it says the command failed at once, a deploy may hold a lock: ask the master."
 DUMP_SECS=$(( $(now_s) - t0 ))
 SIZE_DUMP=$(human "$(bytes_of prod.dump)")
 ntables=$(docker run --rm -i --network none "$PG_IMAGE" pg_restore --list < prod.dump 2>/dev/null | grep -c 'TABLE DATA')
@@ -683,30 +859,40 @@ else
 fi
 
 say "Counting rows on production (numbers only, no content)."
-Q=$(base64 < counts.sql | tr -d '\n')
-rw_ssh "$SVC_PG" "echo $Q | base64 -d | PGOPTIONS='-c default_transaction_read_only=on' psql -X -P pager=off -v ON_ERROR_STOP=1 \"\$DATABASE_URL\" -At -F' '" \
-    | tr -d '\r' > src-counts.txt
+fetch "$SVC_PG" "$(psql_cmd "$(cat counts.sql)")" src-counts.txt \
+    || die "counting on production did not work: $FETCH_WHY" "run the drill again; if it fails twice, copy this screen to the master."
 if tail -n 1 src-counts.txt | grep -q '^yjs ' && [ "$(grep -c '^rows ' src-counts.txt)" -ge 20 ]; then
     pass "Production counted: $(grep -c '^rows ' src-counts.txt) tables."
 else
-    grep -E 'ERROR|FATAL|error' src-counts.txt | head -n 2 | cut -c1-160 | sed 's/^/      /'
-    die "counting on production did not work" "run the drill again; if it fails twice, copy this screen to the master."
+    die "counting on production gave an incomplete answer" "run the drill again; if it fails twice, copy this screen to the master."
 fi
+echo
+echo "${GREEN}${BOLD}drill copy done${OFF}: the database copy and the counts are finished; the drill holds no database locks any more."
+say "Tell the master now: 'drill copy done'. Merges and deploys can resume."
+echo
 
 section "Copy the uploads from production (read-only)"
 t0=$(now_s)
+fetch "$SVC_API" "$CMD_NFILES" media.count \
+    || die "counting the uploads on the server did not work: $FETCH_WHY" "run the drill again."
+N_FILES_SRV=$(tr -cd '0-9' < media.count)
 # The checksum list first: a file uploaded in between is then only extra in the archive.
-rw_ssh "$SVC_API" 'cd "${DJANGO_MEDIA_ROOT:-$RAILWAY_VOLUME_MOUNT_PATH}" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum' \
-    | tr -d '\r' > media.sha256 \
-    || die "the list of upload checksums did not finish" "run the drill again."
-rw_ssh "$SVC_API" 'cd "${DJANGO_MEDIA_ROOT:-$RAILWAY_VOLUME_MOUNT_PATH}" && tar -czf - . | base64' \
-    | tr -d '\r' | base64 -d > media.tgz \
-    || die "the uploads copy did not finish" "run the drill again; if it fails twice, copy this screen to the master."
-MEDIA_SECS=$(( $(now_s) - t0 ))
-tar -tzf media.tgz >/dev/null 2>&1 || die "the uploads copy is broken" "run the drill again."
+fetch "$SVC_API" "$CMD_SUMS" media.sha256 \
+    || die "the list of upload checksums did not finish: $FETCH_WHY" "run the drill again."
 N_FILES=$(wc -l < media.sha256 | tr -d ' ')
-SIZE_MEDIA=$(human "$(bytes_of media.tgz)")
-pass "Uploads copied: $SIZE_MEDIA, $N_FILES files, in $(dur "$MEDIA_SECS")."
+if [ -z "$N_FILES_SRV" ] || [ "$N_FILES_SRV" = 0 ] || [ "$N_FILES" != "$N_FILES_SRV" ]; then
+    die "the checksum list has $N_FILES files, the server counted ${N_FILES_SRV:-?}" "run the drill again (a file uploaded or deleted in between also causes this). If it happens twice, copy this screen to the master."
+fi
+fetch "$SVC_API" "$CMD_TAR" media.tar \
+    || die "the uploads copy did not finish: $FETCH_WHY" "run the drill again; if it fails twice, copy this screen to the master."
+MEDIA_SECS=$(( $(now_s) - t0 ))
+COPY_PHASE=0
+n_tar=$(tar -tvf media.tar 2>/dev/null | grep -c '^-')
+if [ ! -s media.tar ] || ! tar -tf media.tar >/dev/null 2>&1 || [ "${n_tar:-0}" -lt "$N_FILES" ]; then
+    die "the uploads copy is broken or short (${n_tar:-0} files in it, $N_FILES expected)" "run the drill again."
+fi
+SIZE_MEDIA=$(human "$(bytes_of media.tar)")
+pass "Uploads copied: $SIZE_MEDIA, $n_tar files (server counted $N_FILES_SRV), in $(dur "$MEDIA_SECS")."
 
 # ------------------------------------------------------------- restore --
 section "Restore into throwaway containers (the restore clock starts now)"
@@ -732,7 +918,7 @@ else
 fi
 # Unpacked inside Docker (a case-sensitive Linux disk), not on the Mac's disk.
 docker volume create "$VOL_MEDIA" >/dev/null \
-    && docker run --rm -i --network none -v "$VOL_MEDIA:/m" "$PG_IMAGE" tar -xzf - -C /m < media.tgz \
+    && docker run --rm -i --network none -v "$VOL_MEDIA:/m" "$PG_IMAGE" tar -xf - -C /m < media.tar \
     || die "the uploads did not unpack" "copy this screen to the master."
 pass "Uploads unpacked."
 
@@ -761,6 +947,7 @@ else
 fi
 
 section "Sign in by email on the copy, open a task, a note and a file"
+flush_input
 say "Type your Genos email, then your password (it does not show), then the 6-digit code from your authenticator app. This signs in to the COPY on this Mac, not to genosai.dev."
 docker cp verify.py "$C_API:/tmp/verify.py" >/dev/null
 if [ "$NO_PASSWORD" = 1 ]; then
@@ -788,6 +975,7 @@ while :; do
         *) echo "${RED}FAIL${OFF}  A check failed (see the FAIL line above)." ;;
     esac
     say "Type p to try again with the same keys (if you mistyped the password or code), k to paste both keys again, or q to stop."
+    flush_input
     read -rp "p / k / q: " choice
     case "$choice" in
         p|P) ;;
@@ -810,14 +998,32 @@ else
     bad "Files: $FILES_RESULT."
 fi
 mc=$(docker exec "$C_API" python manage.py media_check 2>&1)
-if printf '%s\n' "$mc" | grep -q "Every referenced file is present."; then
-    MEDIA_CHECK_RESULT="every referenced file is present"
+mc_rc=$?
+# Lines like "origin.TaskAttachments.attached_file: 120 checked, 0 missing".
+mc_lines=$(printf '%s\n' "$mc" | grep -E '^[A-Za-z][A-Za-z0-9_.]*: [0-9]+ checked, [0-9]+ missing$')
+mc_checked=$(printf '%s\n' "$mc_lines" | awk '{c += $2} END {print c + 0}')
+mc_missing=$(printf '%s\n' "$mc_lines" | awk '{m += $4} END {print m + 0}')
+mc_present=0
+printf '%s\n' "$mc" | grep -q "^Every referenced file is present.$" && mc_present=1
+mc_summary=0
+printf '%s\n' "$mc" | grep -qE '[0-9]+ file\(s\) missing from media storage' && mc_summary=1
+if [ "$mc_rc" = 0 ] && [ "$mc_present" = 1 ] && [ "$mc_missing" = 0 ]; then
+    MEDIA_CHECK_RESULT="every referenced file is present ($mc_checked checked)"
     pass "media_check: $MEDIA_CHECK_RESULT."
+elif [ "$mc_checked" = 0 ] || { [ "$mc_rc" != 0 ] && [ "$mc_summary" = 0 ]; }; then
+    # Crashed, or printed nothing it checked: no evidence at all.
+    MEDIA_CHECK_RESULT="FAIL: media_check did not finish (exit $mc_rc, $mc_checked checked)"
+    printf '%s\n' "$mc" | grep -E 'Error|Exception' | tail -n 2 | cut -c1-160 | sed 's/^/      /'
+    bad "media_check: $MEDIA_CHECK_RESULT."
+elif [ $((mc_missing * 2)) -ge "$mc_checked" ]; then
+    MEDIA_CHECK_RESULT="FAIL: $mc_missing of $mc_checked referenced files are missing"
+    printf '%s\n' "$mc_lines" | sed 's/^/      /'
+    bad "media_check: most referenced files are missing on the copy."
 else
-    MEDIA_CHECK_RESULT="missing files: $(printf '%s\n' "$mc" | grep -E '^[A-Za-z].*checked' | tr '\n' ';' | cut -c1-200)"
+    MEDIA_CHECK_RESULT="$mc_missing of $mc_checked referenced files missing (see per-field counts)"
     warn "media_check found rows whose file is missing (counts below; names not shown)."
-    printf '%s\n' "$mc" | grep -E '^[A-Za-z].*checked' | sed 's/^/      /'
-    say "      That may already be so on production (a finding to file, not a failed restore). Tell the master the numbers."
+    printf '%s\n' "$mc_lines" | sed 's/^/      /'
+    say "      Fewer than half are missing: that may already be so on production (a finding to file, not a failed restore). Tell the master the numbers."
 fi
 
 section "Erasure replay (dry run: writes nothing)"
@@ -846,4 +1052,5 @@ fi
 CURRENT_STEP="done"
 echo
 say "The drill is finished. The clean-up runs now, then the block to copy."
+[ "$FAILS" = 0 ] || exit 1
 exit 0

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Local stand-in for production, for rehearsing drill.sh on Linux:
 #   standin.sh up <genos-api dir>   Postgres 18 "Postgres" + api "backend-django", demo workspace seeded
+#   standin.sh hooks                fault switches for the rehearsal scenarios (run after up)
 #   standin.sh down                 remove all of it
 # Prints TASK_ID, NOTE_ID and the two-factor secret file for the driver.
 set -eu
@@ -11,8 +12,33 @@ down)
     docker network rm $NET >/dev/null 2>&1 || true
     docker image rm drillsim-api >/dev/null 2>&1 || true
     exit 0 ;;
+hooks)
+    # Wrappers in /usr/local/bin (first on PATH) around the server commands
+    # drill.sh runs. Each does nothing unless its switch file exists:
+    #   /tmp/drill-noise     error text on stderr, and 4 s slower (time to press keys)
+    #   /tmp/drill-stuck     pg_dump first waits an hour in a genos-drill session
+    #   /tmp/drill-truncate  sha256sum drops its last line
+    docker exec -i drillsim-pg sh -c 'cat > /usr/local/bin/pg_dump && chmod 755 /usr/local/bin/pg_dump' <<'W'
+#!/bin/sh
+if [ -e /tmp/drill-noise ]; then echo "pg_dump: warning: stand-in error text on stderr" >&2; sleep 4; fi
+[ -e /tmp/drill-stuck ] && psql "$1" -Xqc 'select pg_sleep(3600)' >/dev/null 2>&1
+exec /usr/lib/postgresql/18/bin/pg_dump "$@"
+W
+    for prog in tar sha256sum; do
+        real=$(docker exec drillsim-api sh -c "PATH=/usr/bin:/bin command -v $prog")
+        docker exec -i drillsim-api sh -c "cat > /usr/local/bin/$prog && chmod 755 /usr/local/bin/$prog" <<W
+#!/bin/sh
+if [ -e /tmp/drill-noise ]; then echo "$prog: stand-in error text on stderr" >&2; sleep 4; fi
+if [ "$prog" = sha256sum ] && [ -e /tmp/drill-truncate ]; then $real "\$@" | sed '\$d'; exit 0; fi
+exec $real "\$@"
+W
+    done
+    # A few more uploads (files only, no rows), so a cut-short list shows.
+    docker exec drillsim-api sh -c 'for i in 1 2 3 4; do echo "extra upload $i" > "$DJANGO_MEDIA_ROOT/extra-$i.txt"; done'
+    echo "hooks installed"
+    exit 0 ;;
 up) API_DIR="$2" ;;
-*) echo "usage: standin.sh up <genos-api dir> | down"; exit 2 ;;
+*) echo "usage: standin.sh up <genos-api dir> | hooks | down"; exit 2 ;;
 esac
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT="${STANDIN_OUT:-$HERE/.standin}"

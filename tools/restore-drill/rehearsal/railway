@@ -1,8 +1,11 @@
 #!/bin/sh
 # Fake `railway` for the rehearsal ONLY (never on the Mac): answers the few
 # commands drill.sh uses from the local stand-in containers made by standin.sh.
-# `railway ssh` becomes `docker exec -t`, which, like the real one, runs the
-# command through a pseudo-terminal (CRLF line ends).
+# `railway ssh` becomes `docker exec -i ... script`: like an ssh session with a
+# terminal, it passes this side's input through to the server command, runs
+# that command in a pseudo-terminal (CRLF line ends, error text mixed into the
+# output), and returns its exit code. Like the worst case of the real one, a
+# Ctrl-C here ends only this side: the server command keeps running.
 # Like the real CLI, `status` and `ssh` only work from the linked folder (or below).
 linked() {
     case "$PWD/" in "${FAKE_RAILWAY_LINKED:?}"/*) return 0 ;; esac
@@ -30,4 +33,7 @@ case "$svc" in
     backend-django) c=drillsim-api ;;
     *) echo "fake railway: unknown service '$svc'" >&2; exit 2 ;;
 esac
-exec docker exec -t "$c" sh -c "$*"
+# A login banner, as an ssh session may print one before the command runs
+# (FAKE_RAILWAY_NO_BANNER=1 leaves it out, to rehearse older scripts).
+[ "${FAKE_RAILWAY_NO_BANNER:-0}" = 1 ] || printf 'Connected to %s (rehearsal stand-in)\r\n' "$svc"
+exec docker exec -i "$c" script -qec "$*" /dev/null
