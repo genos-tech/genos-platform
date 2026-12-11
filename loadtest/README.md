@@ -22,6 +22,7 @@ Runbook, why Locust, what each user class sends, and the numbers:
 | `seed.py` | run by `stack.sh seed`: users, team, project, tasks, channels with message history, search documents, tokens |
 | `locustfile.py` | users: `Member` (single endpoints), `PageOpen`, `IdleTab`, `TokenRenewal` (browser journeys), `WebSocketUser`, `SearchTyper` (Spotlight typing with aborted passes), `AgentAsker` (assistant question, reads the stream to the end), `SignIn` |
 | `journeys.py` | the requests of a real page load, an idle minute and a token renewal, as data |
+| `realboot.py` | user `RealBoot`: the page load the web app sends now (bootstrap first, then bursts), recorded in a browser; reload, simultaneous opens (`LOADTEST_BOOT_SYNC_S`) or first load (`LOADTEST_BOOT_COLD`) |
 | `shape_spike.py`, `shape_soak.py` | load shapes, loaded only with `LOADTEST_SHAPE=Spike` / `Soak` |
 | `collab-load.mjs`, `collab.sh` | Hocuspocus clients: open N documents with M editors, time connect/sync and propagation |
 | `run.sh` | runs Locust headless in a pinned container (`LOADTEST_CLASSES` picks the users) |

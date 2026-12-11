@@ -18,6 +18,7 @@
 #   IdleTab      a tab left open: heartbeat, /changes/, runtime-config at the real periods
 #   TokenRenewal what an open tab re-runs on each renewal (LOADTEST_RENEW_EVERY_S=60 here; 1800 in life)
 #   SignIn       real sign-ins, paced under the throttle
+#   RealBoot     a page load as the web app sends it today (bootstrap first): realboot.py has its knobs
 # Shape: LOADTEST_SHAPE=Spike (LOADTEST_BASE, _SPIKE_USERS, _SPIKE_AT, _SPIKE_RAMP, _SPIKE_HOLD, _SPIKE_AFTER)
 # or Soak (LOADTEST_SOAK_USERS, _SOAK_RAMP, with a long duration, e.g. 4h); then <users>/<rate> are ignored.
 set -e
