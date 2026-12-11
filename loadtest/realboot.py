@@ -54,7 +54,11 @@ def stages(team, user, project, since):
         (
             "GET",
             "/api/v2/todo/groups/",
-            {**by_team, "from": str(today - timedelta(days=14)), "to": str(today - timedelta(days=7))},
+            {
+                **by_team,
+                "from": str(today - timedelta(days=14)),
+                "to": str(today - timedelta(days=7)),
+            },
         ),
         (
             "GET",
@@ -66,7 +70,11 @@ def stages(team, user, project, since):
             "/api/v2/team/getTeamMembers/",
             {**by_team, "team_name": "", "user_id": user, "limit": "200", **delta},
         ),
-        ("GET", "/api/v2/task/getProjectTasks/", {**by_team, **by_project, "statuses": LOADED, **delta}),
+        (
+            "GET",
+            "/api/v2/task/getProjectTasks/",
+            {**by_team, **by_project, "statuses": LOADED, **delta},
+        ),
     ]
     task_view = [
         ("GET", "/api/v2/milestone/folder/list/", by_project),
