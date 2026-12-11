@@ -723,8 +723,7 @@ start_api() {
 # question). bash 3.2: read -t takes whole seconds.
 flush_input() {
     [ -t 0 ] || return 0
-    local junk
-    while read -r -t 1 -n 1000 junk; do :; done
+    while read -r -t 1 -n 1000 _; do :; done
 }
 
 ask_keyrings() {
