@@ -2,6 +2,12 @@
 
 Full-stack deploy of Genos to **Google Cloud** in `asia-northeast1` (Tokyo):
 
+> ⚠️ **Not running.** Production is Railway only. This environment was destroyed
+> on 2026-07-30, and its DNS records and domain mappings were removed on
+> 2026-12-11. The Terraform is kept for reference: an untargeted `terraform apply`
+> would build it all again. Still used in this project: Vertex AI, the AI cost
+> reports bucket and the `genos` Artifact Registry repo (CI evals).
+
 | Piece | GCP resource |
 | --- | --- |
 | genos-api / sockets / collab / frontend | **Cloud Run** (v2) |
@@ -140,9 +146,9 @@ terraform output       # service URLs, DB/Redis/OpenSearch IPs, WIF provider
   `terraform apply` turns it on once you've done all three of:
   1. **Register the OAuth apps** and set their callback URLs to exactly
      `https://<api-domain>/api/v2/oauth/<provider>/callback/` (with the domains
-     in `tfvars`, that's `https://api.gcp.genosai.dev/api/v2/oauth/google/callback/`
+     in `tfvars`, that is `https://<api-domain>/api/v2/oauth/google/callback/`
      and `…/github/callback/`). Google also needs the frontend origin
-     (`https://gcp.genosai.dev`) as an Authorized JavaScript origin. This yields
+     (`https://<frontend-domain>`) as an Authorized JavaScript origin. This yields
      a **client ID** (public) + **client secret** (sensitive) per provider.
   2. **Seed the secret versions** (client secrets + the shared Fernet key above):
      ```bash
