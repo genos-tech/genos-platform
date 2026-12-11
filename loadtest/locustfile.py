@@ -33,6 +33,7 @@ from locust import HttpUser, constant, constant_pacing, events, task
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import journeys  # noqa: E402
+from realboot import RealBoot  # noqa: E402
 
 SEED = os.environ.get("LOADTEST_SEED", "/loadtest/out/seed.json")
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "genos-loadtest-pg", "host.docker.internal"}
@@ -675,7 +676,7 @@ class AgentAsker(HttpUser):
 
 # LOADTEST_FIXED_<CLASS>=n (e.g. LOADTEST_FIXED_PAGEOPEN=28): run exactly n users of that class, for a fixed mix
 # (a soak of page opens, idle tabs and sockets together). Unset classes share the rest by weight.
-for _cls in (Member, PageOpen, IdleTab, TokenRenewal, WebSocketUser, SearchTyper, AgentAsker):
+for _cls in (Member, PageOpen, IdleTab, TokenRenewal, WebSocketUser, SearchTyper, AgentAsker, RealBoot):
     _n = os.environ.get(f"LOADTEST_FIXED_{_cls.__name__.upper()}")
     if _n:
         _cls.fixed_count = int(_n)
