@@ -551,6 +551,23 @@
             "absent": true
         },
         {
+            "name": "BETTERSTACK_SOURCE_TOKEN",
+            "tier": "C",
+            "handler": "guided",
+            "breaks": "Nothing in the app. Lines are not archived while the token is wrong.",
+            "services": {
+                "BETTERSTACK_SOURCE_TOKEN": [
+                    "backend-django"
+                ]
+            },
+            "url": "https://telemetry.betterstack.com/",
+            "steps": [
+                "Better Stack > Telemetry > Sources > genos-api-production: make a new source token, or a new source if the page offers none (genos-docs operations/LOG_ARCHIVE_AND_STATUS_PAGE.md). A new source also has a new ingest URL: set BETTERSTACK_INGEST_URL by hand."
+            ],
+            "revoke": "the same place: delete the old token or the old source (its stored logs go with a deleted source: keep it until they expire).",
+            "minutes": 5
+        },
+        {
             "name": "TURNSTILE_SECRET_KEY",
             "tier": "C",
             "handler": "guided",

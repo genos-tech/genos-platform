@@ -1,6 +1,7 @@
 {
     "backend-django": {
         "ANYMAIL_RESEND_SIGNING_SECRET": "apis/settings.py",
+        "BETTERSTACK_SOURCE_TOKEN": "apis/log_shipping.py",
         "BLIND_INDEX_KEYS": "apis/asgi.py",
         "CLAUDE_API_KEY": "apis/llm_models.yaml",
         "CLAUDE_MAX_TOKENS": "apis/settings.py",
