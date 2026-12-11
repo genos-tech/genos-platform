@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from . import keys, verify
@@ -142,6 +143,35 @@ class Rotation:
         if holds:
             rnd.checks.append(self.loaded_check(name, lambda: value.fp()))
 
+    def add_search_check(self, rnd: Round) -> None:
+        """For a round that changes how the api talks to OpenSearch. The health URL does not
+        touch OpenSearch, so without this a round could pass while search is broken."""
+        if API not in rnd.services():
+            return
+
+        def check() -> str | None:
+            # OpenSearch may still be booting right after its deploy: up to two minutes.
+            attempts = self.ctx.config.get("health_attempts", 24)
+            problem = "no answer"
+            for attempt in range(attempts):
+                if attempt:
+                    time.sleep(self.ctx.config.get("health_pause", 5))
+                try:
+                    report = container_report(self.ctx)
+                except RotateError as exc:
+                    problem = str(exc)
+                    continue
+                search = None if report is None else report.get("opensearch")
+                if search is None:  # no `rotation_check`, or a release that does not report it
+                    self.unproven = True
+                    return SKIPPED
+                if search.get("ok"):
+                    return None
+                problem = f"the request fails ({search.get('error')})"
+            return problem
+
+        rnd.checks.append((f"{API} can reach OpenSearch", check))
+
     def escrow(self, label: str, value: Secret) -> None:
         """Hand the value to the operator's password manager, on stdin, before it goes live."""
         ctx = self.ctx
@@ -201,6 +231,8 @@ class RandomSecret(Rotation):
         store = self.entry.get("deploy_first")
         if store and store in rnd.services():
             rnd.waves[store] = WAVE_STORE
+        if store == "opensearch":
+            self.add_search_check(rnd)
         for name in names:
             self.add_loaded_check(rnd, name, value)
         for spec in self.entry.get("github_secrets", []):
@@ -625,6 +657,7 @@ class OpenSearchTls(Rotation):
         )
         rnd.title = "new OpenSearch CA and certificate (search is down until the clients deploy)"
         rnd.waves["opensearch"] = WAVE_STORE
+        self.add_search_check(rnd)
         return [rnd]
 
 

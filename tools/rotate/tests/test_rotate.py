@@ -324,6 +324,40 @@ class TierATests(RotateTest):
         self.assertEqual(self.state()["loaded"][API]["OPENSEARCH_CA_CERT"], self.vars("opensearch")["OPENSEARCH_TLS_CA"])
         self.assert_no_leak()
 
+    def _tls_state(self, **fields):
+        state = self.state()
+        for name in ("OPENSEARCH_TLS_KEY", "OPENSEARCH_TLS_CERT", "OPENSEARCH_TLS_CA"):
+            state["services"]["opensearch"]["vars"][name] = "old"
+        state["services"][API]["vars"]["OPENSEARCH_CA_CERT"] = "${{opensearch.OPENSEARCH_TLS_CA}}"
+        state.update(fields)
+        self.save(state)
+
+    def test_a_search_that_stays_broken_puts_the_old_certificates_back(self):
+        self._tls_state(search_failures=99)
+        self.assertEqual(self.rotate("run", "OPENSEARCH_TLS", "--apply"), 1)
+        self.assertIn("check failed: backend-django can reach OpenSearch", self.text)
+        self.assertIn("SSLError", self.text)
+        for name in ("OPENSEARCH_TLS_KEY", "OPENSEARCH_TLS_CERT", "OPENSEARCH_TLS_CA"):
+            self.assertEqual(self.vars("opensearch")[name], "old")
+        self.assert_no_leak()
+
+    def test_a_search_that_is_still_booting_is_asked_again(self):
+        self._tls_state(search_failures=1)
+        self.assertEqual(self.rotate("run", "OPENSEARCH_TLS", "--apply"), 0, self.text)
+        self.assertIn("ok: backend-django can reach OpenSearch", self.text)
+
+    def test_a_new_password_that_search_refuses_is_undone(self):
+        self.change(search_failures=99)
+        before = self.vars("opensearch")["OPENSEARCH_APP_PASSWORD"]
+        self.assertEqual(self.rotate("run", "OPENSEARCH_APP_PASSWORD", "--apply"), 1)
+        self.assertIn("check failed: backend-django can reach OpenSearch", self.text)
+        self.assertEqual(self.vars("opensearch")["OPENSEARCH_APP_PASSWORD"], before)
+
+    def test_an_api_that_does_not_report_search_is_not_checked(self):
+        self.change(search_report=False)
+        self.assertEqual(self.rotate("run", "OPENSEARCH_APP_PASSWORD", "--apply"), 0, self.text)
+        self.assertIn("NOT CHECKED: backend-django can reach OpenSearch", self.text)
+
     def test_vapid_pair_is_valid_and_the_web_app_is_built(self):
         self.assertEqual(self.rotate("run", "WEBPUSH_VAPID", "--apply"), 0, self.text)
         self.assertIn("frontend*", self.state()["deploy_log"])

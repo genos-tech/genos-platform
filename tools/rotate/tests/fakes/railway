@@ -122,8 +122,14 @@ def ssh(command):
         import hashlib
         fps = {k: hashlib.sha256(v.encode()).hexdigest()[:12] for k, v in loaded.items()}
         algorithm = loaded.get("JWT_SIGNING_ALGORITHM", "HS256")
+        search = {}
+        if state["search_report"]:
+            ok = state["search_failures"] == 0
+            if not ok:
+                state["search_failures"] -= 1
+            search = {"opensearch": {"ok": ok} if ok else {"ok": ok, "error": "SSLError"}}
         return "noise\n" + json.dumps({
-            "fingerprints": fps, "features": state["features"],
+            **search, "fingerprints": fps, "features": state["features"],
             "jwt": {"algorithm": algorithm, "signs_and_verifies": state["jwt_ok"],
                     "accepts_hs256": loaded.get("JWT_ACCEPT_HS256", "true") != "false"}})
     if "rotate_field_keys" in command:

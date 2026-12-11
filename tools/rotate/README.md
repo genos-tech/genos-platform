@@ -42,7 +42,8 @@ Tiers: **A** is ours (fully automatic), **B** has a vendor API (the operator's l
   and local files pass a scrubber. Values travel on stdin: a secret in a program's arguments is refused.
 - **Rounds.** Each round writes variables (with `skipDeploys`), deploys the services that hold them,
   waits for the new deployments, checks health and that the container loaded the value
-  (`manage.py rotation_check`, genos-api). A failed round is undone by itself and its services deploy
+  (`manage.py rotation_check`, genos-api). After an OpenSearch round it also asks the api whether
+  OpenSearch answers, for up to a few minutes. A failed round is undone by itself and its services deploy
   again. Rounds of several secrets in one `run` are merged, so backend-django deploys once, not ten times.
 - **New first, old last.** A vendor's old key is revoked only after the new one is live. A new key
   nobody uses is deleted when the run fails; when an undo is incomplete, nothing is revoked.
