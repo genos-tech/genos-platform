@@ -1,0 +1,33 @@
+#!/bin/sh
+# Fake `railway` for the rehearsal ONLY (never on the Mac): answers the few
+# commands drill.sh uses from the local stand-in containers made by standin.sh.
+# `railway ssh` becomes `docker exec -t`, which, like the real one, runs the
+# command through a pseudo-terminal (CRLF line ends).
+# Like the real CLI, `status` and `ssh` only work from the linked folder (or below).
+linked() {
+    case "$PWD/" in "${FAKE_RAILWAY_LINKED:?}"/*) return 0 ;; esac
+    echo "No linked project found. Run railway link to connect to a project" >&2
+    exit 1
+}
+case "$1" in
+    whoami) echo "Logged in as Rehearsal (rehearsal@example.test)"; exit 0 ;;
+    status) linked; printf 'Workspace:       Rehearsal\n\nProject:         genos\nProject ID:      0\n\nEnvironment:     production\nEnvironment ID:  0\n'; exit 0 ;;
+    ssh) linked; shift ;;
+    *) echo "fake railway: unsupported: $*" >&2; exit 2 ;;
+esac
+svc=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --service|-s) svc="$2"; shift 2 ;;
+        --environment|-e)
+            [ "$2" = production ] || { echo "fake railway: environment $2" >&2; exit 2; }
+            shift 2 ;;
+        *) break ;;
+    esac
+done
+case "$svc" in
+    Postgres) c=drillsim-pg ;;
+    backend-django) c=drillsim-api ;;
+    *) echo "fake railway: unknown service '$svc'" >&2; exit 2 ;;
+esac
+exec docker exec -t "$c" sh -c "$*"
