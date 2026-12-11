@@ -85,7 +85,8 @@ if [ -n "$USE_TMPFS" ]; then
     *--keepdb*) ;;
     *)
       case "$SUF" in
-        *[!A-Za-z0-9_]*) ;; # not safe inside the pattern below
+        *[!A-Za-z0-9_-]*) # not safe inside the pattern below
+          echo "dt.sh: leftover databases NOT dropped: the suffix '$SUF' has a character outside A-Za-z0-9_-" >&2 ;;
         *)
           for db in $(docker exec "$PG" psql -U postgres -Atc \
             "select datname from pg_database where datname ~ '^test_origin_${SUF}(_[0-9]+)?\$'" 2>/dev/null); do
