@@ -84,6 +84,16 @@ body {
     white-space: nowrap;
     z-index: 5;
 }
+.cap .chip {
+    display: inline-block;
+    margin-left: -40px;
+    padding: 6px 40px 16px;
+    border-radius: 32px;
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow:
+        0 24px 60px rgba(40, 20, 80, 0.22),
+        0 0 0 1px rgba(40, 20, 80, 0.07);
+}
 .cap b {
     color: #7c3aed;
     font-weight: inherit;

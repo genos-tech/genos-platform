@@ -49,6 +49,11 @@
     const tl = gsap.timeline({ paused: true });
     tl.to(clock, { t: S.length, duration: S.length, ease: "none" }, 0);
     (S.captions || []).forEach((c, i) => {
+        if (c.chip) {
+            tl.fromTo(`#cap${i} .chip`, { opacity: 0 }, { opacity: 1, duration: 0.25 }, c.at);
+            if (c.out !== undefined)
+                tl.to(`#cap${i} .chip`, { opacity: 0, duration: 0.22 }, c.out + 0.03);
+        }
         tl.fromTo(
             `#cap${i} .w`,
             { y: 46, opacity: 0, filter: "blur(10px)" },

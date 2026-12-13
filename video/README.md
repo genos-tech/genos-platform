@@ -103,6 +103,17 @@ Film in time order. To click: `hold` the still, click, wait, then `hold` at the 
 photograph. So do not film a menu opening or a transition frame by frame: `hold` before and after it
 with a `fade`.
 
+## A second person, and words over a busy screen
+
+`lib/mate.mjs` signs a teammate of the demo visitor in on a second page, through the app's own
+form (`people/teammates.py` gives the seeded teammates a password in the local database). What
+they type then reaches the filmed page as it would for real users: see `scenes/thread-to-task/`
+(chat) and `scenes/write-together/` (a shared note). Everything they do is off camera.
+
+A caption with `chip: true` gets a white backing, for when the words would lie on app text; `y`
+moves it down or up (1080p px, 690 by default). One accent mark colours one word: write
+`*join* *in.*`, not `*join in.*`.
+
 ## Re-film after a UI change
 
 1. Fetch the sibling repos and run `npm run clip -- <scene>`.
