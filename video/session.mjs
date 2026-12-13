@@ -35,7 +35,8 @@ if (!flags["cut-only"]) {
         if (!flags["keep-up"]) down(cfg);
     }
 }
-if (!flags["shoot-only"]) {
+// A scene with no film of its own is only filmed here: another film cuts it.
+if (!flags["shoot-only"] && scene.film) {
     const { app } = JSON.parse(fs.readFileSync(path.join(dir, "session.json"), "utf8"));
     const spec = { length: scene.length, ...scene.film(app.points) };
     await cut(scene, dir, footageSeconds(spec));

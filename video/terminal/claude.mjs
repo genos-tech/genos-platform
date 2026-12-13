@@ -157,14 +157,16 @@ export async function signedInClaude(
             },
         }
     );
-    await session.waitFor(/trust this folder|for agents|\? for shortcuts/, 30);
+    // The end of its bottom line differs: "for agents", or how many run on this machine.
+    const ready = /\(shift\+tab to cycle\)|for agents|\? for shortcuts/;
+    await session.waitFor((text) => /trust this folder/.test(text) || ready.test(text), 30);
     if (/trust this folder/.test(session.screen())) {
         await session.quiet(600);
         session.press("down");
         await session.waitFor(/❯ Yes, I trust/, 10);
         session.press("enter");
     }
-    await session.waitFor(/for agents|\? for shortcuts/, 30);
+    await session.waitFor(ready, 30);
     await session.quiet(1500, 20);
     return session;
 }

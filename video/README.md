@@ -168,6 +168,8 @@ to on this machine: 4 to 12 calls. `--cut-only` uses none. Every take adds its c
   its address. Your own settings, plugins, claude.ai connectors and memory stay out, and no name or
   email is on screen. Its transcript moves to `.work/` and leaves your Claude Code history.
 - **`clean: true`** runs Claude Code in an empty home with no account, for what needs no AI.
+- **Nothing about your account:** the cut stops if the picture would show your plan or how much of
+  it you have used, which Claude Code prints for a few seconds. Move that cut a little.
 - A session is different every time. Read `.work/<port base>/<scene>/session.txt` after a take, and
   film again if the answer does not show what the words say.
 
@@ -178,6 +180,9 @@ A scene has, beside `film`:
 | `prepare(ctx)`         | Arranges the data off camera: `ctx.django(code)`, `newProject`, `openWorkspace`    |
 | `perform(ctx, claude)` | The session: `ask(claude, name, text)`, `ctx.app.roll()`, `claude.mark(name)`      |
 | `edit(take)`           | `cuts` (film time, session time, speed) and where the two windows stand, over time |
+
+`ctx.app.phone(url, mark, pixels)` films the same page on a phone, scrolled; `phone` in `edit` says
+where it stands.
 
 Both windows run on one clock. A cut skips waiting; a cut that goes back in time is refused, so the
 film keeps the order in which things happened.
@@ -190,19 +195,23 @@ production a job fills the search index every few minutes, here nothing does. Fi
 
 ## The hero film
 
-`hero/film.mjs` cuts 60 seconds from the takes of six scenes, each with its own timing, on the 2 s
-beat of the music (120 a minute). Films nothing and uses no AI:
+`hero/film.mjs` cuts 68 seconds, Claude with Genos, from the takes of five scenes, each with its own
+timing, on the 2 s beat of the music (120 a minute). Films nothing and uses no AI:
 
 ```bash
 npm run hero -- ~/inspired.mp3                 # about 8 minutes
-npm run hero -- ~/inspired.mp3 --only slips    # one part again, then join
+npm run hero -- ~/inspired.mp3 --only skills   # one part again, then join
 npm run hero -- ~/inspired.mp3 --join-only     # sound, web copies and sheet again
 ```
 
-It needs the takes of `claude-records`, `who-wrote-what`, `next-session`, `line-map`, `asks-first`
-and `claude-catchup` in `.work/<port base>/`: film those scenes first (three use Claude, one a Genos
-AI question), or copy kept takes there. `--order` with the six part names cuts another order into a
-folder of its own. Result, in `out/hero/`:
+It needs the takes of `claude-records`, `who-wrote-what`, `claude-day`, `asks-first` and
+`next-session` in `.work/<port base>/`: film those scenes first (three use Claude, one a Genos AI
+question), or copy kept takes there. `--order` with the part names cuts another order into a folder
+of its own.
+
+`claude-day` has no film of its own. One take gives three parts: an HTML note on a laptop and on a
+phone, a Genos skill and a skill of the team, and the Agent Activity view of what that same Claude
+did. About 25 AI calls: `npm run session -- claude-day`. Result, in `out/hero/`:
 
 | File                     | What it is                                                |
 | ------------------------ | --------------------------------------------------------- |

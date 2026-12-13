@@ -1,5 +1,5 @@
 // npm run hero -- <music.mp3> [--only <part>] [--join-only] [--order <part,part,...>]
-// Cuts the hero film from the takes of six scenes (hero/film.mjs). Films nothing, uses no AI.
+// Cuts the hero film from the takes of five scenes (hero/film.mjs). Films nothing, uses no AI.
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
