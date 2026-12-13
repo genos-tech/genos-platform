@@ -1,4 +1,4 @@
-// The hero film, Claude with Genos: 68 s cut from the takes of five scenes, on the beat of its music
+// The hero film, Claude with Genos: 70 s cut from the takes of six scenes, on the beat of its music
 // (120 a minute, so every part starts on an even second). Times inside a part count from its own
 // start. `take` is the scene it is cut from; `edit` (a Claude Code session) or `frames` (the app)
 // sets its own timing.
@@ -147,53 +147,70 @@ const lineAt = ({ data }, name, what) => {
     return at;
 };
 
-/** 10 s. Claude makes an HTML page of the plan; it opens in Genos, and on a phone. */
+/** 12 s. Claude draws the plan as an HTML page. Its diagram lies wide in Genos on the laptop, and
+ * stacks on the phone. */
 const LAPTOP = placed(WIDE, [0, 0], [32, 12], 0.95);
-const ASIDE = placed(WIDE, [376, 8], [24, 12], 0.95);
-const PHONE = [1082, 288, 0.655, 1];
+const DOWN = 576; // px: here the whole diagram is in the window
+const DIAGRAM = placed(WIDE, [827, 420], [640, 284], 1.14);
+const ASIDE = placed(WIDE, [407, 420], [22, 284], 0.97);
+const PHONE = [1080, 288, 0.665, 1];
 const page = {
-    take: "claude-day",
-    length: 10,
+    take: "claude-page",
+    length: 12,
     clicks: [],
-    edit: ({ marks: m }) => ({
-        front: "terminal",
-        cuts: [
-            [0, m.page, 1.2],
-            // Claude at work, sped up.
-            [2.6, m.pageSent + 15, (m.pageDone - m.pageSent - 15.5) / 1.1],
-            [3.7, m.note, 0],
-            [4.7, m.note, (m.noteRead - m.note) / 1.1],
-            [5.9, m.phone, 0],
-            [7, m.phone, (m.phoneRead - m.phone) / 2.5],
-        ],
-        terminal: [
-            [3.5, ...alone(ROWS)],
-            [4.1, ...off(alone(ROWS), -1300)],
-        ],
-        app: [
-            [3.5, ...off(LAPTOP, 2000)],
-            [4.2, ...LAPTOP],
-            [5.8, ...LAPTOP],
-            [6.5, ...ASIDE],
-        ],
-        phone: [
-            [5.9, PHONE[0], 1100, ...PHONE.slice(2)],
-            [6.7, ...PHONE],
-        ],
-    }),
+    edit({ marks: m, app, phone }) {
+        // When a page stood this many px down: one picture for every step of the scroll.
+        const laptop = (px) => m.note + ((m.noteRead - m.note) * px) / ((app.shots.length - 1) * 6);
+        const hand = (px) =>
+            m.phone + ((m.phoneRead - m.phone) * px) / ((phone.shots.length - 1) * 7);
+        const diagram = laptop(DOWN);
+        // The laptop stays on the diagram while the phone shows the same one.
+        app.shots = app.shots.filter(([at]) => at <= diagram);
+        return {
+            front: "terminal",
+            cuts: [
+                [0, m.page, (m.pageSent - m.page) / 2.4],
+                [2.6, m.pageSent + 15, (m.pageDone - m.pageSent - 15.5) / 1.1],
+                [3.7, m.note, 0],
+                [4.6, m.note, diagram - m.note],
+                [5.6, diagram, 0],
+                [7.5, hand(290), 0],
+                [8.9, hand(290), (hand(650) - hand(290)) / 2.1],
+                [11, hand(650), 0],
+            ],
+            terminal: [
+                [3.5, ...alone(ROWS)],
+                [4.1, ...off(alone(ROWS), -1300)],
+            ],
+            app: [
+                [3.5, ...off(LAPTOP, 2000)],
+                [4.2, ...LAPTOP],
+                [4.7, ...LAPTOP],
+                [5.7, ...DIAGRAM],
+                [7.5, ...DIAGRAM],
+                [8.3, ...ASIDE],
+            ],
+            phone: [
+                [7.6, PHONE[0], 1100, ...PHONE.slice(2)],
+                [8.5, ...PHONE],
+            ],
+        };
+    },
     film: () => ({
         camera: onSet([
             [0, 520, 480, 1.25],
             [2.4, 640, 287, 1],
-            [7, 640, 287, 1],
-            [10, 640, 287, 1.02],
+            [5.7, 640, 287, 1],
+            [7.5, 640, 287, 1.03],
+            [8.3, 640, 287, 1],
+            [12, 640, 287, 1.02],
         ]),
         cursor: [[0, ...AWAY]],
-        badges: [CLAUDE(0, 3.5), GENOS(4.1, 11)],
+        badges: [CLAUDE(0, 3.5), GENOS(4.1, 13)],
         captions: [
             { at: 0.2, out: 3.4, text: "Claude *draws* the plan." },
-            { at: 3.7, out: 5.9, text: "Open it in *Genos.*" },
-            { at: 6.1, text: "Or on your *phone.*" },
+            { at: 3.7, out: 7.5, text: "Open it in *Genos.*" },
+            { at: 7.8, text: "Or on your *phone.*" },
         ],
     }),
 };
@@ -450,9 +467,9 @@ export function film(order = ORDER) {
     return { parts, length: at, clicks };
 }
 /** The plan on the laptop and on the phone. */
-export const POSTER = 27.5;
+export const POSTER = 28.6;
 /** The loop for the top of the home page, film time: the plan lands, then Claude draws it. */
 export const LOOP = [
     [0, 9],
-    [21, 28],
+    [22.6, 29.6],
 ];

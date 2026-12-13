@@ -1,20 +1,6 @@
-// The two views of the app that the film reads from top to bottom. No AI.
 import { openWorkspace } from "../../terminal/shoot.mjs";
 
-/** The HTML note in the laptop window, then on a phone. */
-export async function readPage(ctx, note, mark) {
-    const { page, app, cfg } = ctx;
-    await openWorkspace(ctx, note);
-    await page.mouse.move(800, 500);
-    await page.waitForTimeout(2500);
-    mark("note");
-    await app.shot();
-    await app.scroll(300);
-    mark("noteRead");
-    await app.phone(cfg.web + note, mark, 760);
-}
-
-/** The Agent Activity tab of the Tasks home: who used which app, and for what. */
+/** The Agent Activity tab of the Tasks home: who used which app, and for what. No AI. */
 export async function readActivity(ctx, mark) {
     const { page, app } = ctx;
     await openWorkspace(ctx, "/workspace/tasks");

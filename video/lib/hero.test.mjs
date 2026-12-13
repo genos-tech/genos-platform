@@ -4,15 +4,15 @@ import { LOOP, ORDER, above, film } from "../hero/film.mjs";
 import { html } from "./compose.mjs";
 import { mix } from "./sound.mjs";
 
-test("the hero is 68 s, every part starts on the beat and the end card is on the last", () => {
+test("the hero is 70 s, every part starts on the beat and the end card is on the last", () => {
     for (const order of [ORDER, [...ORDER].reverse()]) {
         const { parts, length, clicks } = film(order);
-        assert.equal(length, 68);
+        assert.equal(length, 70);
         assert.ok(parts.every((p) => p.start % 2 === 0));
         assert.equal(parts.filter((p) => p.id.endsWith("-end")).length, 1);
-        assert.ok(clicks.every((t, i) => t < 62 && (!i || t > clicks[i - 1])));
+        assert.ok(clicks.every((t, i) => t < 64 && (!i || t > clicks[i - 1])));
     }
-    assert.ok(LOOP.every(([from, to]) => from < to && to <= 62));
+    assert.ok(LOOP.every(([from, to]) => from < to && to <= 64));
 });
 
 test("the camera keeps the picture above the band inside the page", () => {

@@ -195,7 +195,7 @@ production a job fills the search index every few minutes, here nothing does. Fi
 
 ## The hero film
 
-`hero/film.mjs` cuts 68 seconds, Claude with Genos, from the takes of five scenes, each with its own
+`hero/film.mjs` cuts 70 seconds, Claude with Genos, from the takes of six scenes, each with its own
 timing, on the 2 s beat of the music (120 a minute). Films nothing and uses no AI:
 
 ```bash
@@ -204,14 +204,15 @@ npm run hero -- ~/inspired.mp3 --only skills   # one part again, then join
 npm run hero -- ~/inspired.mp3 --join-only     # sound, web copies and sheet again
 ```
 
-It needs the takes of `claude-records`, `who-wrote-what`, `claude-day`, `asks-first` and
-`next-session` in `.work/<port base>/`: film those scenes first (three use Claude, one a Genos AI
+It needs the takes of `claude-records`, `who-wrote-what`, `claude-page`, `claude-day`,
+`asks-first` and `next-session` in `.work/<port base>/`: film those scenes first (four use Claude, one a Genos AI
 question), or copy kept takes there. `--order` with the part names cuts another order into a folder
 of its own.
 
-`claude-day` has no film of its own. One take gives three parts: an HTML note on a laptop and on a
-phone, a Genos skill and a skill of the team, and the Agent Activity view of what that same Claude
-did. About 25 AI calls: `npm run session -- claude-day`. Result, in `out/hero/`:
+Two scenes have no film of their own. `claude-page` (about 9 AI calls) is a rich HTML note on a laptop
+and on a phone: look at its diagram before you keep a take, and set how far the pages move in
+`hero/film.mjs`. `claude-day` (about 17) is a Genos skill, a skill of the team, and the Agent Activity
+view of what that same Claude did. Result, in `out/hero/`:
 
 | File                     | What it is                                                |
 | ------------------------ | --------------------------------------------------------- |

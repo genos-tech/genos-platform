@@ -1,14 +1,13 @@
-// A day of Claude with Genos, filmed in one go for the hero film (hero/film.mjs cuts it): an HTML
-// note that also reads well on a phone, a Genos skill and a skill of the team, and at the end the
-// Agent activity view of everything Claude did. All real: the sessions, the pages and the rows.
-// It has no film of its own: `npm run session -- claude-day`, then `npm run hero`.
+// A day of Claude with Genos, filmed in one go for the hero film (hero/film.mjs cuts it): a Genos
+// skill and a skill of the team, and at the end the Agent Activity view of everything Claude did.
+// All real: the sessions and the rows. It has no film of its own.
 import { ask } from "../../terminal/claude.mjs";
 import { sleep } from "../../terminal/session.mjs";
 import { indexTeam, join, newSession } from "../../terminal/second.mjs";
 import { newProject, openWorkspace } from "../../terminal/shoot.mjs";
 import { WIDE } from "../../terminal/look.mjs";
 import { makeSkill, openSkills } from "./skill.mjs";
-import { readActivity, readPage } from "./views.mjs";
+import { readActivity } from "./activity.mjs";
 
 const SKILLS = [
     {
@@ -34,20 +33,6 @@ const SKILLS = [
         ],
     },
 ];
-
-const newestPage = ({ django }) => {
-    const printed = django(
-        `from origin.models.note.personal_note_models import PersonalNoteMaster
-from origin.models.note.task_note_models import TaskNoteMaster
-mine = PersonalNoteMaster.objects.order_by("-ts_created_at").first()
-task = TaskNoteMaster.objects.order_by("-ts_created_at").first()
-if task and (not mine or task.ts_created_at > mine.ts_created_at):
-    print(f"NOTE /workspace/notes/task/project/{task.project_id}/task/{task.task_id}/note/{task.note_id}")
-else:
-    print(f"NOTE /workspace/notes/my/{mine.note_id}")`
-    );
-    return /NOTE (\S+)/.exec(printed)[1];
-};
 
 export default {
     app: WIDE,
@@ -77,15 +62,7 @@ export default {
         await ask(claude, "plan", "Plan the billing launch. We go live on January 15.");
         indexTeam(ctx);
 
-        // 1. An HTML note, on a laptop and on a phone.
-        await fresh(async (s) => {
-            await ask(s, "page", "/genos:html-page Our launch plan as a colorful roadmap");
-            keep("page", s);
-            const note = newestPage(ctx);
-            await readPage(ctx, note, (name) => s.mark(name));
-        });
-
-        // 2. A skill that comes with Genos, then one that the team wrote.
+        // 1. A skill that comes with Genos, then one that the team wrote.
         indexTeam(ctx);
         await fresh(async (s) => {
             s.mark("menu");
@@ -111,7 +88,7 @@ export default {
             keep("own", s);
         });
 
-        // 3. What Claude did today.
+        // 2. What Claude did today.
         await readActivity(ctx, (name) => claude.mark(name));
     },
 };
