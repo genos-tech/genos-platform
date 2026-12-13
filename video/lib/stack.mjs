@@ -73,16 +73,7 @@ function compose(cfg, args, opts = {}) {
     const file = path.join(ROOT, "stack", "docker-compose.yml");
     return execFileSync(
         "docker",
-        [
-            "compose",
-            "--env-file",
-            "/dev/null",
-            "-p",
-            cfg.project,
-            "-f",
-            file,
-            ...args,
-        ],
+        ["compose", "--env-file", "/dev/null", "-p", cfg.project, "-f", file, ...args],
         { env, stdio: opts.input ? ["pipe", "pipe", "pipe"] : "inherit", input: opts.input },
     );
 }

@@ -1,23 +1,22 @@
 // From a thread to a plan: people talk, Genos AI drafts a milestone with its tasks on one card,
-// and one "Approve" makes them. A real answer, so a take is billed (a few calls).
+// and one "Approve" makes them. Filmed on the public demo: one summary and one question, billed.
 // Times are seconds on the film, places are page px of the window.
 import { captionBand, inside } from "../../film/look.mjs";
+import { openTask } from "../../lib/visitor.mjs";
 
 const T = { ask: 2.0, type: [2.6, 3.7], card: 4.3, button: 6.1, approve: 6.8, plan: 7.5, end: 9.6 };
-const QUESTION = "Make a plan for this in Shop page";
-const PARENT = "We open the new shop page on January 15.";
+const QUESTION = "Make a plan from this thread";
+const PARENT = /^Separate topic before we wrap/;
 
 export default {
+    public: "https://genosai.dev",
     ai: true,
     length: 11.4,
-    today: new Date().toISOString(),
     posterAt: 5.4,
 
     async record(cam) {
         const { page } = cam;
-        const staged = cam.stage("stage.py");
-        const [, project] = /PROJECT (\d+)/.exec(staged) ?? [];
-        if (!project) throw new Error(`stage.py failed:\n${staged}`);
+        await page.waitForTimeout(40_000); // the demo's content is being built
         await page.goto(`${cam.web}/workspace/chats`);
         await page.waitForTimeout(5000);
         await page.getByRole("button", { name: "Group Messages" }).click();
@@ -56,6 +55,12 @@ export default {
         await title.evaluate((e) => e.scrollIntoView({ block: "start" }));
         await page.waitForTimeout(600);
         const card = await title.boundingBox();
+        // The milestone's name stands before the words "New milestone".
+        const milestone = await page
+            .getByText("New milestone", { exact: true })
+            .last()
+            .evaluate((e) => e.previousElementSibling.textContent.trim());
+        console.log(`Milestone: ${milestone}`);
         await cam.hold(T.card, { fade: 0.35 });
         await approve.scrollIntoViewIfNeeded();
         await page.waitForTimeout(600);
@@ -65,11 +70,10 @@ export default {
         await approve.waitFor({ state: "detached", timeout: 120_000 });
         await page.waitForTimeout(6000);
 
-        await page.goto(`${cam.web}/workspace/tasks/project/${project}`);
-        await page.waitForTimeout(6000);
-        const first = page.getByRole("button", { name: /expand/i }).first();
-        if (await first.count()) await first.click();
-        await page.waitForTimeout(2000);
+        await page.goto(`${cam.web}/workspace/tasks`);
+        await openTask(page, "Website Redesign", milestone);
+        const list = page.getByText(/tasks in this milestone/i).last();
+        await list.evaluate((e) => e.scrollIntoView({ block: "start" }));
         await page.mouse.move(100, 690);
         await cam.hold(T.plan, { fade: 0.4 });
         return { spark, field, card: [card.x, card.y], yes };
@@ -89,9 +93,9 @@ export default {
                 [T.button, 575, card[1] + 150, 1.65],
                 [T.button + 0.01, 575, yes[1] - 30, 1.65],
                 [T.plan, 575, yes[1] - 30, 1.65],
-                [T.plan + 0.01, 640, 360, 1],
-                [T.plan + 1, 820, 260, 1.6],
-                [T.end + 0.8, 820, 262, 1.65],
+                [T.plan + 0.01, 940, 260, 1.5],
+                [T.plan + 1, 978, 190, 2.1],
+                [T.end + 0.8, 978, 192, 2.2],
             ]),
             cursor: [
                 [0, spark[0] - 90, spark[1] + 220],

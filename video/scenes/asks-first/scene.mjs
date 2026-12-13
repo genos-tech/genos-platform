@@ -1,27 +1,27 @@
 // Genos AI asks first: a request in plain words, the card with the new date, and only after
-// "Approve" the task moves. A real answer, so a take is billed (a few calls).
+// "Approve" the task moves. The answer is real, from the public demo: one billed question.
 // Times are seconds on the film, places are page px of the window.
 import { captionBand, inside, ring } from "../../film/look.mjs";
+import { openTask, readyToAsk } from "../../lib/visitor.mjs";
 
 const T = { type: [0.5, 2.1], enter: 2.35, card: 3.1, approve: 5.2, task: 6.5, end: 8.6 };
-const QUESTION = "Move “Draft the announcement” to Friday";
+const TASK = "Draft the announcement";
+const QUESTION = `Move “${TASK}” to Friday`;
 
 export default {
+    public: "https://genosai.dev",
     ai: true,
     length: 10.4,
-    today: new Date().toISOString(),
     posterAt: 4.4,
 
     async record(cam) {
         const { page } = cam;
-        const staged = cam.stage("stage.py");
-        const [, project, task] = /TASK (\d+) (\d+)/.exec(staged) ?? [];
-        if (!task) throw new Error(`stage.py failed:\n${staged}`);
-        await page.goto(`${cam.web}/workspace/genos`);
-        await page.waitForTimeout(5000);
-        const ask = page.getByPlaceholder(/press Enter to ask/);
-        await ask.click();
-        await page.mouse.move(800, 620);
+        const ask = await readyToAsk(
+            page,
+            ["announcement", "announcement draft", "blog post"],
+            TASK,
+        );
+        await page.mouse.move(800, 640);
         const field = await cam.centre(ask);
         await page.waitForTimeout(800);
         await cam.hold(0);
@@ -45,13 +45,13 @@ export default {
         await page.waitForTimeout(1200);
         await cam.hold(T.approve + 0.15, { fade: 0.3 });
 
-        await page.goto(`${cam.web}/workspace/tasks/project/${project}/task/${task}`);
-        await page.waitForTimeout(6000);
+        await openTask(page, "Launch plan", TASK);
         await page.mouse.move(400, 600);
         const date = page.locator('input[type="date"]').last();
         await date.scrollIntoViewIfNeeded();
         await page.waitForTimeout(600);
         const r = await date.boundingBox();
+        console.log(`The task is now due ${await date.inputValue()}`);
         await cam.hold(T.task, { fade: 0.35 });
         return {
             field,
