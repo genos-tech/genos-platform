@@ -76,7 +76,7 @@ export function poster(full, at, target) {
 
 /** A still every half second on one picture, four across, for review. */
 export function contactSheet(full, seconds, target) {
-    const rows = Math.ceil((seconds * 2) / 4);
+    const rows = Math.ceil(Math.round(seconds * 2) / 4);
     run(ffmpeg, [
         "-v", "error", "-y", "-i", full,
         "-vf", `fps=2,scale=640:-1,tile=4x${rows}`, "-frames:v", "1", "-update", "1", target,

@@ -10,7 +10,7 @@
         "clip": "node clip.mjs",
         "session": "node session.mjs",
         "stack:down": "node clip.mjs --down",
-        "test": "node --test lib/*.test.mjs"
+        "test": "node --test lib/*.test.mjs terminal/*.test.mjs"
     },
     "dependencies": {
         "@fontsource-variable/jetbrains-mono": "5.2.8",

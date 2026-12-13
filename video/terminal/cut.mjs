@@ -25,7 +25,10 @@ export function keys(list, t) {
  * it never changes the order of events.
  */
 export function sessionTime(cuts, t) {
-    const i = Math.max(cuts.findLastIndex(([film]) => film <= t + 1e-9), 0);
+    const i = Math.max(
+        cuts.findLastIndex(([film]) => film <= t + 1e-9),
+        0
+    );
     const [film, at, rate = 1] = cuts[i];
     const end = cuts[i + 1]?.[1] ?? Infinity;
     return Math.min(at + Math.max(t - film, 0) * rate, end);

@@ -4,7 +4,18 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ask } from "../../terminal/claude.mjs";
-import { AWAY, WIDE, alone, beside, css, left, lineOf, off, placed, still } from "../../terminal/look.mjs";
+import {
+    AWAY,
+    WIDE,
+    alone,
+    beside,
+    css,
+    left,
+    lineOf,
+    off,
+    placed,
+    still,
+} from "../../terminal/look.mjs";
 import { newProject, openWorkspace } from "../../terminal/shoot.mjs";
 
 const ROWS = 40;
@@ -58,7 +69,11 @@ export default {
             claude.mark("steps");
         })();
         await Promise.all([
-            ask(claude, "ask", "Bug: the signup form takes an email with no @ sign. Please fix it."),
+            ask(
+                claude,
+                "ask",
+                "Bug: the signup form takes an email with no @ sign. Please fix it."
+            ),
             arrives,
         ]);
         await page.waitForTimeout(1500);

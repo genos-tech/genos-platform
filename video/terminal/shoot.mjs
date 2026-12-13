@@ -3,7 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { config, djangoShell, serve, up } from "../lib/stack.mjs";
 import { AppCamera } from "./app.mjs";
-import { cleanClaude, collectTranscript, genosToken, openedUrl, set, signedInClaude } from "./claude.mjs";
+import {
+    cleanClaude,
+    collectTranscript,
+    genosToken,
+    openedUrl,
+    set,
+    signedInClaude,
+} from "./claude.mjs";
 import { sleep } from "./session.mjs";
 
 const PASSWORD = "film-demo-visitor";
@@ -65,7 +72,9 @@ export async function connect(ctx, claude, { onConsent } = {}) {
 export async function openWorkspace({ cfg, page }, where = "/workspace/tasks") {
     await page.goto(cfg.web + where);
     await page.waitForTimeout(3000);
-    await page.getByText("Preparing your workspace").waitFor({ state: "detached", timeout: 60_000 });
+    await page
+        .getByText("Preparing your workspace")
+        .waitFor({ state: "detached", timeout: 60_000 });
     await page.waitForTimeout(3000);
 }
 

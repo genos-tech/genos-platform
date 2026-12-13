@@ -66,6 +66,8 @@ function compose(cfg, args, opts = {}) {
         API_URL: cfg.api,
         // The images are built from your checkouts, so each port base has its own.
         IMAGE_TAG: String(cfg.base),
+        // Also takes down the search engine that only the Claude Code scenes start.
+        ...(opts.down && { COMPOSE_PROFILES: "search" }),
         API_PORT: String(cfg.base + 1),
         SOCKETS_PORT: String(cfg.base + 2),
         COLLAB_PORT: String(cfg.base + 3),

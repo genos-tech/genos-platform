@@ -122,6 +122,39 @@ A caption with `chip: true` gets a white backing, for when the words would lie o
 moves it down or up (1080p px, 690 by default). One accent mark colours one word: write
 `*join* *in.*`, not `*join in.*`.
 
+## Claude Code scenes
+
+Scenes with a `perform` show a real Claude Code session beside the app. They are filmed with
+another command, and nothing on the terminal is drawn: every byte that Claude Code prints is
+recorded, with its time, and played back.
+
+```bash
+npm run session -- claude-plan              # film, cut and render (about 6 minutes)
+npm run session -- claude-plan --cut-only   # cut and render the recorded session again
+```
+
+**This uses AI.** Except for `claude-connect`, a take runs `claude` with the account it is signed in
+to on this machine: 4 to 12 calls. `--cut-only` uses none. Every take adds its count to
+`.work/<port base>/ai-calls.jsonl`.
+
+- **Only the local stack.** The session loads a fresh copy of the published plugin with one change,
+  its address. Your own settings, plugins, claude.ai connectors and memory stay out, and no name or
+  email is on screen. Its transcript moves to `.work/` and leaves your Claude Code history.
+- **`clean: true`** runs Claude Code in an empty home with no account, for what needs no AI.
+- A session is different every time. Read `.work/<port base>/<scene>/session.txt` after a take, and
+  film again if the answer does not show what the words say.
+
+A scene has, beside `film`:
+
+| Part                   | What it does                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| `prepare(ctx)`         | Arranges the data off camera: `ctx.django(code)`, `newProject`, `openWorkspace`    |
+| `perform(ctx, claude)` | The session: `ask(claude, name, text)`, `ctx.app.roll()`, `claude.mark(name)`      |
+| `edit(take)`           | `cuts` (film time, session time, speed) and where the two windows stand, over time |
+
+Both windows run on one clock. A cut skips waiting; a cut that goes back in time is refused, so the
+film keeps the order in which things happened.
+
 **Two Claude sessions in one take** (`npm run session`, see `scenes/next-session`): `newSession` in
 `terminal/second.mjs` starts a fresh Claude Code, or a teammate's with their own token
 (`scenes/teammate-finds`), and `join` puts it behind the first. Call `indexTeam` between them: in
