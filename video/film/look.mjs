@@ -56,3 +56,22 @@ export const inside = (keys, { width, height } = { width: 1280, height: 720 }) =
         const below = height - h / 2 + h * 0.19;
         return [t, keep(x, w / 2, width - w / 2), keep(y, h / 2, below), zoom, ...turn];
     });
+
+/** For a screen recording: the footage sits a little smaller and the words stand under it, so no
+ * word covers the product. */
+export const framed = `
+.cap {
+    left: 0;
+    width: 1920px;
+    text-align: center;
+    top: 898px;
+    font-size: 88px;
+}
+.cap .chip {
+    margin-left: 0;
+    padding: 4px 40px 14px;
+}
+`;
+
+/** The camera that goes with `framed`: the whole window, above the words. */
+export const framedCamera = [[0, 640, 431, 0.78]];

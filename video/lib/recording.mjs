@@ -22,7 +22,8 @@ export function check(shots, seconds) {
         if (next <= s.at) throw new Error(`Shot ${i} has no time on screen`);
         if (i && s.from < (shots[i - 1].to ?? shots[i - 1].from))
             throw new Error(`Shot ${i} goes back in time`);
-        if (s.to !== undefined && s.to <= s.from) throw new Error(`Shot ${i} ends before it starts`);
+        if (s.to !== undefined && s.to <= s.from)
+            throw new Error(`Shot ${i} ends before it starts`);
     });
 }
 
