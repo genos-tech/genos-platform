@@ -15,11 +15,11 @@ const { values: flags, positionals } = parseArgs({
         "render-only": { type: "boolean" }, // compose and render the last take again
         "keep-up": { type: "boolean" }, // leave the stack running for the next take
         rebuild: { type: "boolean" }, // build the frontend even if it looks unchanged
-        ai: { type: "boolean" }, // real Genos AI answers: billed, needs CLAUDE_API_KEY
+        ai: { type: "boolean" }, // real Genos AI answers: each take is billed
         down: { type: "boolean" },
     },
 });
-const cfg = config({ ai: flags.ai });
+const cfg = config();
 if (flags.down) {
     down(cfg);
     process.exit(0);
