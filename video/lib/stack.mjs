@@ -113,6 +113,10 @@ export function buildFrontend(cfg, { rebuild = false } = {}) {
             VITE_MEDIA_ROOT_DJANGO: `${cfg.api}/media`,
             VITE_WS_BASE_URL: cfg.sockets,
             VITE_COLLAB_URL: cfg.collab,
+            // Set and empty, so that a .env in the checkout cannot switch them on while filming.
+            VITE_POSTHOG_KEY: "",
+            VITE_POSTHOG_HOST: "",
+            VITE_TURNSTILE_SITE_KEY: "",
         },
     });
     fs.writeFileSync(stampFile, stamp);
