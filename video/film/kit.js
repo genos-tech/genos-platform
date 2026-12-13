@@ -35,6 +35,12 @@
             const p = t < m.out ? io((t - m.in) / 0.5) : 1 - io((t - m.out) / 0.35);
             $(`mark${i}`).style.transform = `scaleX(${p})`;
         });
+        (S.rings || []).forEach((r, i) => {
+            const on = io((t - r.in) / 0.4),
+                off = io((t - r.out) / 0.3);
+            $(`ring${i}`).style.opacity = Math.max(0, on - off);
+            $(`ring${i}`).style.transform = `scale(${1 + Math.min(0.6, 24 / r.width) * (1 - on)})`;
+        });
     };
     const clock = {
         v: 0,
@@ -65,7 +71,7 @@
                 ease: "power3.out",
                 stagger: 0.07,
             },
-            c.at
+            c.at,
         );
         if (c.out !== undefined)
             tl.to(
@@ -78,7 +84,7 @@
                     ease: "power2.in",
                     stagger: 0.02,
                 },
-                c.out
+                c.out,
             );
     });
     const at = S.end.at;
@@ -86,19 +92,19 @@
         "#endbg",
         { clipPath: "circle(0% at 50% 50%)" },
         { clipPath: "circle(120% at 50% 50%)", duration: 0.55, ease: "power3.inOut" },
-        at
+        at,
     );
     tl.fromTo(
         "#lock",
         { scale: 0.8, opacity: 0 },
         { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(1.6)" },
-        at + 0.17
+        at + 0.17,
     );
     tl.fromTo(
         "#line",
         { y: 24, opacity: 0 },
         { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" },
-        at + 0.35
+        at + 0.35,
     );
     window.__timelines = window.__timelines || {};
     window.__timelines.main = tl;

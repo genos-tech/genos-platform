@@ -1,4 +1,4 @@
-// npm run clip -- <scene> [--render-only] [--keep-up] [--rebuild]
+// npm run clip -- <scene> [--render-only] [--keep-up] [--rebuild] [--ai]
 // npm run clip -- --down
 import fs from "node:fs";
 import path from "node:path";
@@ -15,10 +15,11 @@ const { values: flags, positionals } = parseArgs({
         "render-only": { type: "boolean" }, // compose and render the last take again
         "keep-up": { type: "boolean" }, // leave the stack running for the next take
         rebuild: { type: "boolean" }, // build the frontend even if it looks unchanged
+        ai: { type: "boolean" }, // real Genos AI answers: billed, needs CLAUDE_API_KEY
         down: { type: "boolean" },
     },
 });
-const cfg = config();
+const cfg = config({ ai: flags.ai });
 if (flags.down) {
     down(cfg);
     process.exit(0);
@@ -37,9 +38,15 @@ const out = path.join(ROOT, "out", name);
 fs.mkdirSync(dir, { recursive: true });
 fs.mkdirSync(out, { recursive: true });
 const frontendDir = path.resolve(
-    process.env.GENOS_FRONTEND_DIR || path.join(ROOT, "../../genos-frontend")
+    process.env.GENOS_FRONTEND_DIR || path.join(ROOT, "../../genos-frontend"),
 );
 
+if (scene.ai && !flags.ai && !flags["render-only"]) {
+    console.error(
+        `${name} films a real Genos AI answer. Each take is billed: add --ai to allow it.`,
+    );
+    process.exit(2);
+}
 if (!flags["render-only"]) {
     const dist = buildFrontend(cfg, { rebuild: flags.rebuild });
     const web = await serve(dist, cfg.base);

@@ -38,7 +38,13 @@ export function html(spec) {
     const marks = (spec.marks || [])
         .map(
             (m, i) =>
-                `<div id="mark${i}" class="mark" style="left:${m.x}px;top:${m.y}px;width:${m.width}px"></div>`
+                `<div id="mark${i}" class="mark" style="left:${m.x}px;top:${m.y}px;width:${m.width}px"></div>`,
+        )
+        .join("");
+    const rings = (spec.rings || [])
+        .map(
+            (r, i) =>
+                `<div id="ring${i}" class="ring" style="left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px"></div>`,
         )
         .join("");
     return `<!doctype html>
@@ -54,7 +60,7 @@ ${css}${spec.css ?? ""}</style>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${spec.length}" data-width="1920" data-height="1080">
 <div id="stage"><div id="tilt"><div id="world" style="width:${width}px;height:${height}px" data-layout-allow-overflow>
 <video id="ui" class="clip" src="assets/ui.mp4" muted playsinline data-start="0" data-duration="${footageSeconds(spec)}" data-track-index="0"></video>
-${marks}<div id="ripple"></div>
+${marks}${rings}<div id="ripple"></div>
 <svg id="cursor" viewBox="0 0 24 24"><path d="M3 2l17 9.6-7.6 1.9L8.6 21z" fill="#14101f" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg>
 </div></div></div>
 ${captions}
@@ -83,9 +89,9 @@ export function compose(dir, spec, frontendDir) {
     copy(
         path.join(
             frontendDir,
-            "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2"
+            "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
         ),
-        "geist.woff2"
+        "geist.woff2",
     );
     fs.writeFileSync(path.join(film, "index.html"), html(spec));
     return film;
