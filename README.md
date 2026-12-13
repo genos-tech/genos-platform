@@ -22,6 +22,7 @@ The other repos:
 | `docker/docker-compose.yml` | Local dev stack — brings up all services + backing stores          |
 | `docker/opensearch/`        | Custom OpenSearch image (ICU + Kuromoji analyzers, multilingual); production security config + `make-certs.sh` |
 | `docker/python/`, `react/`                | Build contexts / Dockerfiles for the compose stack    |
+| `video/`                    | Films the app on demo data and renders product clips ([README](video/README.md)) |
 | `tools/rotate/`             | `rotate`: the CLI that rotates production secrets ([README](tools/rotate/README.md)) |
 | `infra/tf/`                 | Terraform (WarpStream virtual cluster, schema registry, …)         |
 | `infra/deployments/`        | Deployment configs (kafka, minio, warpstream)                      |
