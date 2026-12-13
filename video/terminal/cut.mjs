@@ -1,0 +1,98 @@
+// Turns a recorded session into footage: one picture of the film set per frame of film.
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "playwright-core";
+import { ease } from "../lib/ease.mjs";
+import { ROOT, serve } from "../lib/stack.mjs";
+
+export const FPS = 60;
+
+/** [time, values...]: holds, then eases to the next key (as the camera in film/kit.js). */
+export function keys(list, t) {
+    if (t <= list[0][0]) return list[0].slice(1);
+    for (let i = 1; i < list.length; i++)
+        if (t <= list[i][0]) {
+            const [a, b] = [list[i - 1], list[i]];
+            const p = ease((t - a[0]) / (b[0] - a[0]));
+            return a.slice(1).map((v, j) => v + (b[j + 1] - v) * p);
+        }
+    return list.at(-1).slice(1);
+}
+
+/**
+ * The moment of the session that the film shows at `t`. `cuts` is [film time, session time] pairs
+ * in order; `rate` (1 = real speed) is how fast the session runs after each. A cut skips waiting;
+ * it never changes the order of events.
+ */
+export function sessionTime(cuts, t) {
+    const i = Math.max(cuts.findLastIndex(([film]) => film <= t + 1e-9), 0);
+    const [film, at, rate = 1] = cuts[i];
+    const end = cuts[i + 1]?.[1] ?? Infinity;
+    return Math.min(at + Math.max(t - film, 0) * rate, end);
+}
+
+/** Cuts may skip, never go back. */
+export function checkOrder(cuts) {
+    cuts.forEach(([film, at], i) => {
+        if (i && (film <= cuts[i - 1][0] || at < cuts[i - 1][1]))
+            throw new Error(`Cut ${i} goes back in time: ${JSON.stringify(cuts)}`);
+    });
+}
+
+/** Where a point of the app's window is on the film set, for the drawn cursor. */
+export function onStage([px, py], [x, y, scale], { width, height }) {
+    return [x + (px - width / 2) * scale, y + (py - height / 2) * scale];
+}
+
+export async function cut(scene, dir, seconds) {
+    const take = JSON.parse(fs.readFileSync(path.join(dir, "session.json"), "utf8"));
+    const { cuts, terminal, app, front = "app" } = scene.edit(take);
+    checkOrder(cuts);
+    const raw = path.join(dir, "raw");
+    fs.rmSync(raw, { recursive: true, force: true });
+    fs.mkdirSync(raw, { recursive: true });
+
+    const port = Number(process.env.VIDEO_PORT_BASE || 3480) + 5;
+    const set = await serve(ROOT, port);
+    const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+    const files = [];
+    try {
+        const page = await browser.newPage({
+            viewport: { width: 1280, height: 720 },
+            deviceScaleFactor: 3,
+        });
+        await page.goto(`http://localhost:${port}/terminal/stage.html`);
+        const size = await page.evaluate((a) => window.load(...a), [take.terminal, take.app.size, front]); // prettier-ignore
+        const shots = `/${path.relative(ROOT, path.join(dir, "app"))}`;
+        let last, name;
+        for (let i = 0; i < Math.round(seconds * FPS); i++) {
+            const t = i / FPS;
+            const at = sessionTime(cuts, t);
+            const shot = take.app.shots.findLast(([s]) => s <= at)?.[1];
+            const state = {
+                at,
+                shot: shot && `${shots}/${shot}`,
+                terminal: keys(terminal, t),
+                app: keys(app, t),
+            };
+            const printed = take.terminal.events.findLastIndex(([s]) => s <= at);
+            const key = JSON.stringify([printed, shot, state.terminal, state.app]);
+            if (key !== last) {
+                name = `${String(i).padStart(5, "0")}.jpg`;
+                await page.evaluate((s) => window.draw(s), state);
+                await page.screenshot({ path: path.join(raw, name), type: "jpeg", quality: 95 });
+                last = key;
+            }
+            files.push(name);
+        }
+        const points = { ...take.app.points, size };
+        fs.writeFileSync(
+            path.join(dir, "take.json"),
+            JSON.stringify({ points, frames: [{ at: 0, fade: 0, files }] })
+        );
+    } finally {
+        await browser.close();
+        set.close();
+        set.closeAllConnections();
+    }
+}

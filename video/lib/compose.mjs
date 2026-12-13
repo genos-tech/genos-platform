@@ -48,7 +48,7 @@ export function html(spec) {
 <meta name="viewport" content="width=1920, height=1080" />
 <script src="assets/gsap.min.js"></script>
 <style>
-${css}</style>
+${css}${spec.css ?? ""}</style>
 </head>
 <body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${spec.length}" data-width="1920" data-height="1080">

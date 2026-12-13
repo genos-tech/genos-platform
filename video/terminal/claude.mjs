@@ -1,0 +1,237 @@
+// Real Claude Code sessions against the local demo stack, never production.
+//
+// Two kinds:
+// - clean: a new home folder with no Claude account, for what needs no AI (installing the plugin,
+//   signing in to Genos). The key below is a placeholder: no AI call can succeed from there.
+// - signed in: the `claude` of this machine with the account of the person who films. The person's
+//   own settings, plugins and claude.ai connectors stay out, so the only Genos it can reach is the
+//   local one, and no name or email is on screen.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Session, sleep } from "./session.mjs";
+
+const PLUGIN = "genos-tech/genos-claude-plugin";
+const PRODUCTION = "https://api.genosai.dev";
+const PLACEHOLDER = "film-placeholder-key";
+
+function claudeBin() {
+    const found = execFileSync("which", ["claude"]).toString().trim();
+    return fs.realpathSync(found);
+}
+
+const git = (cwd, ...args) =>
+    execFileSync("git", ["-C", cwd, "-c", "user.name=film", "-c", "user.email=film@localhost", ...args]); // prettier-ignore
+
+/** The published plugin with one change: its address is the local api's. */
+export function localPlugin(dir, api) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    execFileSync("git", ["clone", "-q", "--depth", "1", `https://github.com/${PLUGIN}.git`, dir]);
+    const file = path.join(dir, "plugins/genos/.mcp.json");
+    const before = fs.readFileSync(file, "utf8");
+    if (!before.includes(PRODUCTION)) throw new Error(`No ${PRODUCTION} in ${file}`);
+    fs.writeFileSync(file, before.replaceAll(PRODUCTION, api));
+    git(dir, "commit", "-qam", "local stack");
+    return dir;
+}
+
+/** Folders of one take. Outside any repository, so that no CLAUDE.md of a parent is read. */
+export function set(api, folder = "website") {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "genos-film-"));
+    const s = {
+        root,
+        home: path.join(root, "home"),
+        project: path.join(root, "home", folder),
+        plugin: localPlugin(path.join(root, "plugin"), api),
+        remove: () => fs.rmSync(root, { recursive: true, force: true }),
+    };
+    fs.mkdirSync(s.project, { recursive: true });
+    // The plugin commands are typed exactly as the docs give them; git fetches the local copy.
+    const url = `https://github.com/${PLUGIN}`;
+    fs.writeFileSync(
+        path.join(s.home, ".gitconfig"),
+        `[url "file://${s.plugin}"]\n\tinsteadOf = ${url}.git\n\tinsteadOf = ${url}\n\tinsteadOf = git@github.com:${PLUGIN}.git\n`
+    );
+    fs.writeFileSync(
+        path.join(s.home, ".claude.json"),
+        JSON.stringify({
+            hasCompletedOnboarding: true,
+            theme: "dark",
+            customApiKeyResponses: { approved: [PLACEHOLDER], rejected: [] },
+            projects: { [s.project]: { hasTrustDialogAccepted: true } },
+        })
+    );
+    fs.mkdirSync(path.join(s.home, ".claude"));
+    fs.writeFileSync(
+        path.join(s.home, ".claude", "settings.json"),
+        JSON.stringify({ permissions: { defaultMode: "default" } })
+    );
+    return s;
+}
+
+const common = {
+    PATH: process.env.PATH,
+    TERM: "xterm-256color",
+    COLORTERM: "truecolor",
+    LANG: "en_US.UTF-8",
+    DISABLE_AUTOUPDATER: "1",
+    FORCE_HYPERLINK: "1", // as in a terminal that shows links: the title, not the address
+    IS_DEMO: "1", // no name or email on screen
+};
+
+/** Claude Code in the clean home. `BROWSER` writes the sign-in address to `urlFile`. */
+export function cleanClaude(s, { cols, rows, clock }) {
+    s.urlFile = path.join(s.root, "opened-url");
+    const browser = path.join(s.root, "browser.sh");
+    fs.writeFileSync(browser, `#!/bin/sh\nprintf '%s' "$1" > '${s.urlFile}'\n`, { mode: 0o755 });
+    return new Session(claudeBin(), [], {
+        cwd: s.project,
+        cols,
+        rows,
+        clock,
+        env: {
+            ...common,
+            HOME: s.home,
+            BROWSER: browser,
+            ANTHROPIC_API_KEY: PLACEHOLDER,
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        },
+    });
+}
+
+/** The address Claude Code asked the browser to open. */
+export async function openedUrl(s, seconds = 30) {
+    for (let i = 0; i < seconds * 10; i++) {
+        if (fs.existsSync(s.urlFile)) return fs.readFileSync(s.urlFile, "utf8");
+        await sleep(100);
+    }
+    throw new Error("Claude Code opened no browser");
+}
+
+/** The local Genos token that the clean Claude Code was given when the person pressed Allow. */
+export function genosToken(s, api) {
+    const file = path.join(s.home, ".claude", ".credentials.json");
+    const { mcpOAuth } = JSON.parse(fs.readFileSync(file, "utf8"));
+    const entry = Object.values(mcpOAuth).find((e) => e.serverUrl?.startsWith(api));
+    if (!entry?.accessToken) throw new Error("No local Genos token in the clean home");
+    return entry.accessToken;
+}
+
+/** Claude Code signed in as the person who films; Genos signed in as the demo visitor. */
+export async function signedInClaude(s, { token, cols, rows, clock, model = "opus", mode = "auto", args = [] }) {
+    const file = path.join(s.plugin, "plugins/genos/.mcp.json");
+    const config = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!config.mcpServers.genos.url.startsWith("http://localhost:"))
+        throw new Error("The filmed plugin must point at the local stack");
+    // Nothing is stored: this session's connection lives in an environment variable.
+    config.mcpServers.genos.headers = { Authorization: "Bearer ${GENOS_FILM_TOKEN}" };
+    fs.writeFileSync(file, JSON.stringify(config, null, 2));
+    const session = new Session(
+        claudeBin(),
+        [
+            "--setting-sources", "project",
+            "--plugin-dir", path.join(s.plugin, "plugins/genos"),
+            "--model", model,
+            "--allowedTools", "mcp__plugin_genos_genos",
+            "--permission-mode", mode,
+            "--prompt-suggestions", "false",
+            ...args,
+        ], // prettier-ignore
+        {
+            cwd: s.project,
+            cols,
+            rows,
+            clock,
+            env: {
+                ...common,
+                HOME: os.homedir(),
+                GENOS_FILM_TOKEN: token,
+                ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+                CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+                CLAUDE_CODE_HIDE_CWD: "1",
+            },
+        }
+    );
+    await session.waitFor(/trust this folder|for agents|\? for shortcuts/, 30);
+    if (/trust this folder/.test(session.screen())) {
+        await session.quiet(600);
+        session.press("down");
+        await session.waitFor(/❯ Yes, I trust/, 10);
+        session.press("enter");
+    }
+    await session.waitFor(/for agents|\? for shortcuts/, 30);
+    await session.quiet(1500, 20);
+    return session;
+}
+
+/**
+ * Types a request and waits for the whole answer. Marks `<name>` (typing), `<name>Sent`,
+ * `<name>Done`, and for each question that Claude asks on the way `<name>Asks1`, `<name>Picks1`...
+ * A question is answered with its first choice, the one Claude recommends.
+ */
+export async function ask(claude, name, text, { ms = 45, seconds = 420, read = 1500 } = {}) {
+    claude.mark(name);
+    await claude.type(text, ms);
+    await sleep(500);
+    claude.mark(`${name}Sent`);
+    claude.press("enter");
+    await sleep(500);
+    for (let questions = 1; ; questions++) {
+        await finished(claude, seconds);
+        if (/Do you want to proceed/.test(claude.screen()))
+            throw new Error("Claude asks permission");
+        if (!/enter to select/i.test(claude.screen())) break;
+        if (questions > 4) throw new Error("Too many questions");
+        claude.mark(`${name}Asks${questions}`);
+        await sleep(read);
+        claude.mark(`${name}Picks${questions}`);
+        claude.press("enter");
+        await sleep(500);
+    }
+    // A tip of Claude Code's own that can cover the input line after a first answer.
+    if (/Teach auto mode/.test(claude.screen())) claude.press("escape");
+    await claude.quiet(700, 5);
+    claude.mark(`${name}Done`);
+}
+
+/** Claude Code says "esc to interrupt" for as long as it works. */
+async function finished(claude, seconds) {
+    const busy = () => /esc to interrupt/.test(claude.screen());
+    for (let i = 0; i < 50 && !busy(); i++) await sleep(100);
+    const end = Date.now() + seconds * 1000;
+    for (let idle = 0; idle < 15; idle = busy() ? 0 : idle + 1) {
+        if (Date.now() > end) throw new Error(`Claude still works after ${seconds} s`);
+        await sleep(100);
+    }
+}
+
+/**
+ * Counts the AI calls of the take from Claude Code's own transcript, keeps a copy with the take,
+ * and removes the session from this machine's Claude Code history.
+ */
+export function collectTranscript(s, dir) {
+    const name = s.project.replace(/[^a-zA-Z0-9]/g, "-");
+    const folder = path.join(os.homedir(), ".claude", "projects", name);
+    if (!fs.existsSync(folder)) return { calls: 0 };
+    const usage = new Map();
+    const texts = [];
+    for (const file of fs.readdirSync(folder, { recursive: true })) {
+        if (!file.endsWith(".jsonl")) continue;
+        const text = fs.readFileSync(path.join(folder, file), "utf8");
+        texts.push(text);
+        for (const line of text.split("\n").filter(Boolean)) {
+            const { type, message } = JSON.parse(line);
+            if (type === "assistant" && message.model !== "<synthetic>")
+                usage.set(message.id, { model: message.model, ...message.usage });
+        }
+    }
+    fs.writeFileSync(path.join(dir, "transcript.jsonl"), texts.join(""));
+    execFileSync(claudeBin(), ["purge", "-y", s.project], { stdio: "ignore" });
+    const sum = (key) => [...usage.values()].reduce((n, u) => n + (u[key] ?? 0), 0);
+    return {
+        calls: usage.size,
+        models: [...new Set([...usage.values()].map((u) => u.model))],
+        outputTokens: sum("output_tokens"),
+    };
+}

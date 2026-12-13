@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- The film set of a terminal scene: the recorded terminal and the photographed app, side by side. -->
+<link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css" />
+<style>
+    @font-face {
+        font-family: "Film Mono";
+        src: url("../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2");
+        font-weight: 100 800;
+    }
+    * {
+        margin: 0;
+        box-sizing: border-box;
+    }
+    body {
+        width: 1280px;
+        height: 720px;
+        overflow: hidden;
+        position: relative;
+        background:
+            radial-gradient(900px 520px at 12% 0%, #efe7ff 0%, transparent 70%),
+            radial-gradient(900px 600px at 100% 100%, #e6ddff 0%, transparent 65%), #faf8ff;
+    }
+    /* The band for the words: the windows end above it (FLOOR in look.mjs). */
+    #floor {
+        position: absolute;
+        inset: 574px 0 0 0;
+        background: #faf8ff;
+        border-top: 1px solid #e3daf6;
+    }
+    .pane {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform-origin: 50% 50%;
+        overflow: hidden;
+        border-radius: 14px;
+    }
+    #terminal {
+        background: #17131f;
+        padding: 34px 18px 16px;
+        box-shadow:
+            0 0 0 1px #2c2440,
+            0 24px 60px -18px rgba(38, 16, 84, 0.5);
+    }
+    #terminal::before {
+        content: "";
+        position: absolute;
+        left: 18px;
+        top: 14px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #4a4160;
+        box-shadow:
+            14px 0 #4a4160,
+            28px 0 #4a4160;
+    }
+    .xterm .xterm-viewport {
+        overflow: hidden !important;
+    }
+    .xterm .xterm-scrollable-element > .scrollbar {
+        display: none !important;
+    }
+    #app {
+        background: #fff;
+        box-shadow:
+            0 0 0 1px #e3daf6,
+            0 24px 60px -18px rgba(76, 29, 149, 0.35);
+    }
+    #app img {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+</style>
+<div id="terminal" class="pane"><div id="screen"></div></div>
+<div id="app" class="pane"><img id="shot" alt="" /></div>
+<div id="floor"></div>
+<script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
+<script>
+    const $ = (id) => document.getElementById(id);
+    let term, tape, next;
+    const write = (d) => new Promise((r) => term.write(d, r));
+
+    /** Loads a recorded session. Its screen is empty until `draw`. */
+    window.load = async (recording, app, front) => {
+        tape = recording;
+        $(front).style.zIndex = 1;
+        $("floor").style.zIndex = 2;
+        await document.fonts.load('13px "Film Mono"');
+        await document.fonts.load('700 13px "Film Mono"');
+        $("app").style.width = `${app.width}px`;
+        $("app").style.height = `${app.height}px`;
+        await rewind();
+        const r = $("terminal").getBoundingClientRect();
+        return { width: r.width, height: r.height };
+    };
+
+    const rewind = async () => {
+        term?.dispose();
+        $("screen").innerHTML = "";
+        term = new Terminal({
+            cols: tape.cols,
+            rows: tape.rows,
+            fontFamily: '"Film Mono", "DejaVu Sans Mono", monospace',
+            fontSize: 13,
+            lineHeight: 1.22,
+            cursorBlink: false,
+            cursorInactiveStyle: "none",
+            scrollback: 5000,
+            theme: {
+                background: "#17131f",
+                foreground: "#e9e4f5",
+                cursor: "#e9e4f5",
+            },
+        });
+        term.open($("screen"));
+        next = 0;
+        $("screen").style.width = `${document.querySelector(".xterm-screen").offsetWidth}px`;
+    };
+
+    const place = (el, [x, y, scale, opacity]) => {
+        const w = el.offsetWidth,
+            h = el.offsetHeight;
+        el.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px) scale(${scale})`;
+        el.style.opacity = opacity;
+        el.style.visibility = opacity > 0 ? "visible" : "hidden";
+    };
+
+    /** One frame: the terminal as it was at `at` seconds of the session, and a picture of the app. */
+    window.draw = async ({ at, shot, terminal, app }) => {
+        if (next > 0 && tape.events[next - 1][0] > at) await rewind();
+        let data = "";
+        while (next < tape.events.length && tape.events[next][0] <= at)
+            data += tape.events[next++][1];
+        if (data) await write(data);
+        if (shot && $("shot").dataset.name !== shot) {
+            $("shot").src = shot;
+            $("shot").dataset.name = shot;
+            await $("shot").decode();
+        }
+        place($("terminal"), terminal);
+        place($("app"), app);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    };
+</script>
