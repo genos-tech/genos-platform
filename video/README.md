@@ -41,8 +41,8 @@ built once and served by the tool.
 
 - **No credentials.** No AI, billing or email key reaches it, so filming costs nothing. It also means
   AI answers and search do not work there (there is no OpenSearch either). A scene that films a real
-  AI answer says `ai: true` and runs only with `--ai` and the Gemini settings of `docker/.env` in the
-  shell (`stack/ai.yml` names them); each take is a few billed calls. `--render-only` makes none.
+  AI answer is filmed on the public demo instead, as a visitor sees it: it says `ai: true` and runs
+  only with `--ai`, because each take is a few billed calls. `--render-only` makes none.
   The filmed browser can reach `localhost` only.
 - **No real data.** Every take signs in as a new demo visitor, and the content is the api's demo
   seeder (`origin/services/demo_seeder.py`). Never point the tool at production.

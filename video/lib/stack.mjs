@@ -16,7 +16,7 @@ function repo(name) {
     return dir;
 }
 
-export function config({ ai = false } = {}) {
+export function config() {
     // Four ports from one base, so that two people or agents can film on one machine.
     const base = Number(process.env.VIDEO_PORT_BASE || 3480);
     const work = path.join(ROOT, ".work", String(base));
@@ -24,7 +24,6 @@ export function config({ ai = false } = {}) {
     return {
         base,
         work,
-        ai, // a real AI answer is filmed: see stack/ai.yml
         project: `genos-video-${base}`,
         web: `http://localhost:${base}`,
         api: `http://localhost:${base + 1}`,
@@ -71,7 +70,7 @@ function compose(cfg, args, opts = {}) {
         SOCKETS_PORT: String(cfg.base + 2),
         COLLAB_PORT: String(cfg.base + 3),
     };
-    const files = ["docker-compose.yml", ...(cfg.ai && !opts.down ? ["ai.yml"] : [])];
+    const file = path.join(ROOT, "stack", "docker-compose.yml");
     return execFileSync(
         "docker",
         [
@@ -80,7 +79,8 @@ function compose(cfg, args, opts = {}) {
             "/dev/null",
             "-p",
             cfg.project,
-            ...files.flatMap((f) => ["-f", path.join(ROOT, "stack", f)]),
+            "-f",
+            file,
             ...args,
         ],
         { env, stdio: opts.input ? ["pipe", "pipe", "pipe"] : "inherit", input: opts.input },
