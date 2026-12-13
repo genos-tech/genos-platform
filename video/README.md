@@ -31,6 +31,7 @@ runs `npm ci` there.
 | `--keep-up`            | Leave the containers running for the next take (`--down` stops them)    |
 | `--render-only`        | Skip filming: compose and render the last take again (camera, words)    |
 | `--rebuild`            | Build the frontend again even if its commit is unchanged                |
+| `--ai`                 | Allow a scene with a real Genos AI answer. **Billed**, see below        |
 | `VIDEO_PORT_BASE=3480` | Four ports from here. Change it when someone else films on this machine |
 
 ## The demo stack and its data
@@ -39,8 +40,9 @@ runs `npm ci` there.
 built once and served by the tool.
 
 - **No credentials.** No AI, billing or email key reaches it, so filming costs nothing. It also means
-  AI answers and search do not work there (there is no OpenSearch either). A scene that needs a real
-  AI answer is a separate, billed decision.
+  AI answers and search do not work there (there is no OpenSearch either). A scene that films a real
+  AI answer says `ai: true` and runs only with `--ai` and `CLAUDE_API_KEY` in the shell; each take is
+  a few billed calls. `--render-only` makes none.
   The filmed browser can reach `localhost` only.
 - **No real data.** Every take signs in as a new demo visitor, and the content is the api's demo
   seeder (`origin/services/demo_seeder.py`). Never point the tool at production.
@@ -85,6 +87,8 @@ export default {
             presses: [], // [from, to]: cursor held down
             ripples: [], // click times
             marks: [], // {x, y, width, in, out}: red underline
+            rings: [], // {x, y, width, height, in, out}: purple ring around something
+            css: "", // extra style, for example `captionBand`
             captions: [{ at: 0.25, out: 1.75, text: "One date *slips.*" }], // *purple* !red!
             end: { at: 7.95, line: "See what one date moves." }, // the purple end card
         };
@@ -96,6 +100,10 @@ Places are page pixels of the 1280x720 window, times are seconds. The camera and
 and ease to the next one. To move the drawn cursor in step with a `drag`, give `cursor` the same two times and places (both
 use the same easing). The look (cursor, caption style, end card) is shared: `film/kit.js` and
 `film/kit.css`.
+
+`film/look.mjs` helps when the app fills the frame: `captionBand` (captions on a soft white band),
+`inside` (keeps the camera in the window), `ring` and `textBox` (where a text is on the page).
+`lib/connect.mjs` connects an app through Genos's own approval page, as Claude Code does, without AI.
 
 Film in time order. To click: `hold` the still, click, wait, then `hold` at the click's time.
 
