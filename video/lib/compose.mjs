@@ -29,7 +29,10 @@ export function html(spec) {
     const captions = (spec.captions || [])
         .map((c, i) => {
             const end = c.out !== undefined ? c.out + 0.25 : spec.end.at + 0.2;
-            return `<div id="cap${i}" class="cap clip" data-start="${c.at}" data-duration="${round(end - c.at)}" data-track-index="1">${words(c.text)}</div>`;
+            // `chip`: a white backing, for words over a busy screen. `y`: another height.
+            const top = c.y !== undefined ? ` style="top:${c.y}px"` : "";
+            const text = c.chip ? `<span class="chip">${words(c.text)}</span>` : words(c.text);
+            return `<div id="cap${i}" class="cap clip"${top} data-start="${c.at}" data-duration="${round(end - c.at)}" data-track-index="1">${text}</div>`;
         })
         .join("\n");
     const marks = (spec.marks || [])
