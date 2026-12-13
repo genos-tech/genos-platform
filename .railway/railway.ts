@@ -97,7 +97,7 @@ export default defineRailway(() => {
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } } },
     domains: ["app.genosai.dev"],
-    env: { CORS_ORIGINS: preserve(), DJANGO_BASEURL: preserve(), FLASK_SECRET_KEY: preserve(), LOG_FORMAT: preserve(), SOCKETS_INTERNAL_SECRET: preserve() },
+    env: { CORS_ORIGINS: preserve(), DJANGO_BASEURL: preserve(), LOG_FORMAT: preserve(), SOCKETS_INTERNAL_SECRET: preserve() },
   });
   // From genos-collab/railway.toml (read until 2026-12-01).
   const backendCollab = service("backend-collab", {

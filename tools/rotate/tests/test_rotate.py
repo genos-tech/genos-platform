@@ -153,7 +153,7 @@ class DryRunTests(RotateTest):
         self.assertIn("on no service", self.text)
 
     def test_apply_needs_an_environment(self):
-        self.assertEqual(self.rotate("run", "FLASK_SECRET_KEY", "--apply", environment=None), 1)
+        self.assertEqual(self.rotate("run", "OPS_HEALTH_TOKEN", "--apply", environment=None), 1)
         self.assertIn("needs --environment", self.text)
 
 

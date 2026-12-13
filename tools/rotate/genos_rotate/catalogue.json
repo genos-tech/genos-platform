@@ -191,17 +191,6 @@
             }
         },
         {
-            "name": "FLASK_SECRET_KEY",
-            "tier": "A",
-            "handler": "random",
-            "breaks": "Nothing that persists.",
-            "services": {
-                "FLASK_SECRET_KEY": [
-                    "backend-flask"
-                ]
-            }
-        },
-        {
             "name": "OPS_HEALTH_TOKEN",
             "tier": "A",
             "handler": "random",

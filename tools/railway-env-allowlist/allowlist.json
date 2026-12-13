@@ -30,7 +30,6 @@
         "WEBPUSH_VAPID_PRIVATE_KEY": "apis/settings.py"
     },
     "backend-flask": {
-        "FLASK_SECRET_KEY": "config/config.py",
         "SOCKETS_INTERNAL_SECRET": "app.py"
     },
     "backend-collab": {
