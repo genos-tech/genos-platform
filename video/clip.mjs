@@ -47,7 +47,10 @@ if (scene.ai && !flags.ai && !flags["render-only"]) {
     );
     process.exit(2);
 }
-if (!flags["render-only"]) {
+if (!flags["render-only"] && scene.public) {
+    // Filmed on the public demo, as a visitor would use it: nothing to build or start here.
+    await record({ ...cfg, web: scene.public }, scene, sceneDir, dir);
+} else if (!flags["render-only"]) {
     const dist = buildFrontend(cfg, { rebuild: flags.rebuild });
     const web = await serve(dist, cfg.base);
     // Stopped by hand: still take the stack down.
