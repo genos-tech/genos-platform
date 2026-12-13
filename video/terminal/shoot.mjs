@@ -130,6 +130,19 @@ export async function shoot(scene, dir) {
     const app = new AppCamera(dir, clock);
     const ctx = { cfg, app, clock, set: set(cfg.api, scene.folder) };
     let claude;
+    /** Everything recorded so far. A take that stops keeps its parts too. */
+    const save = () =>
+        fs.writeFileSync(
+            path.join(dir, "session.json"),
+            JSON.stringify({
+                terminal: { ...claude.size, events: claude.events },
+                marks: claude.marks,
+                lines: claude.history().split("\n"),
+                app: { size, shots: app.shots, points: app.points },
+                phone: app.phoneShots && { size: app.phoneSize, shots: app.phoneShots },
+                data: ctx.data,
+            })
+        );
     try {
         ctx.page = await app.open(cfg, size);
         const user = await ctx.page.evaluate(() => localStorage.getItem("userId"));
@@ -154,20 +167,12 @@ export async function shoot(scene, dir) {
         await scene.perform(ctx, claude);
         await sleep(500);
         await app.stop();
-        fs.writeFileSync(
-            path.join(dir, "session.json"),
-            JSON.stringify({
-                terminal: { ...claude.size, events: claude.events },
-                marks: claude.marks,
-                lines: claude.history().split("\n"),
-                app: { size, shots: app.shots, points: app.points },
-                data: ctx.data,
-            })
-        );
+        save();
         fs.writeFileSync(path.join(dir, "session.txt"), claude.history());
     } catch (error) {
         await app.stop();
         await ctx.page?.screenshot({ path: path.join(dir, "failed.png") }).catch(() => {});
+        if (claude) save();
         if (claude) console.error(claude.screen());
         if (claude) fs.writeFileSync(path.join(dir, "session.txt"), claude.history());
         console.error(`Session failed. The app: ${path.join(dir, "failed.png")}`);

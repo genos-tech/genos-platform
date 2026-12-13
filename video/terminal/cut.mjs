@@ -4,8 +4,11 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { ease } from "../lib/ease.mjs";
 import { ROOT, serve } from "../lib/stack.mjs";
+import { FLOOR, lineY } from "./look.mjs";
 
 export const FPS = 60;
+/** What Claude Code says about the account of the person who films: never in a film. */
+export const PRIVATE = /(weekly|usage|session|5-hour) limit|% of your|Claude (Max|Pro)\b/i;
 
 /** [time, values...]: holds, then eases to the next key (as the camera in film/kit.js). */
 export function keys(list, t) {
@@ -47,9 +50,16 @@ export function onStage([px, py], [x, y, scale], { width, height }) {
     return [x + (px - width / 2) * scale, y + (py - height / 2) * scale];
 }
 
+/** The lines of the terminal that the picture shows when it stands at `place`. */
+export const inView = (lines, place) =>
+    lines.filter((_, row) => {
+        const y = lineY(lines.length, row, place);
+        return place[3] > 0 && y > -10 && y < FLOOR + 10;
+    });
+
 export async function cut(scene, dir, seconds) {
     const take = JSON.parse(fs.readFileSync(path.join(dir, "session.json"), "utf8"));
-    const { cuts, terminal, app, front = "app" } = scene.edit(take);
+    const { cuts, terminal, app, phone, front = "app" } = scene.edit(take);
     checkOrder(cuts);
     const raw = path.join(dir, "raw");
     fs.rmSync(raw, { recursive: true, force: true });
@@ -65,24 +75,38 @@ export async function cut(scene, dir, seconds) {
             deviceScaleFactor: 3,
         });
         await page.goto(`http://localhost:${port}/terminal/stage.html`);
-        const size = await page.evaluate((a) => window.load(...a), [take.terminal, take.app.size, front]); // prettier-ignore
+        const size = await page.evaluate((a) => window.load(...a), [take.terminal, take.app.size, front, take.phone?.size]); // prettier-ignore
         const shots = `/${path.relative(ROOT, path.join(dir, "app"))}`;
         let last, name;
         for (let i = 0; i < Math.round(seconds * FPS); i++) {
             const t = i / FPS;
             const at = sessionTime(cuts, t);
             const shot = take.app.shots.findLast(([s]) => s <= at)?.[1];
+            const onPhone = phone && take.phone.shots.findLast(([s]) => s <= at)?.[1];
             const state = {
                 at,
                 shot: shot && `${shots}/${shot}`,
                 terminal: keys(terminal, t),
                 app: keys(app, t),
+                ...(onPhone && {
+                    phone: keys(phone, t),
+                    phoneShot: `${shots}/${onPhone}`,
+                }),
             };
             const printed = take.terminal.events.findLastIndex(([s]) => s <= at);
-            const key = JSON.stringify([printed, shot, state.terminal, state.app]);
+            const key = JSON.stringify([
+                printed,
+                shot,
+                state.terminal,
+                state.app,
+                state.phone,
+                state.phoneShot,
+            ]);
             if (key !== last) {
                 name = `${String(i).padStart(5, "0")}.jpg`;
-                await page.evaluate((s) => window.draw(s), state);
+                const text = await page.evaluate((s) => window.draw(s), state); // its lines
+                if (inView(text, state.terminal).some((line) => PRIVATE.test(line)))
+                    throw new Error(`At ${t.toFixed(2)} s the terminal shows the account's usage`);
                 await page.screenshot({ path: path.join(raw, name), type: "jpeg", quality: 95 });
                 last = key;
             }

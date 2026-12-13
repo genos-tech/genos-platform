@@ -53,6 +53,53 @@ export class AppCamera {
         this.shots.push([at, name]);
     }
 
+    /** Scrolls what is under the mouse in small steps, a picture each: the film sets the speed. */
+    async scroll(pixels, { page = this.page, step = 6, shot = () => this.shot() } = {}) {
+        for (let done = 0; done < pixels; done += step) {
+            await page.mouse.wheel(0, step);
+            await page.waitForTimeout(20);
+            await shot();
+        }
+    }
+
+    /** The page at `url` as the same person sees it on a phone, scrolled by `pixels`. `mark` names
+     * the moments, as in the session. */
+    async phone(url, mark, pixels, { width, height } = { width: 390, height: 800 }) {
+        const context = await this.browser.newContext({
+            viewport: { width, height },
+            deviceScaleFactor: 3,
+            isMobile: true,
+            hasTouch: true,
+            locale: "en-US",
+            timezoneId: "Asia/Tokyo",
+            colorScheme: "light",
+            storageState: await this.page.context().storageState(),
+        });
+        await context.route(
+            (url) => /^https?:$/.test(url.protocol) && url.hostname !== "localhost",
+            (route) => route.abort()
+        );
+        const page = await context.newPage();
+        await page.goto(url);
+        await page.waitForTimeout(9000);
+        this.phoneSize = { width, height };
+        this.phoneShots = [];
+        const shot = async () => {
+            const at = this.clock();
+            const name = `phone-${String(this.phoneShots.length).padStart(4, "0")}.jpg`;
+            await page.screenshot({ path: path.join(this.dir, name), type: "jpeg", quality: 94 });
+            this.phoneShots.push([at, name]);
+        };
+        mark("phone");
+        await shot();
+        await page.mouse.move(width / 2, height / 2);
+        await this.scroll(pixels, { page, shot, step: 7 });
+        mark("phoneRead");
+        // The phone renewed the shared sign-in: without its cookies the first window is signed out.
+        await this.page.context().addCookies(await context.cookies());
+        await context.close();
+    }
+
     /** Photographs the app again and again until `stop`. */
     roll() {
         this.rolling = true;

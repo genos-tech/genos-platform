@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkOrder, keys, onStage, sessionTime } from "./cut.mjs";
+import { PRIVATE, checkOrder, inView, keys, onStage, sessionTime } from "./cut.mjs";
+import { alone } from "./look.mjs";
 
 const cuts = [
     [0, 10, 2],
@@ -30,4 +31,14 @@ test("windows hold, then ease to the next place", () => {
 
 test("a point of the app is found on the film set", () => {
     assert.deepEqual(onStage([450, 0], [100, 200, 0.5], { width: 900, height: 760 }), [100, 10]);
+});
+
+test("a line about the account is refused only where the picture shows it", () => {
+    const lines = Array.from({ length: 40 }, () => "");
+    lines[2] = "Opus 5.5 · Claude Max";
+    lines[35] = "You've used 12% of your weekly limit · resets Dec 18";
+    const shown = (place) => inView(lines, place).filter((line) => PRIVATE.test(line));
+    assert.deepEqual(shown(alone(40)), [lines[35]]);
+    assert.deepEqual(shown(alone(40, 20)), []);
+    assert.equal(shown(alone(40, 10)).length, 1);
 });

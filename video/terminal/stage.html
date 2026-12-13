@@ -68,7 +68,18 @@
             0 0 0 1px #e3daf6,
             0 24px 60px -18px rgba(76, 29, 149, 0.35);
     }
-    #app img {
+    /* The same page on a phone: in front of the other windows, and only where a scene places it. */
+    #phone {
+        z-index: 3;
+        visibility: hidden;
+        background: #fff;
+        border-radius: 44px;
+        box-shadow:
+            0 0 0 10px #17131f,
+            0 0 0 11px #4a4160,
+            0 34px 70px -12px rgba(38, 16, 84, 0.6);
+    }
+    .pane img {
         display: block;
         width: 100%;
         height: 100%;
@@ -76,6 +87,7 @@
 </style>
 <div id="terminal" class="pane"><div id="screen"></div></div>
 <div id="app" class="pane"><img id="shot" alt="" /></div>
+<div id="phone" class="pane"><img id="phoneShot" alt="" /></div>
 <div id="floor"></div>
 <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
 <script>
@@ -84,14 +96,18 @@
     const write = (d) => new Promise((r) => term.write(d, r));
 
     /** Loads a recorded session. Its screen is empty until `draw`. */
-    window.load = async (recording, app, front) => {
+    window.load = async (recording, app, front, phone) => {
         tape = recording;
         $(front).style.zIndex = 1;
-        $("floor").style.zIndex = 2;
+        $("floor").style.zIndex = 4;
         await document.fonts.load('13px "Film Mono"');
         await document.fonts.load('700 13px "Film Mono"');
         $("app").style.width = `${app.width}px`;
         $("app").style.height = `${app.height}px`;
+        if (phone) {
+            $("phone").style.width = `${phone.width}px`;
+            $("phone").style.height = `${phone.height}px`;
+        }
         await rewind();
         const r = $("terminal").getBoundingClientRect();
         return { width: r.width, height: r.height };
@@ -128,20 +144,30 @@
         el.style.visibility = opacity > 0 ? "visible" : "hidden";
     };
 
+    const show = async (img, shot) => {
+        if (!shot || img.dataset.name === shot) return;
+        img.src = shot;
+        img.dataset.name = shot;
+        await img.decode();
+    };
+
     /** One frame: the terminal as it was at `at` seconds of the session, and a picture of the app. */
-    window.draw = async ({ at, shot, terminal, app }) => {
+    window.draw = async ({ at, shot, terminal, app, phone, phoneShot }) => {
         if (next > 0 && tape.events[next - 1][0] > at) await rewind();
         let data = "";
         while (next < tape.events.length && tape.events[next][0] <= at)
             data += tape.events[next++][1];
         if (data) await write(data);
-        if (shot && $("shot").dataset.name !== shot) {
-            $("shot").src = shot;
-            $("shot").dataset.name = shot;
-            await $("shot").decode();
-        }
+        await show($("shot"), shot);
+        await show($("phoneShot"), phoneShot);
         place($("terminal"), terminal);
+        const { active } = term.buffer;
+        const text = Array.from({ length: tape.rows }, (_, y) =>
+            active.getLine(active.baseY + y).translateToString(true)
+        );
         place($("app"), app);
+        if (phone) place($("phone"), phone);
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return text;
     };
 </script>

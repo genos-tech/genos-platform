@@ -50,16 +50,16 @@ export function render(film, fps, target, home) {
     );
 }
 
-/** A 720p30 web copy under 1 MB per 10 seconds: two passes, so the size is known beforehand. */
-export function webExport(full, target, seconds, dir) {
-    const limit = (seconds / 10) * 1_000_000;
+/** A muted 720p30 web copy under 1 MB per 10 seconds: two passes, so the size is known beforehand. */
+export function webExport(full, target, seconds, dir, { width = 1280, megabytes = 1 } = {}) {
+    const limit = (seconds / 10) * megabytes * 1_000_000;
     const log = path.join(dir, "x264");
     // Hard cuts between a dark and a light picture can overshoot the asked rate: then ask for less.
     for (const share of [0.85, 0.75, 0.65]) {
-        const kbps = Math.floor((share * 1_000_000 * 8) / 10 / 1000);
+        const kbps = Math.floor((share * megabytes * 1_000_000 * 8) / 10 / 1000);
         const common = [
             "-v", "error", "-y", "-i", full, "-an", "-c:v", "libx264", "-preset", "veryslow",
-            "-vf", "scale=1280:-2:flags=lanczos,fps=30",
+            "-vf", `scale=${width}:-2:flags=lanczos,fps=30`,
             "-b:v", `${kbps}k`, "-pix_fmt", "yuv420p", "-passlogfile", log,
         ]; // prettier-ignore
         run(ffmpeg, [...common, "-pass", "1", "-f", "null", "-"]);
@@ -75,10 +75,10 @@ export function poster(full, at, target) {
 }
 
 /** A still every half second on one picture, four across, for review. */
-export function contactSheet(full, seconds, target) {
-    const rows = Math.ceil(Math.round(seconds * 2) / 4);
+export function contactSheet(full, seconds, target, { perSecond = 2, across = 4 } = {}) {
+    const rows = Math.ceil(Math.round(seconds * perSecond) / across);
     run(ffmpeg, [
         "-v", "error", "-y", "-i", full,
-        "-vf", `fps=2,scale=640:-1,tile=4x${rows}`, "-frames:v", "1", "-update", "1", target,
+        "-vf", `fps=${perSecond},scale=640:-1,tile=${across}x${rows}`, "-frames:v", "1", "-update", "1", target,
     ]); // prettier-ignore
 }

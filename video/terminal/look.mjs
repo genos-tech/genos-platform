@@ -23,6 +23,9 @@ function terminalAt(x, scale, rows, to = rows - 2) {
     const below = FOOT + (rows - 1 - to) * LINE - LINE / 2;
     return [x, FLOOR - (height / 2 - below) * scale, scale, 1];
 }
+/** The middle of a terminal line (from 0) in film set px, when the terminal stands at `place`. */
+export const lineY = (rows, line, [, y, scale]) =>
+    y + (HEAD + (line + 0.5) * LINE - (HEAD + rows * LINE + FOOT) / 2) * scale;
 /** Alone and large: 14 lines in view. */
 export const alone = (rows = 26, to, scale = 1.95) => terminalAt(640, scale, rows, to);
 /** On the left half. */

@@ -72,6 +72,9 @@ services:
             # Product switches, as users have them.
             REPORT_AI_DASHBOARDS: "true"
             GENOS_SKILLS: "true"
+            GENOS_SKILLS_PUBLIC: "true"
+            AGENT_CALL_LOG: "true"
+            AGENT_TRACK_RECORD: "true"
             HTML_NOTES: "true"
         volumes:
             - ${GENOS_API_DIR}:/app:ro

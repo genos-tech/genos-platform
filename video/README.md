@@ -168,6 +168,8 @@ to on this machine: 4 to 12 calls. `--cut-only` uses none. Every take adds its c
   its address. Your own settings, plugins, claude.ai connectors and memory stay out, and no name or
   email is on screen. Its transcript moves to `.work/` and leaves your Claude Code history.
 - **`clean: true`** runs Claude Code in an empty home with no account, for what needs no AI.
+- **Nothing about your account:** the cut stops if the picture would show your plan or how much of
+  it you have used, which Claude Code prints for a few seconds. Move that cut a little.
 - A session is different every time. Read `.work/<port base>/<scene>/session.txt` after a take, and
   film again if the answer does not show what the words say.
 
@@ -179,6 +181,9 @@ A scene has, beside `film`:
 | `perform(ctx, claude)` | The session: `ask(claude, name, text)`, `ctx.app.roll()`, `claude.mark(name)`      |
 | `edit(take)`           | `cuts` (film time, session time, speed) and where the two windows stand, over time |
 
+`ctx.app.phone(url, mark, pixels)` films the same page on a phone, scrolled; `phone` in `edit` says
+where it stands.
+
 Both windows run on one clock. A cut skips waiting; a cut that goes back in time is refused, so the
 film keeps the order in which things happened.
 
@@ -187,6 +192,42 @@ film keeps the order in which things happened.
 (`scenes/teammate-finds`), and `join` puts it behind the first. Call `indexTeam` between them: in
 production a job fills the search index every few minutes, here nothing does. Filling it is free,
 `stack/embed.mjs` stands in for the paid embedding service.
+
+## The hero film
+
+`hero/film.mjs` cuts 70 seconds, Claude with Genos, from the takes of six scenes, each with its own
+timing, on the 2 s beat of the music (120 a minute). Films nothing and uses no AI:
+
+```bash
+npm run hero -- ~/inspired.mp3                 # about 8 minutes
+npm run hero -- ~/inspired.mp3 --only skills   # one part again, then join
+npm run hero -- ~/inspired.mp3 --join-only     # sound, web copies and sheet again
+```
+
+It needs the takes of `claude-records`, `who-wrote-what`, `claude-page`, `claude-day`,
+`asks-first` and `next-session` in `.work/<port base>/`: film those scenes first (four use Claude, one a Genos AI
+question), or copy kept takes there. `--order` with the part names cuts another order into a folder
+of its own.
+
+Two scenes have no film of their own. `claude-page` (about 9 AI calls) is a rich HTML note on a laptop
+and on a phone: look at its diagram before you keep a take, and set how far the pages move in
+`hero/film.mjs`. `claude-day` (about 17) is a Genos skill, a skill of the team, and the Agent Activity
+view of what that same Claude did. Result, in `out/hero/`:
+
+| File                     | What it is                                                |
+| ------------------------ | --------------------------------------------------------- |
+| `hero-1080p60.mp4`       | The film with music and soft clicks, -16 LUFS             |
+| `hero-web.mp4`           | The same, 1080p30 and lighter, to play on a click         |
+| `hero-loop.mp4`          | 16 s for the top of the home page: muted, under 3 MB      |
+| `hero-poster.png`        | The still of the film; `hero-loop-poster.png` of the loop |
+| `hero-contact-sheet.png` | A still every second                                      |
+
+The music is not in the repo. "Inspired" by Kevin MacLeod is CC BY 4.0: the end card credits it, and
+the credit must also stand under the film and in a YouTube text:
+`Music: "Inspired" Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/`
+
+`badges` in a scene's film name a window (Claude or Genos, with its mark), so that the picture says
+who did what without a sentence.
 
 ## Cut a screen recording
 
