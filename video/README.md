@@ -1,0 +1,124 @@
+# Product video clips
+
+Films the real Genos app on demo data and renders a short clip from it. One scene file, one command.
+
+```bash
+cd genos-platform/video
+npm run setup                # once: pinned packages and Playwright's Chrome
+npm run clip -- line-map     # about 6 minutes; the first run also builds images
+```
+
+It starts a local stack, signs in to a fresh demo workspace, photographs every frame of the scene,
+renders, and takes the stack down. The result is in `video/out/<scene>/` (gitignored):
+
+| File                        | What it is                                                  |
+| --------------------------- | ----------------------------------------------------------- |
+| `<scene>-1080p60.mp4`       | Full export, H.264, silent                                  |
+| `<scene>-web.mp4`           | 720p30 web copy, under 1 MB per 10 s (the run fails if not) |
+| `<scene>-poster.png`        | The still at the scene's `posterAt`                         |
+| `<scene>-contact-sheet.png` | A still every half second, for review                       |
+
+**Needs:** Docker, Node 22 or newer, and checkouts of genos-api, genos-frontend, genos-sockets and
+genos-collab beside genos-platform (or point `GENOS_API_DIR`, `GENOS_FRONTEND_DIR`,
+`GENOS_SOCKETS_DIR`, `GENOS_COLLAB_DIR` at them, for example at worktrees of `origin/main`). It
+films whatever is checked out there, so fetch first. If the frontend has no `node_modules`, the tool
+runs `npm ci` there.
+
+## Options
+
+| Option                 | Use                                                                     |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `--keep-up`            | Leave the containers running for the next take (`--down` stops them)    |
+| `--render-only`        | Skip filming: compose and render the last take again (camera, words)    |
+| `--rebuild`            | Build the frontend again even if its commit is unchanged                |
+| `VIDEO_PORT_BASE=3480` | Four ports from here. Change it when someone else films on this machine |
+
+## The demo stack and its data
+
+`stack/docker-compose.yml` runs api, sockets, collab, Postgres (in RAM) and Redis; the frontend is
+built once and served by the tool.
+
+- **No credentials.** No AI, billing or email key reaches it, so filming costs nothing. It also means
+  AI answers and search do not work there (there is no OpenSearch either). A scene that needs a real
+  AI answer is a separate, billed decision.
+  The filmed browser can reach `localhost` only.
+- **No real data.** Every take signs in as a new demo visitor, and the content is the api's demo
+  seeder (`origin/services/demo_seeder.py`). Never point the tool at production.
+- **Arranging the data:** a scene may bring a `stage.py`, run in the api's Django shell before the
+  camera starts (short titles, dates, links). It edits only the local demo database.
+- **Dates never age:** the scene's `today` sets the browser's clock, and `stage.py` uses fixed dates
+  beside it.
+
+## Add a scene
+
+Make `scenes/<name>/scene.mjs` (copy `scenes/line-map/`). It default-exports:
+
+```js
+export default {
+    length: 10, // seconds of film
+    today: "2026-12-14T09:00:00+09:00", // what "today" is inside the app
+    posterAt: 3.6,
+    // optional: fps (60), window ({width: 1280, height: 720}), locale ("en-US"), timezone
+
+    async record(cam) {
+        // Drive the app. cam.page is a signed-in Playwright page.
+        cam.stage("stage.py"); // optional data setup, returns what it prints
+        await cam.hold(0); // photograph now, shown from 0 s
+        await cam.drag(from, to, [1, 3]); // drag and film every frame from 1 s to 3 s
+        await cam.hold(4, { fade: 0.3 }); // the next still, faded in
+        await cam.type("Plan the launch", [4.5, 6]); // key by key, filmed
+        await cam.film([6, 7], () => cam.page.mouse.wheel(0, 8)); // any step, once per frame
+        return { spot: await cam.centre(cam.page.getByRole("button", { name: "Undo" })) };
+    },
+
+    film(points) {
+        // What is drawn over the footage; `points` is what record returned.
+        return {
+            camera: [
+                [0, 640, 360, 1],
+                [2, ...points.spot, 1.9],
+            ], // [t, x, y, zoom, turn?, tilt?]
+            cursor: [
+                [0, 520, 420],
+                [1, ...points.spot],
+            ], // [t, x, y]
+            presses: [], // [from, to]: cursor held down
+            ripples: [], // click times
+            marks: [], // {x, y, width, in, out}: red underline
+            captions: [{ at: 0.25, out: 1.75, text: "One date *slips.*" }], // *purple* !red!
+            end: { at: 7.95, line: "See what one date moves." }, // the purple end card
+        };
+    },
+};
+```
+
+Places are page pixels of the 1280x720 window, times are seconds. The camera and cursor hold a value
+and ease to the next one. To move the drawn cursor in step with a `drag`, give `cursor` the same two times and places (both
+use the same easing). The look (cursor, caption style, end card) is shared: `film/kit.js` and
+`film/kit.css`.
+
+Film in time order. To click: `hold` the still, click, wait, then `hold` at the click's time.
+
+**Limit:** the app's own animations run on the real clock, while a frame takes a variable time to
+photograph. So do not film a menu opening or a transition frame by frame: `hold` before and after it
+with a `fade`.
+
+## Re-film after a UI change
+
+1. Fetch the sibling repos and run `npm run clip -- <scene>`.
+2. If it stops, open the `failed.png` it names: usually a button or label the scene looks for moved.
+   Fix the locator in `scene.mjs`.
+3. Look at the contact sheet. The run prints every request that failed: an error toast in the film
+   comes from one of those.
+   Places measured in `record` follow the layout by themselves; the fixed
+   numbers in `film` (camera frames, where the cursor rests) may need a nudge.
+4. Iterate quickly: `--keep-up` while fixing `record`, `--render-only` while fixing `film`.
+
+Every caption is a claim about the product: check it against what the clip shows.
+
+## Parts
+
+Playwright (films), [HyperFrames](https://github.com/heygen-com/hyperframes) (composes; version
+pinned in `package.json`, telemetry and update checks off), GSAP (animation; free to use, not open
+source), ffmpeg (encodes). `npm test` covers the footage timing and the composition. Upgrade
+HyperFrames on purpose, then compare the contact sheets.

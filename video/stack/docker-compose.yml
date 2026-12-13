@@ -1,0 +1,154 @@
+# The local demo stack that scenes are filmed on. Started by clip.mjs, which sets every ${VAR}.
+# It holds no credentials: no AI, billing or email keys reach any container, so filming costs
+# nothing. The secrets below are random per checkout and only open this throwaway database,
+# which lives in RAM and is gone after `down`. Ports are bound to 127.0.0.1.
+
+x-python-build: &python-build
+    dockerfile: ${PLATFORM_DIR}/docker/python-dev.Dockerfile
+
+services:
+    pg:
+        image: postgres:18-trixie
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: postgres
+            POSTGRES_DB: origin
+        tmpfs:
+            - /var/lib/postgresql:size=1g
+        command: [postgres, -c, fsync=off, -c, synchronous_commit=off, -c, full_page_writes=off]
+        healthcheck:
+            # Over TCP: the temporary server of initdb listens on the socket only.
+            test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+            interval: 2s
+            retries: 60
+
+    redis:
+        image: redis:7-alpine
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 2s
+            retries: 30
+
+    api:
+        build:
+            <<: *python-build
+            context: ${GENOS_API_DIR}
+        image: genos-video-api:${IMAGE_TAG:-local}
+        working_dir: /app
+        command: >
+            sh -c "python manage.py migrate --noinput >/tmp/migrate.log &&
+                   exec gunicorn apis.wsgi:application -b 0.0.0.0:8000 -w 1 --threads 8 --timeout 180"
+        environment:
+            DJANGO_DEBUG: "true"
+            PYTHONDONTWRITEBYTECODE: "1"
+            ALLOWED_HOSTS: "localhost,127.0.0.1,api"
+            DATABASE_URL: postgres://postgres:postgres@pg:5432/origin
+            REDIS_URL: redis://redis:6379/1
+            DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+            JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+            FIELD_ENCRYPTION_KEYS: ${FIELD_ENCRYPTION_KEYS}
+            BLIND_INDEX_KEYS: ${BLIND_INDEX_KEYS}
+            CORS_ALLOWED_ORIGINS: ${WEB_URL}
+            FRONTEND_BASE_URL: ${WEB_URL}
+            BACKEND_BASE_URL: ${API_URL}
+            DJANGO_MEDIA_ROOT: /media
+            EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+            # The demo workspace is built before sign-in returns, and nothing indexes it (no OpenSearch).
+            DEMO_PROVISION_IN_BACKGROUND: "0"
+            SEARCH_TEAM_REINDEX_MODE: "off"
+            # Scenes set the browser to their own date; a token must not look expired from there.
+            ACCESS_TOKEN_LIFETIME_MINUTES: "5256000"
+            SOCKETS_INTERNAL_URL: http://sockets:8889
+            SOCKETS_INTERNAL_SECRET: ${SOCKETS_INTERNAL_SECRET}
+            COLLAB_INTERNAL_URL: http://collab:8891
+            COLLAB_INTERNAL_SECRET: ${COLLAB_INTERNAL_SECRET}
+            # Product switches, as users have them.
+            REPORT_AI_DASHBOARDS: "true"
+            GENOS_SKILLS: "true"
+            HTML_NOTES: "true"
+        volumes:
+            - ${GENOS_API_DIR}:/app:ro
+            - media:/media
+        ports:
+            - "127.0.0.1:${API_PORT}:8000"
+        healthcheck:
+            test:
+                [
+                    CMD,
+                    python,
+                    -c,
+                    "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v2/health/', timeout=4)",
+                ]
+            interval: 3s
+            timeout: 6s
+            retries: 100
+        depends_on:
+            pg: { condition: service_healthy }
+            redis: { condition: service_healthy }
+
+    sockets:
+        build:
+            <<: *python-build
+            context: ${GENOS_SOCKETS_DIR}
+        image: genos-video-sockets:${IMAGE_TAG:-local}
+        working_dir: /app
+        command: python app.py
+        environment:
+            PORT: "8889"
+            PYTHONDONTWRITEBYTECODE: "1"
+            DJANGO_BASEURL: http://api:8000/api/v2
+            CORS_ORIGINS: ${WEB_URL}
+            SOCKETS_INTERNAL_SECRET: ${SOCKETS_INTERNAL_SECRET}
+        volumes:
+            - ${GENOS_SOCKETS_DIR}:/app:ro
+        ports:
+            - "127.0.0.1:${SOCKETS_PORT}:8889"
+        healthcheck:
+            test:
+                [
+                    CMD,
+                    python,
+                    -c,
+                    "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8889/health', timeout=4)",
+                ]
+            interval: 3s
+            retries: 60
+        depends_on:
+            api: { condition: service_healthy }
+
+    collab:
+        image: node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
+        working_dir: /app
+        # A copy, so that `npm ci` writes nothing into the checkout.
+        command: >
+            sh -c "tar -C /src --exclude=node_modules --exclude=.git -cf - . | tar -xf - &&
+                   npm ci --omit=dev --no-audit --no-fund && exec node server.js"
+        environment:
+            PORT: "8891"
+            JWT_SECRET: ${JWT_SECRET_KEY}
+            DJANGO_BASE_URL: http://api:8000/api/v2
+            COLLAB_INTERNAL_SECRET: ${COLLAB_INTERNAL_SECRET}
+            PG_HOST: pg
+            PG_SSLMODE: disable
+            PG_DATABASE: origin
+            PG_USER: postgres
+            PG_PASSWORD: postgres
+        volumes:
+            - ${GENOS_COLLAB_DIR}:/src:ro
+        ports:
+            - "127.0.0.1:${COLLAB_PORT}:8891"
+        healthcheck:
+            test:
+                [
+                    CMD,
+                    node,
+                    -e,
+                    "require('http').get('http://127.0.0.1:8891/', (r) => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))",
+                ]
+            interval: 3s
+            retries: 100
+        depends_on:
+            pg: { condition: service_healthy }
+
+volumes:
+    media:

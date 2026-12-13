@@ -1,0 +1,133 @@
+@font-face {
+    font-family: "Geist";
+    src: url("assets/geist.woff2") format("woff2");
+    font-weight: 100 900;
+}
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+html,
+body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: #120a24;
+}
+#root {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    font-family: "Geist", sans-serif;
+    background: radial-gradient(1200px 800px at 30% 20%, #4c1d95 0%, #22104a 45%, #120a24 100%);
+}
+#stage {
+    position: absolute;
+    inset: 0;
+    perspective: 2200px;
+}
+#tilt {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+}
+#world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+}
+#ui {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 10px;
+}
+.mark {
+    position: absolute;
+    height: 2.6px;
+    border-radius: 2px;
+    background: #dc2626;
+    transform-origin: 0 50%;
+}
+#ripple {
+    position: absolute;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    border-radius: 50%;
+    border: 3px solid #7c3aed;
+    left: 0;
+    top: 0;
+}
+#cursor {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 30px;
+    height: 30px;
+    transform-origin: 0 0;
+    filter: drop-shadow(0 3px 5px rgba(20, 10, 40, 0.4));
+}
+.cap {
+    position: absolute;
+    left: 128px;
+    top: 690px;
+    font-size: 104px;
+    line-height: 1.05;
+    font-weight: 650;
+    letter-spacing: -0.045em;
+    color: #1c1330;
+    white-space: nowrap;
+    z-index: 5;
+}
+.cap b {
+    color: #7c3aed;
+    font-weight: inherit;
+}
+.cap b.alert {
+    color: #dc2626;
+}
+.w {
+    display: inline-block;
+}
+#end {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+}
+#endbg {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(1100px 700px at 50% 42%, #5b21b6 0%, #2a1258 50%, #120a24 100%);
+}
+#endin {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 34px;
+    color: #fff;
+}
+#lock {
+    display: flex;
+    align-items: center;
+    gap: 30px;
+    font-size: 128px;
+    font-weight: 650;
+    letter-spacing: -0.045em;
+}
+#lock img {
+    width: 132px;
+}
+#line {
+    font-size: 52px;
+    font-weight: 450;
+    letter-spacing: -0.02em;
+    color: #ddd0fb;
+}
