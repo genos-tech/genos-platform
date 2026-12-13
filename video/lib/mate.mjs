@@ -3,7 +3,8 @@
 // reaches the filmed page the way it does for real users.
 import { resetLimits } from "./stack.mjs";
 
-export async function teammate(cam, cfg, first) {
+/** `view` replaces parts of the window, for a teammate who is filmed too. */
+export async function teammate(cam, cfg, first, view = {}) {
     const staged = cam.stage("../../people/teammates.py");
     const found = new RegExp(`MATE ${first} (\\S+)`).exec(staged);
     const team = /TEAM (.+)/.exec(staged)?.[1].trim();
@@ -11,17 +12,16 @@ export async function teammate(cam, cfg, first) {
     const context = await cam.page
         .context()
         .browser()
-        .newContext({ viewport: { width: 1280, height: 720 }, locale: "en-US" });
+        .newContext({ viewport: { width: 1280, height: 720 }, locale: "en-US", ...view });
     await context.route(
         (url) => /^https?:$/.test(url.protocol) && url.hostname !== "localhost",
-        (route) => route.abort()
+        (route) => route.abort(),
     );
     // As on the filmed page (record.mjs): the demo's long-lived token must not overflow the
     // app's renewal timer.
     await context.addInitScript(() => {
         const later = window.setTimeout.bind(window);
-        window.setTimeout = (fn, ms, ...rest) =>
-            later(fn, Math.min(ms ?? 0, 2 ** 31 - 1), ...rest);
+        window.setTimeout = (fn, ms, ...rest) => later(fn, Math.min(ms ?? 0, 2 ** 31 - 1), ...rest);
     });
     const page = await context.newPage();
     resetLimits(cfg);

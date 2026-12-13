@@ -39,10 +39,9 @@ runs `npm ci` there.
 `stack/docker-compose.yml` runs api, sockets, collab, Postgres (in RAM) and Redis; the frontend is
 built once and served by the tool.
 
-- **No credentials.** No AI, billing or email key reaches it, so filming costs nothing. It also means
-  AI answers and search do not work there (there is no OpenSearch either). A scene that films a real
-  AI answer says `ai: true` and runs only with `--ai` and `CLAUDE_API_KEY` in the shell; each take is
-  a few billed calls. `--render-only` makes none.
+- **No credentials.** No AI, billing or email key reaches it, so filming costs nothing, and Genos AI
+  does not answer there: a scene that needs a real answer films the public demo (below) and runs only
+  with `--ai`. Search works only with the search engine that the Claude Code scenes start.
   The filmed browser can reach `localhost` only.
 - **No real data.** Every take signs in as a new demo visitor, and the content is the api's demo
   seeder (`origin/services/demo_seeder.py`). Never point the tool at production.
@@ -117,6 +116,19 @@ use the same easing). The look (cursor, caption style, end card) is shared: `fil
 
 Film in time order. To click: `hold` the still, click, wait, then `hold` at the click's time.
 
+**How-to clips** (`scenes/howto-*`, the /docs pages) use `lib/howto.mjs`: a `director` whose
+`click`, `look`, `point`, `step` and `tag` act on the app and note at once where the cursor, camera
+and words go, so `film` is just `howto`. They carry numbered step pills and no end card: a how-to
+ends on its result. Shared data setups are in `film-set/`:
+
+- `film-set/search.py` indexes the demo so that the search under the ask box finds it. The stack
+  holds no AI key, so the vectors are placeholders and matches come from keywords. A scene that
+  needs it sets `process.env.COMPOSE_PROFILES = "search"` to start OpenSearch.
+- `film-set/skills.py` gives the visitor three skills for the `/` menu.
+
+`howto-share` signs in as a second company: film it on a fresh stack (`npm run stack:down` first),
+or that company's inbox still holds the earlier takes.
+
 **Limit:** the app's own animations run on the real clock, while a frame takes a variable time to
 photograph. So do not film a menu opening or a transition frame by frame: `hold` before and after it
 with a `fade`.
@@ -164,6 +176,12 @@ A scene has, beside `film`:
 
 Both windows run on one clock. A cut skips waiting; a cut that goes back in time is refused, so the
 film keeps the order in which things happened.
+
+**Two Claude sessions in one take** (`npm run session`, see `scenes/next-session`): `newSession` in
+`terminal/second.mjs` starts a fresh Claude Code, or a teammate's with their own token
+(`scenes/teammate-finds`), and `join` puts it behind the first. Call `indexTeam` between them: in
+production a job fills the search index every few minutes, here nothing does. Filling it is free,
+`stack/embed.mjs` stands in for the paid embedding service.
 
 ## Cut a screen recording
 
