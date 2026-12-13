@@ -1,6 +1,7 @@
 // The director of a how-to clip: each action on the app also writes down where the drawn cursor,
 // the click ripple and the camera go, so a scene is the list of steps and their times. How-to
 // clips carry numbered step pills and no end card: they end on their result.
+import { signInWith } from "./connect.mjs";
 import { resetLimits } from "./stack.mjs";
 
 const W = 1280;
@@ -80,17 +81,10 @@ export const howto = (points) => ({
 /** Signs the filmed page out and in again as another local person, through the app's own form.
  * `password` belongs to a row that a scene's stage.py made in the throwaway database. */
 export async function signInAs(cam, cfg, email, password, team) {
-    const { page } = cam;
-    await page.context().clearCookies();
-    await page.evaluate(() => {
+    await cam.page.evaluate(() => {
         localStorage.clear();
         sessionStorage.clear();
     });
     resetLimits(cfg);
-    await page.goto(`${cam.web}/signin?lang=en`);
-    await page.locator('input[type="email"], input[name="email"]').first().fill(email);
-    await page.locator('input[type="password"]').first().fill(password);
-    await page.keyboard.press("Enter");
-    await page.getByText(team, { exact: true }).first().click();
-    await page.waitForTimeout(5000);
+    await signInWith(cam.page, cam.web, email, password, team);
 }

@@ -52,6 +52,8 @@ export default {
             settle: 5000,
             away: [1000, 600],
         });
+        // All twelve went in, as the last caption says.
+        await dialog.getByText(/^12 created/).waitFor();
         await d.click(7.6, dialog.getByRole("button", { name: /^(Done|Close)$/ }).last(), {
             settle: 3500,
             away: [1000, 600],

@@ -38,7 +38,7 @@ export default {
         d.step(3, "Send", 6.2, 7.6);
         await d.click(6.8, page.getByRole("button", { name: "Send invites" }), { settle: 3000 });
         await d.look(7.0, [640, 350], 1.5);
-        d.tag("Invite sent", 7.8, 9);
+        d.tag("Invites sent", 7.8, 9);
         await d.look(8.0, [640, 350], 1.6);
         await d.point(7.8, [900, 560]);
         return d.track;

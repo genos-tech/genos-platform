@@ -34,6 +34,11 @@ export default {
         d.step(3, "Run it now", 4.6, 6.3);
         await d.click(5.2, page.getByRole("button", { name: "Run now" }), { settle: 5000 });
 
+        // The morning plan ran, not the other suggested report.
+        await page
+            .getByText(/^Ran: What to do today/)
+            .first()
+            .waitFor();
         await d.click(6.3, page.getByRole("dialog").getByRole("button", { name: "Close" }));
         await d.look(6.0, [640, 360], 1.2);
         await d.look(6.8, [640, 360], 1);

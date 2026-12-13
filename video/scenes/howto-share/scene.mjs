@@ -11,7 +11,8 @@ export default {
 
     async record(cam) {
         const { page } = cam;
-        cam.stage("stage.py");
+        const staged = cam.stage("stage.py");
+        if (!/MATE Carol/.test(staged)) throw new Error(`stage.py failed:\n${staged}`);
         const d = director(cam);
         await page.reload();
         await d.wait(4000);
@@ -27,7 +28,7 @@ export default {
         await d.wait(800);
         await d.look(0, [640, 360], 1.15);
         await d.hold(0);
-        d.step(1, "Connect once", 0.2, 2.6);
+        d.step(1, "Connected once", 0.2, 2.6);
         await d.look(0.8, [640, 360], 1.15);
         await d.look(1.8, theirs, 1.6);
         await d.point(1.8, theirs);
@@ -48,6 +49,7 @@ export default {
         await d.point(3.6, [291, 31]);
         d.track.ripples.push(3.6);
         await page.mouse.click(291, 31);
+        await page.getByText(/^Project Profile/).waitFor();
         await d.wait(2500);
         const share = page.getByRole("button", { name: "Northwind Studio" });
         await share.evaluate((e) => e.scrollIntoView({ block: "center" }));

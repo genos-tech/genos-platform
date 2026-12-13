@@ -10,19 +10,20 @@ visitor = (
     CustomUser.objects.filter(is_demo=True, username="Sam Taylor").order_by("-ts_created_at").first()
 )
 ours = TeamMembers.objects.filter(attendee=visitor).first().team
-# Once per database: a kept stack is filmed again with the same second company.
+# The clip says they see "only this project", which holds once per database: after an earlier take
+# the second company still has that take's share.
+if TeamMaster.objects.filter(team_name="Northwind Studio").exists():
+    raise SystemExit("Film howto-share on a fresh stack: npm run stack:down")
 # The address is stored encrypted, so it is not what the row is looked up by.
-carol, new = CustomUser.objects.get_or_create(
-    username="Carol Reed", defaults={"email": "carol@example.com", "is_email_verified": True}
+carol = CustomUser.objects.create(
+    username="Carol Reed", email="carol@example.com", is_email_verified=True
 )
-if new:
-    carol.set_password("local-film-only")
-    carol.save()
-theirs, _ = TeamMaster.objects.get_or_create(
-    team_name="Northwind Studio",
-    defaults={"team_email": "northwind@example.com", "owner": carol, "plan": "pro"},
+carol.set_password("local-film-only")
+carol.save()
+theirs = TeamMaster.objects.create(
+    team_name="Northwind Studio", team_email="northwind@example.com", owner=carol, plan="pro"
 )
-TeamMembers.objects.get_or_create(team=theirs, attendee=carol)
+TeamMembers.objects.create(team=theirs, attendee=carol)
 row = connections.request_connection(ours.team_id, theirs.team_id, visitor)
 connections.respond_to_connection(row, carol, True)
 cache.clear()

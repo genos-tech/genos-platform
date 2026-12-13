@@ -63,6 +63,7 @@ export default {
 
         // Close the task, so that the project's table is the result.
         await page.mouse.click(1226, 65);
+        await page.getByText("Start Task").waitFor({ state: "hidden" });
         await page.mouse.move(1270, 700);
         await d.turn(10.3, { settle: 2500 });
         await d.look(10.3, [640, 360], 1);
