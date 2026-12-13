@@ -51,6 +51,16 @@ built once and served by the tool.
 - **Dates never age:** the scene's `today` sets the browser's clock, and `stage.py` uses fixed dates
   beside it.
 
+## Filming the public demo
+
+A scene with `public: "https://genosai.dev"` films the public demo instead of the local stack, as
+any visitor would: "Try the demo", one sign-in per take (the site allows 10 an hour from one
+address), analytics rejected, the real clock, and nothing reachable but that site. No stack starts
+and `cam.stage` is not available. It is the way to film a real Genos AI answer without a key
+(`scenes/answer-check/`): the run prints how many questions it asked. Keep `out/` and
+`.work/<port>/<scene>/` of a good take: `--render-only` changes camera and words from them without
+asking again. A new demo builds its content after sign-in, so wait before searching.
+
 ## Add a scene
 
 Make `scenes/<name>/scene.mjs` (copy `scenes/line-map/`). It default-exports:

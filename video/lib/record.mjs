@@ -12,7 +12,10 @@ export async function record(cfg, scene, sceneDir, dir) {
     fs.rmSync(path.join(dir, "take.json"), { force: true });
     fs.rmSync(raw, { recursive: true, force: true });
     fs.mkdirSync(raw, { recursive: true });
-    resetLimits(cfg);
+    // A `public` scene films the public demo as a visitor: no local stack to reach into.
+    const open = scene.public ? new URL(cfg.web).hostname : null;
+    if (!open) resetLimits(cfg);
+    let aiCalls = 0;
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
     try {
         const context = await browser.newContext({
@@ -25,12 +28,24 @@ export async function record(cfg, scene, sceneDir, dir) {
         await context.addInitScript(() => {
             Object.defineProperty(Notification, "permission", { get: () => "granted" });
         });
-        // Nothing but the local stack is reachable from the filmed app.
+        // Nothing but the filmed site is reachable: the local stack, or the public demo with the
+        // bot check its own pages load.
+        const reachable = (host) =>
+            open
+                ? host === open ||
+                  host.endsWith(`.${open}`) ||
+                  host.endsWith("challenges.cloudflare.com")
+                : host === "localhost";
         await context.route(
-            (url) => /^https?:$/.test(url.protocol) && url.hostname !== "localhost",
+            (url) => /^https?:$/.test(url.protocol) && !reachable(url.hostname),
             (route) => route.abort()
         );
         const page = await context.newPage();
+        // Each question to Genos AI is billed, so the take says how many it made.
+        page.on("request", (r) => {
+            if (r.method() === "POST" && /\/agent\/(ask|decide)\/$/.test(new URL(r.url()).pathname))
+                aiCalls++;
+        });
         // What the app could not do: a toast about it would end up in the film.
         page.on("response", (r) => {
             if (r.status() >= 400)
@@ -39,8 +54,9 @@ export async function record(cfg, scene, sceneDir, dir) {
         page.on("requestfailed", (r) =>
             console.warn(`failed ${r.url()} ${r.failure()?.errorText}`)
         );
-        // The app's "today" is the scene's date, so dates on screen never age.
-        await page.clock.setSystemTime(new Date(scene.today));
+        // The app's "today" is the scene's date, so dates on screen never age. The public demo
+        // keeps the real clock, as for any visitor.
+        if (!open) await page.clock.setSystemTime(new Date(scene.today));
         // The app renews its token by timer. Seen from a scene's date that wait can pass what a
         // timer holds (24 days), and it would then fire at once, over and over. Added after the
         // clock, whose own setTimeout this has to wrap.
@@ -58,6 +74,8 @@ export async function record(cfg, scene, sceneDir, dir) {
             .click();
         await page.waitForURL((u) => !/signin/.test(String(u)), { timeout: 180_000 });
         await page.waitForTimeout(5000);
+        // The public site asks about analytics: a film is not a visit to count.
+        if (open) await page.getByRole("button", { name: /^(Reject|拒否)/ }).click();
 
         const frames = [];
         let shots = 0;
@@ -81,8 +99,11 @@ export async function record(cfg, scene, sceneDir, dir) {
             page,
             web: cfg.web,
             fps,
-            /** Runs a Python file of the scene in the demo api's Django shell. */
-            stage: (file) => djangoShell(cfg, path.join(sceneDir, file)),
+            /** Runs a Python file of the scene in the demo api's Django shell (local stack only). */
+            stage(file) {
+                if (open) throw new Error("The public demo has no shell to stage in");
+                return djangoShell(cfg, path.join(sceneDir, file));
+            },
             /** Photographs the app now; the picture shows from `at` seconds, fading in over `fade`. */
             async hold(at, { fade = 0 } = {}) {
                 add(at, fade, [await shot()]);
@@ -137,6 +158,7 @@ export async function record(cfg, scene, sceneDir, dir) {
         }
         fs.writeFileSync(path.join(dir, "take.json"), JSON.stringify({ points, frames }, null, 1));
     } finally {
+        if (aiCalls) console.log(`AI calls in this take: ${aiCalls}`);
         await browser.close();
     }
 }
