@@ -41,6 +41,7 @@ built once and served by the tool.
 - **No credentials.** No AI, billing or email key reaches it, so filming costs nothing. It also means
   AI answers and search do not work there (there is no OpenSearch either). A scene that needs a real
   AI answer is a separate, billed decision.
+  The filmed browser can reach `localhost` only.
 - **No real data.** Every take signs in as a new demo visitor, and the content is the api's demo
   seeder (`origin/services/demo_seeder.py`). Never point the tool at production.
 - **Arranging the data:** a scene may bring a `stage.py`, run in the api's Django shell before the
@@ -65,6 +66,8 @@ export default {
         await cam.hold(0); // photograph now, shown from 0 s
         await cam.drag(from, to, [1, 3]); // drag and film every frame from 1 s to 3 s
         await cam.hold(4, { fade: 0.3 }); // the next still, faded in
+        await cam.type("Plan the launch", [4.5, 6]); // key by key, filmed
+        await cam.film([6, 7], () => cam.page.mouse.wheel(0, 8)); // any step, once per frame
         return { spot: await cam.centre(cam.page.getByRole("button", { name: "Undo" })) };
     },
 
@@ -90,17 +93,24 @@ export default {
 ```
 
 Places are page pixels of the 1280x720 window, times are seconds. The camera and cursor hold a value
-and ease to the next one. For a click: film the still before, click, then `hold` at the click time.
-To move the drawn cursor in step with a `drag`, give `cursor` the same two times and places (both
+and ease to the next one. To move the drawn cursor in step with a `drag`, give `cursor` the same two times and places (both
 use the same easing). The look (cursor, caption style, end card) is shared: `film/kit.js` and
 `film/kit.css`.
+
+Film in time order. To click: `hold` the still, click, wait, then `hold` at the click's time.
+
+**Limit:** the app's own animations run on the real clock, while a frame takes a variable time to
+photograph. So do not film a menu opening or a transition frame by frame: `hold` before and after it
+with a `fade`.
 
 ## Re-film after a UI change
 
 1. Fetch the sibling repos and run `npm run clip -- <scene>`.
 2. If it stops, open the `failed.png` it names: usually a button or label the scene looks for moved.
    Fix the locator in `scene.mjs`.
-3. Look at the contact sheet. Places measured in `record` follow the layout by themselves; the fixed
+3. Look at the contact sheet. The run prints every request that failed: an error toast in the film
+   comes from one of those.
+   Places measured in `record` follow the layout by themselves; the fixed
    numbers in `film` (camera frames, where the cursor rests) may need a nudge.
 4. Iterate quickly: `--keep-up` while fixing `record`, `--render-only` while fixing `film`.
 

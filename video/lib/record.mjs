@@ -4,12 +4,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { ease } from "./ease.mjs";
-import { djangoShell } from "./stack.mjs";
+import { djangoShell, resetLimits } from "./stack.mjs";
 
 export async function record(cfg, scene, sceneDir, dir) {
     const raw = path.join(dir, "raw");
+    // A take that fails leaves none behind for --render-only to pick up.
+    fs.rmSync(path.join(dir, "take.json"), { force: true });
     fs.rmSync(raw, { recursive: true, force: true });
     fs.mkdirSync(raw, { recursive: true });
+    resetLimits(cfg);
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
     try {
         const context = await browser.newContext({
@@ -22,9 +25,30 @@ export async function record(cfg, scene, sceneDir, dir) {
         await context.addInitScript(() => {
             Object.defineProperty(Notification, "permission", { get: () => "granted" });
         });
+        // Nothing but the local stack is reachable from the filmed app.
+        await context.route(
+            (url) => /^https?:$/.test(url.protocol) && url.hostname !== "localhost",
+            (route) => route.abort()
+        );
         const page = await context.newPage();
+        // What the app could not do: a toast about it would end up in the film.
+        page.on("response", (r) => {
+            if (r.status() >= 400)
+                console.warn(`${r.status()} ${r.request().method()} ${r.url()}`);
+        });
+        page.on("requestfailed", (r) =>
+            console.warn(`failed ${r.url()} ${r.failure()?.errorText}`)
+        );
         // The app's "today" is the scene's date, so dates on screen never age.
         await page.clock.setSystemTime(new Date(scene.today));
+        // The app renews its token by timer. Seen from a scene's date that wait can pass what a
+        // timer holds (24 days), and it would then fire at once, over and over. Added after the
+        // clock, whose own setTimeout this has to wrap.
+        await page.addInitScript(() => {
+            const later = window.setTimeout.bind(window);
+            window.setTimeout = (fn, ms, ...rest) =>
+                later(fn, Math.min(ms ?? 0, 2 ** 31 - 1), ...rest);
+        });
 
         // A fresh demo workspace for every take.
         await page.goto(`${cfg.web}/signin?lang=${(scene.locale ?? "en-US").slice(0, 2)}`);
@@ -46,34 +70,59 @@ export async function record(cfg, scene, sceneDir, dir) {
             page.evaluate(
                 () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
             );
+        const fps = scene.fps ?? 60;
+        let end = -1; // when the last filmed picture starts to hold
+        const add = (at, fade, files) => {
+            if (at <= end) throw new Error(`Film in time order: ${at}s comes after ${end}s`);
+            end = at + (files.length - 1) / fps;
+            frames.push({ at, fade, files });
+        };
         const cam = {
             page,
             web: cfg.web,
-            fps: scene.fps ?? 60,
+            fps,
             /** Runs a Python file of the scene in the demo api's Django shell. */
             stage: (file) => djangoShell(cfg, path.join(sceneDir, file)),
             /** Photographs the app now; the picture shows from `at` seconds, fading in over `fade`. */
             async hold(at, { fade = 0 } = {}) {
-                frames.push({ at, fade, files: [await shot()] });
+                add(at, fade, [await shot()]);
             },
-            /** Drags with the mouse from one point to another between the two times, filming it. */
-            async drag([x0, y0], [x1, y1], [from, to]) {
-                await page.mouse.move(x0, y0);
-                await page.mouse.down();
+            /** One picture per frame between the two times: `step(p, i)` moves the app on (p is the
+             * frame's share of the way, 0..1; i counts from 1) and the result is photographed. */
+            async film([from, to], step) {
+                const n = Math.round((to - from) * fps);
                 const files = [];
-                const n = Math.round((to - from) * this.fps);
                 for (let i = 1; i <= n; i++) {
-                    const p = ease(i / n);
-                    await page.mouse.move(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p);
+                    await step(i / n, i);
                     await paint();
                     files.push(await shot());
                 }
-                frames.push({ at: from + 1 / this.fps, fade: 0, files });
+                add(from + 1 / fps, 0, files);
+            },
+            /** Drags with the mouse from one point to another between the two times, filming it. */
+            async drag([x0, y0], [x1, y1], times) {
+                await page.mouse.move(x0, y0);
+                await page.mouse.down();
+                await cam.film(times, (share) => {
+                    const p = ease(share);
+                    return page.mouse.move(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p);
+                });
                 await page.mouse.up();
+            },
+            /** Types the text evenly between the two times, filming it. */
+            async type(text, times) {
+                const letters = [...text];
+                let done = 0;
+                await cam.film(times, async (share) => {
+                    const upTo = Math.round(share * letters.length);
+                    if (upTo > done) await page.keyboard.type(letters.slice(done, upTo).join(""));
+                    done = upTo;
+                });
             },
             /** The middle of an element, in page px. */
             async centre(locator) {
                 const r = await locator.boundingBox();
+                if (!r) throw new Error(`Not visible: ${locator}`);
                 return [r.x + r.width / 2, r.y + r.height / 2];
             },
         };

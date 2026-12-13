@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { footageSeconds, html, words } from "./compose.mjs";
 import { plan } from "./footage.mjs";
+import { viteEnv } from "./stack.mjs";
 
 test("a picture holds until the next one, and a fade blends the two", () => {
     const frames = [
@@ -38,4 +39,11 @@ test("the composition carries the scene's timing", () => {
     assert.match(page, /id="cap0"[^>]*data-start="1" data-duration="1.25"/);
     assert.match(page, /id="end"[^>]*data-duration="2.05"/);
     assert.equal(page.match(/<\/script>/g).length, 3);
+});
+
+test("a frontend setting the tool does not need is built empty", () => {
+    const cfg = { api: "http://localhost:1", sockets: "http://localhost:2", collab: "ws://x" };
+    const env = viteEnv(cfg, "readonly VITE_POSTHOG_KEY?: string; VITE_DJANGO_URL: string;");
+    assert.equal(env.VITE_POSTHOG_KEY, "");
+    assert.equal(env.VITE_DJANGO_URL, "http://localhost:1");
 });

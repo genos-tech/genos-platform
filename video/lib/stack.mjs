@@ -1,7 +1,7 @@
 // The local demo stack: api, sockets, collab, Postgres and Redis in Docker, and the frontend
 // built once and served from this process.
 import { execFileSync, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -63,6 +63,8 @@ function compose(cfg, args, opts = {}) {
         ),
         WEB_URL: cfg.web,
         API_URL: cfg.api,
+        // The images are built from your checkouts, so each port base has its own.
+        IMAGE_TAG: String(cfg.base),
         API_PORT: String(cfg.base + 1),
         SOCKETS_PORT: String(cfg.base + 2),
         COLLAB_PORT: String(cfg.base + 3),
@@ -76,7 +78,13 @@ function compose(cfg, args, opts = {}) {
 }
 
 export function up(cfg) {
-    compose(cfg, ["up", "-d", "--build", "--wait"]);
+    // New containers every time: the sources are mounted, and a running server keeps its old code.
+    compose(cfg, ["up", "-d", "--build", "--wait", "--force-recreate"]);
+}
+
+/** Forgets the sign-in limits, so that a kept stack can be filmed any number of times. */
+export function resetLimits(cfg) {
+    compose(cfg, ["exec", "-T", "redis", "redis-cli", "FLUSHALL"], { input: "" });
 }
 
 export function down(cfg) {
@@ -91,35 +99,51 @@ export function djangoShell(cfg, file) {
     }).toString();
 }
 
+const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex");
+const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+
+/** Every VITE_* the frontend declares, empty, then the few the local stack needs. So a .env in
+ * the checkout cannot point the filmed app at a real service. */
+export function viteEnv(cfg, declarations) {
+    const names = declarations.match(/VITE_[A-Z0-9_]+/g) ?? [];
+    return {
+        ...Object.fromEntries(names.map((name) => [name, ""])),
+        VITE_API_BASE_URL: `${cfg.api}/api/v2`,
+        VITE_API_DJANGO_BASE_URL: `${cfg.api}/api/v2`,
+        VITE_DJANGO_URL: cfg.api,
+        VITE_MEDIA_ROOT_DJANGO: `${cfg.api}/media`,
+        VITE_WS_BASE_URL: cfg.sockets,
+        VITE_COLLAB_URL: cfg.collab,
+    };
+}
+
 export function buildFrontend(cfg, { rebuild = false } = {}) {
     const dir = repo("frontend");
     const dist = path.join(cfg.work, "dist");
     const git = (...a) => execFileSync("git", ["-C", dir, ...a]).toString();
-    const stamp = `${git("rev-parse", "HEAD")}${cfg.web}`;
-    const stampFile = path.join(cfg.work, "dist.stamp");
-    const clean = git("status", "--porcelain") === "";
-    const same = fs.existsSync(stampFile) && fs.readFileSync(stampFile, "utf8") === stamp;
-    if (!rebuild && clean && same && fs.existsSync(path.join(dist, "index.html"))) return dist;
-    if (!fs.existsSync(path.join(dir, "node_modules", ".bin", "vite")))
+
+    const lock = hash(read(path.join(dir, "package-lock.json")));
+    const installed = path.join(dir, "node_modules", ".genos-video-lock");
+    const hasVite = fs.existsSync(path.join(dir, "node_modules", ".bin", "vite"));
+    if (!hasVite || (fs.existsSync(installed) && read(installed) !== lock)) {
         run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: dir });
+        fs.writeFileSync(installed, lock);
+    }
+
+    const env = viteEnv(cfg, read(path.join(dir, "src", "vite-env.d.ts")));
+    const stamp = hash(git("rev-parse", "HEAD"), lock, JSON.stringify(env));
+    const stampFile = path.join(cfg.work, "dist.stamp");
+    // Uncommitted changes are built every time, and leave no stamp behind.
+    const clean = git("status", "--porcelain") === "";
+    const built = fs.existsSync(path.join(dist, "index.html"));
+    if (!rebuild && clean && built && read(stampFile) === stamp) return dist;
+    fs.rmSync(stampFile, { force: true });
     console.log(`Building the frontend from ${dir}`);
     run("npx", ["vite", "build", "--outDir", dist, "--emptyOutDir", "--logLevel", "warn"], {
         cwd: dir,
-        env: {
-            ...process.env,
-            VITE_API_BASE_URL: `${cfg.api}/api/v2`,
-            VITE_API_DJANGO_BASE_URL: `${cfg.api}/api/v2`,
-            VITE_DJANGO_URL: cfg.api,
-            VITE_MEDIA_ROOT_DJANGO: `${cfg.api}/media`,
-            VITE_WS_BASE_URL: cfg.sockets,
-            VITE_COLLAB_URL: cfg.collab,
-            // Set and empty, so that a .env in the checkout cannot switch them on while filming.
-            VITE_POSTHOG_KEY: "",
-            VITE_POSTHOG_HOST: "",
-            VITE_TURNSTILE_SITE_KEY: "",
-        },
+        env: { ...process.env, ...env },
     });
-    fs.writeFileSync(stampFile, stamp);
+    if (clean) fs.writeFileSync(stampFile, stamp);
     return dist;
 }
 

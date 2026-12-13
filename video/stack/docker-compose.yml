@@ -33,7 +33,7 @@ services:
         build:
             <<: *python-build
             context: ${GENOS_API_DIR}
-        image: genos-video-api
+        image: genos-video-api:${IMAGE_TAG:-local}
         working_dir: /app
         command: >
             sh -c "python manage.py migrate --noinput >/tmp/migrate.log &&
@@ -90,7 +90,7 @@ services:
         build:
             <<: *python-build
             context: ${GENOS_SOCKETS_DIR}
-        image: genos-video-sockets
+        image: genos-video-sockets:${IMAGE_TAG:-local}
         working_dir: /app
         command: python app.py
         environment:

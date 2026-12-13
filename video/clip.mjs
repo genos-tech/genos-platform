@@ -43,6 +43,12 @@ const frontendDir = path.resolve(
 if (!flags["render-only"]) {
     const dist = buildFrontend(cfg, { rebuild: flags.rebuild });
     const web = await serve(dist, cfg.base);
+    // Stopped by hand: still take the stack down.
+    for (const signal of ["SIGINT", "SIGTERM"])
+        process.once(signal, () => {
+            if (!flags["keep-up"]) down(cfg);
+            process.exit(130);
+        });
     try {
         up(cfg);
         await record(cfg, scene, sceneDir, dir);
