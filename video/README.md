@@ -129,6 +129,11 @@ ends on its result. Shared data setups are in `film-set/`:
 `howto-share` signs in as a second company: film it on a fresh stack (`npm run stack:down` first),
 or that company's inbox still holds the earlier takes.
 
+**Task graph clips** (`line-map`, `runway`, `workload`, `graph-links`, `all-milestones`,
+`working-days`) open the graph with `lib/graph.mjs`, and most start from `scenes/runway/stage.py`.
+In the graph, click with `page.mouse.click`: Playwright's own click can wait for ever for an element
+there to stand still.
+
 **Limit:** the app's own animations run on the real clock, while a frame takes a variable time to
 photograph. So do not film a menu opening or a transition frame by frame: `hold` before and after it
 with a `fade`.
