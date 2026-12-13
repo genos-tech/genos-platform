@@ -45,7 +45,7 @@ export function director(cam) {
         async click(
             t,
             locator,
-            { travel = 0.5, settle = 900, fade = 0.15, shot = true, away } = {}
+            { travel = 0.5, settle = 900, fade = 0.15, shot = true, away } = {},
         ) {
             const to = await cam.centre(locator);
             track.cursor.push([Math.max(t - travel, 0), ...at], [t, ...to]);

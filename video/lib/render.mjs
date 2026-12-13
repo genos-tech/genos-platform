@@ -52,19 +52,22 @@ export function render(film, fps, target, home) {
 
 /** A 720p30 web copy under 1 MB per 10 seconds: two passes, so the size is known beforehand. */
 export function webExport(full, target, seconds, dir) {
-    const kbps = Math.floor((0.85 * 1_000_000 * 8) / 10 / 1000);
-    const log = path.join(dir, "x264");
-    const common = [
-        "-v", "error", "-y", "-i", full, "-an", "-c:v", "libx264", "-preset", "veryslow",
-        "-vf", "scale=1280:-2:flags=lanczos,fps=30",
-        "-b:v", `${kbps}k`, "-pix_fmt", "yuv420p", "-passlogfile", log,
-    ]; // prettier-ignore
-    run(ffmpeg, [...common, "-pass", "1", "-f", "null", "-"]);
-    run(ffmpeg, [...common, "-pass", "2", "-movflags", "+faststart", target]);
     const limit = (seconds / 10) * 1_000_000;
-    const size = fs.statSync(target).size;
-    if (size > limit) throw new Error(`${target} is ${size} bytes, over the ${limit} budget`);
-    return size;
+    const log = path.join(dir, "x264");
+    // Hard cuts between a dark and a light picture can overshoot the asked rate: then ask for less.
+    for (const share of [0.85, 0.75, 0.65]) {
+        const kbps = Math.floor((share * 1_000_000 * 8) / 10 / 1000);
+        const common = [
+            "-v", "error", "-y", "-i", full, "-an", "-c:v", "libx264", "-preset", "veryslow",
+            "-vf", "scale=1280:-2:flags=lanczos,fps=30",
+            "-b:v", `${kbps}k`, "-pix_fmt", "yuv420p", "-passlogfile", log,
+        ]; // prettier-ignore
+        run(ffmpeg, [...common, "-pass", "1", "-f", "null", "-"]);
+        run(ffmpeg, [...common, "-pass", "2", "-movflags", "+faststart", target]);
+        const size = fs.statSync(target).size;
+        if (size <= limit) return size;
+    }
+    throw new Error(`${target} is over the budget of ${limit} bytes`);
 }
 
 export function poster(full, at, target) {
@@ -73,7 +76,7 @@ export function poster(full, at, target) {
 
 /** A still every half second on one picture, four across, for review. */
 export function contactSheet(full, seconds, target) {
-    const rows = Math.ceil((seconds * 2) / 4);
+    const rows = Math.ceil(Math.round(seconds * 2) / 4);
     run(ffmpeg, [
         "-v", "error", "-y", "-i", full,
         "-vf", `fps=2,scale=640:-1,tile=4x${rows}`, "-frames:v", "1", "-update", "1", target,

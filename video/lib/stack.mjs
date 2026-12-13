@@ -16,7 +16,7 @@ function repo(name) {
     return dir;
 }
 
-export function config() {
+export function config({ ai = false } = {}) {
     // Four ports from one base, so that two people or agents can film on one machine.
     const base = Number(process.env.VIDEO_PORT_BASE || 3480);
     const work = path.join(ROOT, ".work", String(base));
@@ -24,6 +24,7 @@ export function config() {
     return {
         base,
         work,
+        ai, // a real AI answer is filmed: see stack/ai.yml
         project: `genos-video-${base}`,
         web: `http://localhost:${base}`,
         api: `http://localhost:${base + 1}`,
@@ -41,7 +42,7 @@ function secrets(work) {
             "JWT_SECRET_KEY",
             "SOCKETS_INTERNAL_SECRET",
             "COLLAB_INTERNAL_SECRET",
-        ].map((k) => [k, randomBytes(32).toString("hex")])
+        ].map((k) => [k, randomBytes(32).toString("hex")]),
     );
     for (const k of ["FIELD_ENCRYPTION_KEYS", "BLIND_INDEX_KEYS"])
         made[k] = randomBytes(32).toString("base64");
@@ -59,21 +60,31 @@ function compose(cfg, args, opts = {}) {
             ["api", "sockets", "collab"].map((n) => [
                 `GENOS_${n.toUpperCase()}_DIR`,
                 opts.down ? ROOT : repo(n),
-            ])
+            ]),
         ),
         WEB_URL: cfg.web,
         API_URL: cfg.api,
         // The images are built from your checkouts, so each port base has its own.
         IMAGE_TAG: String(cfg.base),
+        // Also takes down the search engine that only the Claude Code scenes start.
+        ...(opts.down && { COMPOSE_PROFILES: "search" }),
         API_PORT: String(cfg.base + 1),
         SOCKETS_PORT: String(cfg.base + 2),
         COLLAB_PORT: String(cfg.base + 3),
     };
-    const file = path.join(ROOT, "stack", "docker-compose.yml");
+    const files = ["docker-compose.yml", ...(cfg.ai && !opts.down ? ["ai.yml"] : [])];
     return execFileSync(
         "docker",
-        ["compose", "--env-file", "/dev/null", "-p", cfg.project, "-f", file, ...args],
-        { env, stdio: opts.input ? ["pipe", "pipe", "pipe"] : "inherit", input: opts.input }
+        [
+            "compose",
+            "--env-file",
+            "/dev/null",
+            "-p",
+            cfg.project,
+            ...files.flatMap((f) => ["-f", path.join(ROOT, "stack", f)]),
+            ...args,
+        ],
+        { env, stdio: opts.input ? ["pipe", "pipe", "pipe"] : "inherit", input: opts.input },
     );
 }
 

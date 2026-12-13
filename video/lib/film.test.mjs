@@ -14,7 +14,7 @@ test("a picture holds until the next one, and a fade blends the two", () => {
     const out = plan(frames, 10, 1);
     assert.deepEqual(
         out.map((f) => f.to),
-        ["a", "a", "b", "c", "c", "c", "d", "d", "d", "d"]
+        ["a", "a", "b", "c", "c", "c", "d", "d", "d", "d"],
     );
     assert.equal(out[7].from, "c");
     assert.ok(Math.abs(out[7].p - 0.5) < 1e-9);
@@ -24,7 +24,7 @@ test("a picture holds until the next one, and a fade blends the two", () => {
 test("caption marks colour a word and text is escaped", () => {
     assert.equal(
         words("A *b.* !c! <d>"),
-        '<span class="w">A</span> <span class="w"><b>b.</b></span> <span class="w"><b class="alert">c</b></span> <span class="w">&lt;d&gt;</span>'
+        '<span class="w">A</span> <span class="w"><b>b.</b></span> <span class="w"><b class="alert">c</b></span> <span class="w">&lt;d&gt;</span>',
     );
 });
 

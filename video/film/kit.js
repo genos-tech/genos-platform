@@ -35,6 +35,12 @@
             const p = t < m.out ? io((t - m.in) / 0.5) : 1 - io((t - m.out) / 0.35);
             $(`mark${i}`).style.transform = `scaleX(${p})`;
         });
+        (S.rings || []).forEach((r, i) => {
+            const on = io((t - r.in) / 0.4),
+                off = io((t - r.out) / 0.3);
+            $(`ring${i}`).style.opacity = Math.max(0, on - off);
+            $(`ring${i}`).style.transform = `scale(${1 + Math.min(0.6, 24 / r.width) * (1 - on)})`;
+        });
     };
     const clock = {
         v: 0,
@@ -49,6 +55,11 @@
     const tl = gsap.timeline({ paused: true });
     tl.to(clock, { t: S.length, duration: S.length, ease: "none" }, 0);
     (S.captions || []).forEach((c, i) => {
+        if (c.chip) {
+            tl.fromTo(`#cap${i} .chip`, { opacity: 0 }, { opacity: 1, duration: 0.25 }, c.at);
+            if (c.out !== undefined)
+                tl.to(`#cap${i} .chip`, { opacity: 0, duration: 0.22 }, c.out + 0.03);
+        }
         tl.fromTo(
             `#cap${i} .w`,
             { y: 46, opacity: 0, filter: "blur(10px)" },
@@ -60,7 +71,7 @@
                 ease: "power3.out",
                 stagger: 0.07,
             },
-            c.at
+            c.at,
         );
         if (c.out !== undefined)
             tl.to(
@@ -73,7 +84,7 @@
                     ease: "power2.in",
                     stagger: 0.02,
                 },
-                c.out
+                c.out,
             );
     });
     // A film without an end card ends on the app.
@@ -83,19 +94,19 @@
             "#endbg",
             { clipPath: "circle(0% at 50% 50%)" },
             { clipPath: "circle(120% at 50% 50%)", duration: 0.55, ease: "power3.inOut" },
-            at
+            at,
         );
         tl.fromTo(
             "#lock",
             { scale: 0.8, opacity: 0 },
             { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(1.6)" },
-            at + 0.17
+            at + 0.17,
         );
         tl.fromTo(
             "#line",
             { y: 24, opacity: 0 },
             { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" },
-            at + 0.35
+            at + 0.35,
         );
     }
     window.__timelines = window.__timelines || {};

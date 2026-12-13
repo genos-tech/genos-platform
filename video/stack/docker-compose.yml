@@ -51,6 +51,9 @@ services:
             CORS_ALLOWED_ORIGINS: ${WEB_URL}
             FRONTEND_BASE_URL: ${WEB_URL}
             BACKEND_BASE_URL: ${API_URL}
+            # Claude Code signs in to this stack for real (the terminal scenes).
+            API_PUBLIC_BASE_URL: ${API_URL}
+            MCP_OAUTH_ENABLED: "true"
             DJANGO_MEDIA_ROOT: /media
             EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
             # The demo workspace is built before sign-in returns, and nothing indexes it (no OpenSearch).
