@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { footageSeconds } from "./lib/compose.mjs";
-import { ROOT, buildFrontend, config } from "./lib/stack.mjs";
+import { ROOT, buildFrontend, config, down } from "./lib/stack.mjs";
 import { cut } from "./terminal/cut.mjs";
 import { shoot } from "./terminal/shoot.mjs";
 
@@ -14,6 +14,7 @@ const { values: flags, positionals } = parseArgs({
     options: {
         "cut-only": { type: "boolean" },
         "shoot-only": { type: "boolean" },
+        "keep-up": { type: "boolean" }, // leave the stack running for the next take
     },
 });
 const name = positionals[0];
@@ -28,7 +29,11 @@ const dir = path.join(cfg.work, name);
 fs.mkdirSync(dir, { recursive: true });
 if (!flags["cut-only"]) {
     buildFrontend(cfg);
-    await shoot(scene, dir);
+    try {
+        await shoot(scene, dir);
+    } finally {
+        if (!flags["keep-up"]) down(cfg);
+    }
 }
 if (!flags["shoot-only"]) {
     const { app } = JSON.parse(fs.readFileSync(path.join(dir, "session.json"), "utf8"));

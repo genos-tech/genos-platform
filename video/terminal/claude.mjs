@@ -119,7 +119,10 @@ export function genosToken(s, api) {
 }
 
 /** Claude Code signed in as the person who films; Genos signed in as the demo visitor. */
-export async function signedInClaude(s, { token, cols, rows, clock, model = "opus", mode = "auto", args = [] }) {
+export async function signedInClaude(
+    s,
+    { token, cols, rows, clock, model = "opus", mode = "auto", args = [], env = {} }
+) {
     const file = path.join(s.plugin, "plugins/genos/.mcp.json");
     const config = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!config.mcpServers.genos.url.startsWith("http://localhost:"))
@@ -150,6 +153,7 @@ export async function signedInClaude(s, { token, cols, rows, clock, model = "opu
                 ENABLE_CLAUDEAI_MCP_SERVERS: "false",
                 CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
                 CLAUDE_CODE_HIDE_CWD: "1",
+                ...env,
             },
         }
     );

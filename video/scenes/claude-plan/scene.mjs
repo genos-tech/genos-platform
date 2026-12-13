@@ -2,7 +2,18 @@
 // appears in Genos; then its Line map. A real session: the plan is different in every take.
 import { onStage } from "../../terminal/cut.mjs";
 import { ask } from "../../terminal/claude.mjs";
-import { AWAY, WIDE, alone, beside, css, left, off, placed, right, still } from "../../terminal/look.mjs";
+import {
+    AWAY,
+    WIDE,
+    alone,
+    beside,
+    css,
+    left,
+    off,
+    placed,
+    right,
+    still,
+} from "../../terminal/look.mjs";
 import { newProject, openWorkspace } from "../../terminal/shoot.mjs";
 
 const ROWS = 40;
@@ -40,7 +51,10 @@ export default {
             await page.waitForTimeout(1500);
             claude.mark("listed");
         })();
-        await Promise.all([ask(claude, "ask", "/genos:plan-project Launch the newsletter"), arrives]);
+        await Promise.all([
+            ask(claude, "ask", "/genos:plan-project Launch the newsletter"),
+            arrives,
+        ]);
         await app.stop();
         await page.getByRole("button", { name: /^Open task graph$/ }).first().click(); // prettier-ignore
         const graph = page.getByRole("dialog").filter({ visible: true }).last();

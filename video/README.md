@@ -31,6 +31,7 @@ runs `npm ci` there.
 | `--keep-up`            | Leave the containers running for the next take (`--down` stops them)    |
 | `--render-only`        | Skip filming: compose and render the last take again (camera, words)    |
 | `--rebuild`            | Build the frontend again even if its commit is unchanged                |
+| `--ai`                 | Allow a scene with a real Genos AI answer. **Billed**, see below        |
 | `VIDEO_PORT_BASE=3480` | Four ports from here. Change it when someone else films on this machine |
 
 ## The demo stack and its data
@@ -39,8 +40,9 @@ runs `npm ci` there.
 built once and served by the tool.
 
 - **No credentials.** No AI, billing or email key reaches it, so filming costs nothing. It also means
-  AI answers and search do not work there (there is no OpenSearch either). A scene that needs a real
-  AI answer is a separate, billed decision.
+  AI answers and search do not work there (there is no OpenSearch either). A scene that films a real
+  AI answer says `ai: true` and runs only with `--ai` and `CLAUDE_API_KEY` in the shell; each take is
+  a few billed calls. `--render-only` makes none.
   The filmed browser can reach `localhost` only.
 - **No real data.** Every take signs in as a new demo visitor, and the content is the api's demo
   seeder (`origin/services/demo_seeder.py`). Never point the tool at production.
@@ -85,6 +87,8 @@ export default {
             presses: [], // [from, to]: cursor held down
             ripples: [], // click times
             marks: [], // {x, y, width, in, out}: red underline
+            rings: [], // {x, y, width, height, in, out}: purple ring around something
+            css: "", // extra style, for example `captionBand`
             captions: [{ at: 0.25, out: 1.75, text: "One date *slips.*" }], // *purple* !red!
             end: { at: 7.95, line: "See what one date moves." }, // the purple end card
         };
@@ -96,6 +100,10 @@ Places are page pixels of the 1280x720 window, times are seconds. The camera and
 and ease to the next one. To move the drawn cursor in step with a `drag`, give `cursor` the same two times and places (both
 use the same easing). The look (cursor, caption style, end card) is shared: `film/kit.js` and
 `film/kit.css`.
+
+`film/look.mjs` helps when the app fills the frame: `captionBand` (captions on a soft white band),
+`inside` (keeps the camera in the window), `ring` and `textBox` (where a text is on the page).
+`lib/connect.mjs` connects an app through Genos's own approval page, as Claude Code does, without AI.
 
 Film in time order. To click: `hold` the still, click, wait, then `hold` at the click's time.
 
@@ -113,6 +121,39 @@ they type then reaches the filmed page as it would for real users: see `scenes/t
 A caption with `chip: true` gets a white backing, for when the words would lie on app text; `y`
 moves it down or up (1080p px, 690 by default). One accent mark colours one word: write
 `*join* *in.*`, not `*join in.*`.
+
+## Claude Code scenes
+
+Scenes with a `perform` show a real Claude Code session beside the app. They are filmed with
+another command, and nothing on the terminal is drawn: every byte that Claude Code prints is
+recorded, with its time, and played back.
+
+```bash
+npm run session -- claude-plan              # film, cut and render (about 6 minutes)
+npm run session -- claude-plan --cut-only   # cut and render the recorded session again
+```
+
+**This uses AI.** Except for `claude-connect`, a take runs `claude` with the account it is signed in
+to on this machine: 4 to 12 calls. `--cut-only` uses none. Every take adds its count to
+`.work/<port base>/ai-calls.jsonl`.
+
+- **Only the local stack.** The session loads a fresh copy of the published plugin with one change,
+  its address. Your own settings, plugins, claude.ai connectors and memory stay out, and no name or
+  email is on screen. Its transcript moves to `.work/` and leaves your Claude Code history.
+- **`clean: true`** runs Claude Code in an empty home with no account, for what needs no AI.
+- A session is different every time. Read `.work/<port base>/<scene>/session.txt` after a take, and
+  film again if the answer does not show what the words say.
+
+A scene has, beside `film`:
+
+| Part                   | What it does                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| `prepare(ctx)`         | Arranges the data off camera: `ctx.django(code)`, `newProject`, `openWorkspace`    |
+| `perform(ctx, claude)` | The session: `ask(claude, name, text)`, `ctx.app.roll()`, `claude.mark(name)`      |
+| `edit(take)`           | `cuts` (film time, session time, speed) and where the two windows stand, over time |
+
+Both windows run on one clock. A cut skips waiting; a cut that goes back in time is refused, so the
+film keeps the order in which things happened.
 
 ## Re-film after a UI change
 

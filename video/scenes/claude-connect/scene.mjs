@@ -33,7 +33,7 @@ export default {
                 [T.browser - 0.5, m.pick - 0.02, 0],
                 [T.browser, m.consent, 1],
                 [T.allow + 0.05, m.confirmed - 0.01, 1],
-                [T.done, m.connected, 1],
+                [T.done + 0.35, m.connected, 1],
             ],
             terminal: [
                 [T.browser - 0.3, ...alone()],

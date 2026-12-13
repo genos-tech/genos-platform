@@ -23,7 +23,7 @@ function terminalAt(x, scale, rows, to = rows - 2) {
     const below = FOOT + (rows - 1 - to) * LINE - LINE / 2;
     return [x, FLOOR - (height / 2 - below) * scale, scale, 1];
 }
-/** Alone and large: 18 lines in view. */
+/** Alone and large: 14 lines in view. */
 export const alone = (rows = 26, to, scale = 1.95) => terminalAt(640, scale, rows, to);
 /** On the left half. */
 export const left = (rows = 26, to, scale = 1.02, x = 310) => terminalAt(x, scale, rows, to);
@@ -63,4 +63,3 @@ export const css = `
 export const AWAY = [1400, 820];
 /** The camera rests: the windows move instead. */
 export const still = [[0, 640, 360, 1]];
-

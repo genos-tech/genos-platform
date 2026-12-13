@@ -99,4 +99,3 @@ export class Session {
         this.pty.kill();
     }
 }
-

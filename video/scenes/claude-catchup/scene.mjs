@@ -1,14 +1,17 @@
 // Catch up in the terminal: /genos:catchup, the answer, then the first task it names, in Genos.
 // A real Claude Code session: its answer is different in every take.
 import { ask } from "../../terminal/claude.mjs";
-import { APP, AWAY, alone, css, lineOf, off, right, still } from "../../terminal/look.mjs";
+import { APP, AWAY, alone, css, left, lineOf, off, placed, still } from "../../terminal/look.mjs";
 
-const T = { answer: 2.2, app: 6.3, end: 9.4 };
-const ROWS = 48;
-const TASK = right(0.72, 900);
+const T = { answer: 2.2, app: 6.2, end: 10 };
+const ROWS = 60;
+const VIEW = 13; // the answer's lines in view, from its first one
+// The open task fills the right half: its title, then its due date.
+const TASK = placed(APP, [486, 16], [640, 14], 1.55);
+const DUE = placed(APP, [486, 306], [640, 14], 1.55);
 
 export default {
-    length: 11.2,
+    length: 11.5,
     posterAt: 4.5,
     app: APP,
     terminal: { rows: ROWS },
@@ -42,9 +45,10 @@ print("PROJECT", TaskMaster.objects.get(pk=${task}).project_id)`);
 
     edit(take) {
         const m = take.marks;
-        const top = lineOf(take, /since/i) - 1;
-        const answer = (from) => alone(ROWS, from + 17);
+        const top = lineOf(take, /^ +Needs you/) - 1;
+        const answer = (from) => alone(ROWS, from + VIEW);
         return {
+            front: "terminal",
             cuts: [
                 [0, m.ask, 1],
                 [T.answer, m.askDone, 1],
@@ -54,11 +58,15 @@ print("PROJECT", TaskMaster.objects.get(pk=${task}).project_id)`);
                 [T.answer - 0.02, ...alone(ROWS)],
                 [T.answer, ...answer(top)],
                 [T.answer + 1.6, ...answer(top)],
-                [T.app - 0.5, ...answer(top + 9)],
+                [T.app - 1, ...answer(top + 10)],
+                [T.app - 0.3, ...answer(top + 10)],
+                [T.app + 0.4, ...left(ROWS, top + 25)],
             ],
             app: [
                 [T.app - 0.3, ...off(TASK)],
                 [T.app + 0.4, ...TASK],
+                [T.app + 1.4, ...TASK],
+                [T.app + 2.3, ...DUE],
             ],
         };
     },

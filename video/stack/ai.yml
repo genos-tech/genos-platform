@@ -1,0 +1,9 @@
+# Added by `npm run clip -- <scene> --ai`, for a scene that films a real Genos AI answer. Each take
+# is a few billed model calls, so it is never on by itself. The key comes from the shell's
+# CLAUDE_API_KEY and only reaches the api container.
+services:
+    api:
+        environment:
+            LLM_PROVIDER: claude
+            CLAUDE_API_KEY: ${CLAUDE_API_KEY:?Set CLAUDE_API_KEY to film with --ai}
+            LLM_LOG_USAGE_METADATA: "true"
