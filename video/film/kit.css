@@ -131,3 +131,51 @@ body {
     letter-spacing: -0.02em;
     color: #ddd0fb;
 }
+/* A how-to's step pill (lib/howto.mjs): purple means "do this"; the dark pill only names what is
+   on screen. */
+.cap.how {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 44px;
+    text-align: center;
+    font-size: 54px;
+    letter-spacing: -0.02em;
+}
+.cap.how.at-left {
+    left: 44px;
+    right: auto;
+}
+.cap.how.at-top {
+    top: 40px;
+    bottom: auto;
+}
+.cap.how .w {
+    display: inline-flex;
+    align-items: center;
+    gap: 24px;
+    padding: 18px 46px 18px 20px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow:
+        0 0 0 3px #ddd0fb,
+        0 18px 48px rgba(28, 19, 48, 0.3);
+}
+.cap.how i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: #7c3aed;
+    color: #fff;
+    font-style: normal;
+    font-size: 46px;
+}
+.cap.how.tag .w {
+    padding: 22px 46px;
+    background: #1c1330;
+    color: #fff;
+    box-shadow: 0 18px 48px rgba(28, 19, 48, 0.35);
+}

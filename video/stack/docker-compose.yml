@@ -86,6 +86,23 @@ services:
             pg: { condition: service_healthy }
             redis: { condition: service_healthy }
 
+    # Only for the Claude Code scenes (`npm run session`): Claude searches Genos before it writes.
+    # No embedding key, so the search is by keywords.
+    opensearch:
+        profiles: [search]
+        build:
+            context: ${PLATFORM_DIR}
+            dockerfile: docker/opensearch/Dockerfile
+        image: opensearch-multilingual:3.10.1
+        environment:
+            discovery.type: single-node
+            OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+            DISABLE_SECURITY_PLUGIN: "true"
+        healthcheck:
+            test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9200'"]
+            interval: 3s
+            retries: 60
+
     sockets:
         build:
             <<: *python-build

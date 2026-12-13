@@ -76,25 +76,28 @@
                 c.out
             );
     });
-    const at = S.end.at;
-    tl.fromTo(
-        "#endbg",
-        { clipPath: "circle(0% at 50% 50%)" },
-        { clipPath: "circle(120% at 50% 50%)", duration: 0.55, ease: "power3.inOut" },
-        at
-    );
-    tl.fromTo(
-        "#lock",
-        { scale: 0.8, opacity: 0 },
-        { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(1.6)" },
-        at + 0.17
-    );
-    tl.fromTo(
-        "#line",
-        { y: 24, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" },
-        at + 0.35
-    );
+    // A film without an end card ends on the app.
+    const at = S.end?.at;
+    if (S.end) {
+        tl.fromTo(
+            "#endbg",
+            { clipPath: "circle(0% at 50% 50%)" },
+            { clipPath: "circle(120% at 50% 50%)", duration: 0.55, ease: "power3.inOut" },
+            at
+        );
+        tl.fromTo(
+            "#lock",
+            { scale: 0.8, opacity: 0 },
+            { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(1.6)" },
+            at + 0.17
+        );
+        tl.fromTo(
+            "#line",
+            { y: 24, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" },
+            at + 0.35
+        );
+    }
     window.__timelines = window.__timelines || {};
     window.__timelines.main = tl;
     draw(0);
