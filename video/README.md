@@ -183,6 +183,22 @@ film keeps the order in which things happened.
 production a job fills the search index every few minutes, here nothing does. Filling it is free,
 `stack/embed.mjs` stands in for the paid embedding service.
 
+## Cut a screen recording
+
+For an app that cannot be filmed here, such as claude.ai, a person records the screen and a scene
+cuts it:
+
+```bash
+npm run recording -- claude-one-request ~/take.mov
+```
+
+The scene has `shots` instead of `record`: from film time `at`, the recording from `from` to `to`
+(no `to`: a still), seen through `view` (`[x, y, width]` in the recording's pixels, always 16:9).
+Shots keep the order of the recording. `paint` covers a box on plain background. Give the views so
+that browser tabs, the address bar, names and usage lines stay out, then look at every still. The
+recording is not in the repo and must not be: it holds what the views leave out. `framed` in
+`film/look.mjs` puts the words under the footage.
+
 ## Re-film after a UI change
 
 1. Fetch the sibling repos and run `npm run clip -- <scene>`.
