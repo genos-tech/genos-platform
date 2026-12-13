@@ -754,19 +754,19 @@
             "minutes": 10
         },
         {
-            "name": "EDGE_SHARED_SECRET",
+            "name": "GENOS_EDGE_SECRET",
             "tier": "C",
             "handler": "manual",
-            "breaks": "Every API request, if the edge rule and the variable disagree while EDGE_ENFORCE is on: keep both values in the variable during the change.",
+            "breaks": "Every API request, if the edge rule and the variable disagree while GENOS_EDGE_ENFORCE is on: keep both values in the variable during the change.",
             "services": {
-                "EDGE_SHARED_SECRET": [
+                "GENOS_EDGE_SECRET": [
                     "backend-django"
                 ]
             },
             "steps": [
-                "Set EDGE_SHARED_SECRET on backend-django to <new>,<old> (new value: openssl rand -hex 32) and wait until that deploy is live.",
+                "Set GENOS_EDGE_SECRET on backend-django to <new>,<old> (new value: openssl rand -hex 32) and wait until that deploy is live.",
                 "Change the value in the Cloudflare request-header rule to <new> (genos-docs operations/CLOUDFLARE_EDGE_RUNBOOK.md 10).",
-                "Set EDGE_SHARED_SECRET to <new> only, then check the web app loads and signs in."
+                "Set GENOS_EDGE_SECRET to <new> only, then check the web app loads and signs in."
             ],
             "minutes": 10
         },

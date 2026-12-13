@@ -7,7 +7,7 @@
         "COLLAB_INTERNAL_SECRET": "apis/settings.py",
         "DJANGO_SECRET_KEY": "apis/settings.py",
         "DJANGO_SECRET_KEY_FALLBACKS": "apis/settings.py",
-        "EDGE_SHARED_SECRET": "apis/settings.py",
+        "GENOS_EDGE_SECRET": "apis/settings.py",
         "EXTERNAL_CRON_HEARTBEAT_TOKEN": "origin/services/ops_alerts.py",
         "FIELD_ENCRYPTION_KEYS": "apis/asgi.py",
         "FILE_PURGE_TRIGGER_TOKEN": "apis/settings.py",
