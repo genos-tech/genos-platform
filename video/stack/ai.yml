@@ -1,9 +1,16 @@
 # Added by `npm run clip -- <scene> --ai`, for a scene that films a real Genos AI answer. Each take
-# is a few billed model calls, so it is never on by itself. The key comes from the shell's
-# CLAUDE_API_KEY and only reaches the api container.
+# is a few billed model calls, so it is never on by itself. It uses the model members get. The
+# names are those of docker/.env; the key file is mounted into the api container only.
 services:
     api:
         environment:
-            LLM_PROVIDER: claude
-            CLAUDE_API_KEY: ${CLAUDE_API_KEY:?Set CLAUDE_API_KEY to film with --ai}
+            LLM_PROVIDER: gemini
+            GEMINI_USE_VERTEX: "true"
+            GEMINI_PROJECT: ${GEMINI_PROJECT:?Set GEMINI_PROJECT to film with --ai}
+            GEMINI_LOCATION: ${GEMINI_LOCATION:-}
+            GEMINI_LLM_LOCATION: ${GEMINI_LLM_LOCATION:-global}
+            GEMINI_MODEL: ${GEMINI_MODEL:-}
+            GEMINI_SERVICE_ACCOUNT_FILE: /secrets/gcp-sa.json
             LLM_LOG_USAGE_METADATA: "true"
+        volumes:
+            - ${GEMINI_SA_HOST_FILE:?Set GEMINI_SA_HOST_FILE to film with --ai}:/secrets/gcp-sa.json:ro

@@ -41,8 +41,8 @@ built once and served by the tool.
 
 - **No credentials.** No AI, billing or email key reaches it, so filming costs nothing. It also means
   AI answers and search do not work there (there is no OpenSearch either). A scene that films a real
-  AI answer says `ai: true` and runs only with `--ai` and `CLAUDE_API_KEY` in the shell; each take is
-  a few billed calls. `--render-only` makes none.
+  AI answer says `ai: true` and runs only with `--ai` and the Gemini settings of `docker/.env` in the
+  shell (`stack/ai.yml` names them); each take is a few billed calls. `--render-only` makes none.
   The filmed browser can reach `localhost` only.
 - **No real data.** Every take signs in as a new demo visitor, and the content is the api's demo
   seeder (`origin/services/demo_seeder.py`). Never point the tool at production.
@@ -121,6 +121,12 @@ they type then reaches the filmed page as it would for real users: see `scenes/t
 A caption with `chip: true` gets a white backing, for when the words would lie on app text; `y`
 moves it down or up (1080p px, 690 by default). One accent mark colours one word: write
 `*join* *in.*`, not `*join in.*`.
+
+**Two Claude sessions in one take** (`npm run session`, see `scenes/next-session`): `newSession` in
+`terminal/second.mjs` starts a fresh Claude Code, or a teammate's with their own token
+(`scenes/teammate-finds`), and `join` puts it behind the first. Call `indexTeam` between them: in
+production a job fills the search index every few minutes, here nothing does. Filling it is free,
+`stack/embed.mjs` stands in for the paid embedding service.
 
 ## Re-film after a UI change
 

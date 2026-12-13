@@ -15,7 +15,7 @@ const { values: flags, positionals } = parseArgs({
         "render-only": { type: "boolean" }, // compose and render the last take again
         "keep-up": { type: "boolean" }, // leave the stack running for the next take
         rebuild: { type: "boolean" }, // build the frontend even if it looks unchanged
-        ai: { type: "boolean" }, // real Genos AI answers: billed, needs CLAUDE_API_KEY
+        ai: { type: "boolean" }, // real Genos AI answers: billed, see stack/ai.yml
         down: { type: "boolean" },
     },
 });
@@ -48,6 +48,7 @@ if (scene.ai && !flags.ai && !flags["render-only"]) {
     process.exit(2);
 }
 if (!flags["render-only"]) {
+    if (scene.ai) process.env.COMPOSE_PROFILES = "search"; // Genos AI and its box both search
     const dist = buildFrontend(cfg, { rebuild: flags.rebuild });
     const web = await serve(dist, cfg.base);
     // Stopped by hand: still take the stack down.

@@ -1,6 +1,6 @@
-# A short thread in the team's general chat, ready to become a plan. The filmed person is an
-# ordinary member (see scenes/asks-first/stage.py).
+# A short thread in the team's general chat, ready to become a plan, and an empty project for it.
 from django.core.cache import cache
+from django.core.management import call_command
 
 from origin.models.chat.unified_models import Channel, Message
 from origin.models.common.team_models import TeamMaster, TeamMembers
@@ -9,10 +9,6 @@ from origin.services.demo_blocks import _text_body
 
 team = TeamMaster.objects.filter(is_demo=True).latest("ts_created_at")
 member = team.owner
-member.is_demo = False
-member.preferred_llm_provider = "claude"
-member.preferred_llm_effort = "low"
-member.save()
 people = {m.attendee.username.split()[0]: m.attendee for m in TeamMembers.objects.filter(team=team)}
 channel = Channel.objects.get(team=team, title__startswith="general")
 seq = Message.objects.filter(channel=channel).order_by("-seq").first().seq
@@ -47,4 +43,5 @@ ProjectMembers.objects.bulk_create(
     [ProjectMembers(team=team, project=project, attendee=person) for person in people.values()]
 )
 cache.clear()
+call_command("opensearch_setup")
 print("PROJECT", project.project_id)

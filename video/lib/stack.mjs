@@ -62,6 +62,7 @@ function compose(cfg, args, opts = {}) {
                 opts.down ? ROOT : repo(n),
             ]),
         ),
+        LOCAL_EMBED_KEY: /search/.test(process.env.COMPOSE_PROFILES ?? "") ? "local" : "",
         WEB_URL: cfg.web,
         API_URL: cfg.api,
         // The images are built from your checkouts, so each port base has its own.

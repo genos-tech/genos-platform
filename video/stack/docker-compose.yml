@@ -59,6 +59,10 @@ services:
             # The demo workspace is built before sign-in returns, and nothing indexes it (no OpenSearch).
             DEMO_PROVISION_IN_BACKGROUND: "0"
             SEARCH_TEAM_REINDEX_MODE: "off"
+            # With the `search` profile: not a real key, and the address is the container below.
+            EMBEDDING_PROVIDER: openai
+            OPENAI_API_KEY: ${LOCAL_EMBED_KEY}
+            OPENAI_BASE_URL: http://embed:8893/v1
             # Scenes set the browser to their own date; a token must not look expired from there.
             ACCESS_TOKEN_LIFETIME_MINUTES: "5256000"
             SOCKETS_INTERNAL_URL: http://sockets:8889
@@ -90,7 +94,14 @@ services:
             redis: { condition: service_healthy }
 
     # Only for the Claude Code scenes (`npm run session`): Claude searches Genos before it writes.
-    # No embedding key, so the search is by keywords.
+    # `embed` stands in for the paid embedding service, so that the index can be filled.
+    embed:
+        profiles: [search]
+        image: node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
+        command: node /embed.mjs
+        volumes:
+            - ${PLATFORM_DIR}/video/stack/embed.mjs:/embed.mjs:ro
+
     opensearch:
         profiles: [search]
         build:
