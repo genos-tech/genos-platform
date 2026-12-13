@@ -26,6 +26,14 @@ function pill(c, i, end) {
     return `<div id="cap${i}" class="${kind}" data-start="${c.at}" data-duration="${Math.round((end - c.at) * 1000) / 1000}" data-track-index="1"><span class="w">${number}${escape(c.text)}</span></div>`;
 }
 
+/** Which window is whose: the app's own round mark and a name. `x`, `y` are film px of its left top
+ * corner (`right` instead of `x`: from the right edge), or page px with `world`, and then it moves
+ * with the footage. */
+function badge(b, i) {
+    const mark = b.mark ? `<img src="assets/${b.mark}.png" alt="">` : "";
+    return `<div id="badge${i}" class="badge${b.world ? " small" : ""}${b.mark ? "" : " ink"}" style="${b.right === undefined ? `left:${b.x}` : `right:${b.right}`}px;top:${b.y}px">${mark}${escape(b.text)}</div>`;
+}
+
 /** How long the filmed app is on screen: until the end card, if the film has one, covers it. */
 export const footageSeconds = (spec) =>
     spec.end ? Math.min(spec.end.at + 0.75, spec.length) : spec.length;
@@ -58,10 +66,17 @@ export function html(spec) {
                 `<div id="ring${i}" class="ring" style="left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px"></div>`,
         )
         .join("");
+    const badges = (spec.badges || []).map((b, i) => ({ ...b, html: badge(b, i) }));
+    const badgesIn = (world) => badges.filter((b) => !!b.world === world).map((b) => b.html).join(""); // prettier-ignore
+    const extra = [
+        spec.end?.button && `<div id="button">${escape(spec.end.button)}</div>`,
+        spec.end?.address && `<div id="address">${escape(spec.end.address)}</div>`,
+    ];
+    const credit = spec.end?.credit ? `<div id="credit">${escape(spec.end.credit)}</div>` : "";
     const endCard = spec.end
         ? `<div id="end" class="clip" data-start="${spec.end.at}" data-duration="${round(spec.length - spec.end.at)}" data-track-index="2">
 <div id="endbg"></div>
-<div id="endin"><div id="lock"><img src="assets/genos-logo.png" alt=""><span>Genos</span></div><div id="line">${escape(spec.end.line)}</div></div>
+<div id="endin"><div id="lock"><img src="assets/genos-logo.png" alt=""><span>Genos</span></div><div id="line">${escape(spec.end.line)}</div>${extra.filter(Boolean).join("")}</div>${credit}
 </div>`
         : "";
     return `<!doctype html>
@@ -77,9 +92,10 @@ ${css}${spec.css ?? ""}</style>
 <div id="root" data-composition-id="main" data-start="0" data-duration="${spec.length}" data-width="1920" data-height="1080">
 <div id="stage"><div id="tilt"><div id="world" style="width:${width}px;height:${height}px" data-layout-allow-overflow>
 <video id="ui" class="clip" src="assets/ui.mp4" muted playsinline data-start="0" data-duration="${footageSeconds(spec)}" data-track-index="0"></video>
-${marks}${rings}<div id="ripple"></div>
+${marks}${rings}${badgesIn(true)}<div id="ripple"></div>
 <svg id="cursor" viewBox="0 0 24 24"><path d="M3 2l17 9.6-7.6 1.9L8.6 21z" fill="#14101f" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg>
 </div></div></div>
+${badgesIn(false)}
 ${captions}
 ${endCard}
 </div>
@@ -100,6 +116,7 @@ export function compose(dir, spec, frontendDir) {
     copy(path.join(root, "film/kit.js"), "kit.js");
     // The product's own logo and typeface, from the frontend that was filmed.
     copy(path.join(frontendDir, "public/genos-logo.png"), "genos-logo.png");
+    copy(path.join(frontendDir, "public/ai-apps/claude-192.png"), "claude.png");
     copy(
         path.join(
             frontendDir,

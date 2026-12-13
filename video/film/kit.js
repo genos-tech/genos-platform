@@ -35,6 +35,12 @@
             const p = t < m.out ? io((t - m.in) / 0.5) : 1 - io((t - m.out) / 0.35);
             $(`mark${i}`).style.transform = `scaleX(${p})`;
         });
+        (S.badges || []).forEach((b, i) => {
+            const on = io((t - b.in) / 0.35),
+                off = io((t - b.out) / 0.25);
+            $(`badge${i}`).style.opacity = Math.max(0, on - off);
+            $(`badge${i}`).style.transform = `scale(${(b.world ? 0.3 : 1) * (0.8 + 0.2 * on)})`;
+        });
         (S.rings || []).forEach((r, i) => {
             const on = io((t - r.in) / 0.4),
                 off = io((t - r.out) / 0.3);
@@ -108,6 +114,16 @@
             { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" },
             at + 0.35,
         );
+        // What to do next stands a beat later.
+        ["button", "address", "credit"].forEach((id, i) => {
+            if (S.end[id])
+                tl.fromTo(
+                    `#${id}`,
+                    { y: 20, opacity: 0 },
+                    { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" },
+                    at + 1 + i * 0.12,
+                );
+        });
     }
     window.__timelines = window.__timelines || {};
     window.__timelines.main = tl;

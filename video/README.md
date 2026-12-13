@@ -188,6 +188,37 @@ film keeps the order in which things happened.
 production a job fills the search index every few minutes, here nothing does. Filling it is free,
 `stack/embed.mjs` stands in for the paid embedding service.
 
+## The hero film
+
+`hero/film.mjs` cuts 60 seconds from the takes of six scenes, each with its own timing, on the 2 s
+beat of the music (120 a minute). Films nothing and uses no AI:
+
+```bash
+npm run hero -- ~/inspired.mp3                 # about 8 minutes
+npm run hero -- ~/inspired.mp3 --only slips    # one part again, then join
+npm run hero -- ~/inspired.mp3 --join-only     # sound, web copies and sheet again
+```
+
+It needs the takes of `claude-records`, `who-wrote-what`, `next-session`, `line-map`, `asks-first`
+and `claude-catchup` in `.work/<port base>/`: film those scenes first (three use Claude, one a Genos
+AI question), or copy kept takes there. `--order` with the six part names cuts another order into a
+folder of its own. Result, in `out/hero/`:
+
+| File                     | What it is                                                |
+| ------------------------ | --------------------------------------------------------- |
+| `hero-1080p60.mp4`       | The film with music and soft clicks, -16 LUFS             |
+| `hero-web.mp4`           | The same, 1080p30 and lighter, to play on a click         |
+| `hero-loop.mp4`          | 16 s for the top of the home page: muted, under 3 MB      |
+| `hero-poster.png`        | The still of the film; `hero-loop-poster.png` of the loop |
+| `hero-contact-sheet.png` | A still every second                                      |
+
+The music is not in the repo. "Inspired" by Kevin MacLeod is CC BY 4.0: the end card credits it, and
+the credit must also stand under the film and in a YouTube text:
+`Music: "Inspired" Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/`
+
+`badges` in a scene's film name a window (Claude or Genos, with its mark), so that the picture says
+who did what without a sentence.
+
 ## Cut a screen recording
 
 For an app that cannot be filmed here, such as claude.ai, a person records the screen and a scene
