@@ -117,6 +117,19 @@ use the same easing). The look (cursor, caption style, end card) is shared: `fil
 
 Film in time order. To click: `hold` the still, click, wait, then `hold` at the click's time.
 
+**How-to clips** (`scenes/howto-*`, the /docs pages) use `lib/howto.mjs`: a `director` whose
+`click`, `look`, `point`, `step` and `tag` act on the app and note at once where the cursor, camera
+and words go, so `film` is just `howto`. They carry numbered step pills and no end card: a how-to
+ends on its result. Shared data setups are in `film-set/`:
+
+- `film-set/search.py` indexes the demo so that the search under the ask box finds it. The stack
+  holds no AI key, so the vectors are placeholders and matches come from keywords. A scene that
+  needs it sets `process.env.COMPOSE_PROFILES = "search"` to start OpenSearch.
+- `film-set/skills.py` gives the visitor three skills for the `/` menu.
+
+`howto-share` signs in as a second company: film it on a fresh stack (`npm run stack:down` first),
+or that company's inbox still holds the earlier takes.
+
 **Limit:** the app's own animations run on the real clock, while a frame takes a variable time to
 photograph. So do not film a menu opening or a transition frame by frame: `hold` before and after it
 with a `fade`.
