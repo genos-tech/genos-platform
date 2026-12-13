@@ -9,6 +9,7 @@
         "setup": "npm ci && playwright-core install chromium",
         "clip": "node clip.mjs",
         "session": "node session.mjs",
+        "recording": "node recording.mjs",
         "stack:down": "node clip.mjs --down",
         "test": "node --test lib/*.test.mjs terminal/*.test.mjs"
     },
