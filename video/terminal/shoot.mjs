@@ -16,7 +16,7 @@ import { sleep } from "./session.mjs";
 const PASSWORD = "film-demo-visitor";
 
 /** Types the plugin's two commands and signs in, as the Quick start page says. */
-export async function connect(ctx, claude, { onConsent } = {}) {
+export async function connect(ctx, claude, { onConsent, again = false, folders = ctx.set } = {}) {
     const { page } = ctx;
     claude.mark("start");
     await claude.type("/plugin marketplace add genos-tech/genos-claude-plugin", 30);
@@ -49,7 +49,7 @@ export async function connect(ctx, claude, { onConsent } = {}) {
     claude.press("enter");
     await claude.waitFor(/Waiting for you to sign in/);
     claude.mark("waiting");
-    await page.goto(await openedUrl(ctx.set));
+    await page.goto(await openedUrl(folders));
     const allow = page.getByRole("button", { name: /^allow$/i });
     await allow.waitFor();
     await page.waitForTimeout(900);
@@ -58,10 +58,13 @@ export async function connect(ctx, claude, { onConsent } = {}) {
     await allow.click();
     // The app may ask for the password again; the film says so in the docs, not in the clip.
     const password = page.getByRole("dialog").locator('input[type="password"]');
-    await password.waitFor();
-    claude.mark("password");
-    await password.fill(PASSWORD);
-    await page.getByRole("button", { name: "Continue" }).click();
+    // A second connection, soon after a sign-in, may not ask again.
+    const asked = await password.waitFor({ timeout: again ? 15_000 : 30_000 }).then(() => true, () => again ? false : Promise.reject(new Error("No password step"))); // prettier-ignore
+    if (asked) {
+        claude.mark("password");
+        await password.fill(PASSWORD);
+        await page.getByRole("button", { name: "Continue" }).click();
+    }
     claude.mark("confirmed");
     await claude.waitFor(/Authentication successful|Connected to|connected/i, 40);
     claude.mark("connected");

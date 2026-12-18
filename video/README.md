@@ -193,6 +193,12 @@ film keeps the order in which things happened.
 production a job fills the search index every few minutes, here nothing does. Filling it is free,
 `stack/embed.mjs` stands in for the paid embedding service.
 
+Two Claude Code windows on one connection are **one** session to Genos (Claude Code sends no
+session id), so the task chip shows one mark. For two marks, `otherConnection` signs the same demo
+visitor in a second time, off camera and without AI, and gives `newSession` that token: see
+`scenes/two-agents` (two sessions each write a note on one task; the row shows two marks, the
+comments show both notes). The same visitor's own sessions show from reads and writes.
+
 ## The hero film
 
 `hero/film.mjs` cuts 70 seconds, Claude with Genos, from the takes of six scenes, each with its own

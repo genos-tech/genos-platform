@@ -1,12 +1,13 @@
 // A second Claude Code session in one take: a new session that knows nothing of the first, or a
 // teammate's. Both run on the take's clock, so the film can cut from one to the other.
-import { genosToken, signedInClaude } from "./claude.mjs";
+import { cleanClaude, genosToken, set, signedInClaude } from "./claude.mjs";
+import { connect } from "./shoot.mjs";
 
 /** Ends `claude` and starts a new session; with a teammate's `token` it is their Claude. */
-export async function newSession(ctx, claude, token = genosToken(ctx.set, ctx.cfg.api)) {
+export async function newSession(ctx, claude, token = genosToken(ctx.set, ctx.cfg.api), options = {}) {
     claude.close();
     claude.close = () => {};
-    return signedInClaude(ctx.set, { ...claude.size, clock: ctx.clock, token });
+    return signedInClaude(ctx.set, { ...claude.size, clock: ctx.clock, token, ...options });
 }
 
 /** Writes the second session behind the first one, as if one terminal had shown both. */
@@ -61,4 +62,29 @@ export function onTerminal({ lines, terminal: { cols, rows } }, text, [x, y, sca
     const left = side + screen[row].indexOf(text) * letter - (cols * letter + 2 * side) / 2;
     const above = top + row * line - (top + rows * line + bottom) / 2;
     return [x + left * scale, y + above * scale, text.length * letter * scale, line * scale];
+}
+
+/**
+ * A second connection of the same demo visitor to Genos, signed in through the approval page as
+ * Claude Code does, off camera and without AI. Two sessions of one connection are one session to
+ * Genos (Claude Code sends no session id), so a second window needs a connection of its own.
+ * Returns its token for `newSession`.
+ */
+export async function otherConnection(ctx, claude) {
+    const other = set(ctx.cfg.api);
+    const clean = cleanClaude(other, { ...claude.size, clock: ctx.clock });
+    try {
+        await clean.quiet(2000, 20);
+        await connect(ctx, clean, { again: true, folders: other });
+        return genosToken(other, ctx.cfg.api);
+    } finally {
+        clean.close();
+        // Claude Code may still write to its home as it ends.
+        await new Promise((r) => setTimeout(r, 2000));
+        try {
+            other.remove();
+        } catch {
+            /* a temporary folder: the system clears it */
+        }
+    }
 }
