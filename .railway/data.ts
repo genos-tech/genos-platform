@@ -22,8 +22,8 @@ export default defineRailway(() => {
   // The same settings on all three volumes.
   const disk = { region, sizeMB: 5000, allowOnlineResize: true, alerts: { usage: { "80": {}, "95": {}, "100": {} } } };
 
-  // Volume `postgres-volume`. The image is the one Railway's Postgres template uses; the plan only
-  // confirms "Postgres 18", not the exact image.
+  // Volume `postgres-volume`. The image name was read from production on 2026-12-23 (`railway status`);
+  // the plan only confirms "Postgres 18", so a later change of image is not reported.
   const postgres = database("Postgres", "postgres", {
     image: "ghcr.io/railwayapp-templates/postgres-ssl:18",
     output: "DATABASE_URL",
@@ -34,9 +34,10 @@ export default defineRailway(() => {
   postgres.deploy = { ...postgres.deploy, limitOverride: { containers: { cpu: 1, memoryBytes: 1000000000 } } };
   postgres.networking = { privateNetworkEndpoint: "postgres" };
 
-  // Volume `redis-volume`, no backups. The plan only confirms "Redis 8", not the exact image.
+  // Volume `redis-volume`, no backups. The image name was read from production on 2026-12-23; the plan
+  // only confirms "Redis 8", so a later change of image is not reported.
   const redis = database("Redis", "redis", {
-    image: "redis:8.2",
+    image: "redis:8.2.9",
     output: "REDIS_URL",
     defaultMountPath: "/data",
     region,
