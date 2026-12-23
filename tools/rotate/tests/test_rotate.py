@@ -59,6 +59,12 @@ class PlanTests(RotateTest):
                     if names is not None:
                         self.assertIn(name, names, f"{name} on {service}")
 
+    def test_a_variable_written_as_a_reference_counts_as_declared(self):
+        self.assertIn("PG_PASSWORD", cli.declared(COLLAB))
+        # A reference holds `}`: the names after it must still be read.
+        names = cli.declared(API)
+        self.assertLessEqual({"ALLOWED_HOSTS", "DATABASE_URL", "WEBPUSH_VAPID_PUBLIC_KEY"}, names)
+
     def test_the_token_switch_names_are_declared_before_they_are_set(self):
         for name in ("JWT_PUBLIC_KEY", "JWT_PRIVATE_KEY", "JWT_SIGNING_ALGORITHM", "JWT_ACCEPT_HS256",
                      "JWT_KEY_ID", "JWT_EXTRA_PUBLIC_KEYS", "DJANGO_SECRET_KEY_FALLBACKS",

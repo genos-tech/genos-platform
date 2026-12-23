@@ -14,8 +14,10 @@ them on the services. The cron services are the sibling file in genos-api
   services it declares and cannot delete anything else. Keep that line.
 - It copies each service's **domain, replicas, resource limits and volume mount**
   from the live state. Omitting a domain would remove it.
-- Variables are all `preserve()`: existing values are kept and no secret is in
-  source. Rotating a secret is done with [`tools/rotate`](../tools/rotate/README.md). A variable you **add** to
+- A variable that is a reference in Railway is written as the same text,
+  `"${{backend-django.RAILWAY_PUBLIC_DOMAIN}}"` (MIP-3450), so `plan` shows a change if either side
+  moves. Every plain or sealed value is `preserve()`: the existing value is kept and no secret is in
+  source. `tools/railway-env-allowlist` fails on a secret that is neither. Rotating a secret is done with [`tools/rotate`](../tools/rotate/README.md). A variable you **add** to
   one of these services must also be listed here, or `plan` refuses.
 - Builders are what production uses (MIP-2635): a **Dockerfile** for the api,
   sockets and collab (bases pinned by digest in each repo) and **NIXPACKS** for
@@ -24,12 +26,12 @@ them on the services. The cron services are the sibling file in genos-api
 ## The first apply: read this before running it
 
 ```bash
-cd .railway && npm ci --ignore-scripts && cd ..     # pinned SDK, railway@3.16.0
+cd .railway && npm ci --ignore-scripts && cd ..     # pinned SDK, see package.json
 railway config plan                                  # read-only
 ```
 
 **"requires Railway CLI 5.42.1 or newer" with a new CLI** is not about the
-version. The SDK (3.16.0, and still 3.19.1) runs `$_ --version`, and under a
+version. The SDK (still in 3.26.0) runs `$_ --version`, and under a
 wrapper such as `timeout` that is the wrapper. `cli-path.mjs`, imported first by
 `railway.ts`, drops such a `$_` so the SDK uses `railway` from `PATH` (MIP-2503).
 Run it from the repo root: inside `.railway/` the CLI loads the SDK before
@@ -53,20 +55,19 @@ Run `node tools/railway-plan-guard/check.mjs` before any apply: it fails on any 
 (["DAILY","WEEKLY"] -> null)`: an apply would have switched off the uploads
 volume's backups (turned on in MIP-1976).
 
-The SDK has no option for them: `volumeMounts` with a `volume()` node copies only
-the volume, the path and the volume config (3.16.0 and 3.20.3), although its graph
-type has `backupSchedules`. `railway.ts` therefore sets the field on the built
-`backend-django` node. Keep that line, and after any SDK upgrade plan again.
-A schedule changed in the dashboard must be copied here, or the next apply undoes it.
+The mount in `railway.ts` therefore names them, with Railway's documented option
+(MIP-3450): `{ ...backendDjangoVolume, backupSchedules: ["DAILY", "WEEKLY"] }`. Keep it.
+Railway's docs say that leaving it out keeps the existing schedules, but a plan without it
+(SDK 3.26.0, CLI 5.71.0, 2026-12-23) still showed `(["DAILY","WEEKLY"] → null)` and "0 to destroy".
+A schedule changed in the dashboard must be copied here.
 
 ```bash
 node tools/railway-plan-guard/check.mjs   # read-only; exit 1 = do not apply
 ```
 
 It fails on any delete or backup change. CI cannot plan (no Railway login), so its
-test only checks that the line is still in `railway.ts`. To raise with Railway: add
-a `backupSchedules` option to the `volume()` mount, and count a removed backup
-schedule as destructive in `plan`.
+test only checks that the option is still in `railway.ts`. To raise with Railway: count
+a removed backup schedule as destructive in `plan`.
 
 ## Never apply a trimmed copy of this file
 
@@ -79,7 +80,7 @@ by `railway.toml`. **Now it is not**: a django-only copy planned
 
 ## Adding a fifth web service
 
-Add it to `railway.ts` with `preserve()` for every variable and plan. A service
+Add it to `railway.ts` with a reference or `preserve()` for every variable, and plan. A service
 created after 2026-08-28 cannot use Config as Code at all, so IaC is the only route.
 If an existing service must be moved off a `railway.toml`, cut it over first
 (`railway config migrate cutover --service X --yes`; undo with `migrate undo --yes`),

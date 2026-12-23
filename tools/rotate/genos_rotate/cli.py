@@ -253,8 +253,9 @@ def settings(args, cat: dict) -> dict:
 def declared(service: str) -> set[str] | None:
     """Variables `.railway/railway.ts` declares for a web service; None when it is not its file."""
     text = (REPO / ".railway/railway.ts").read_text(encoding="utf-8")
-    found = re.search(rf'service\("{re.escape(service)}",[\s\S]*?\n\s*env:\s*\{{([^}}]*)\}}', text)
-    return set(re.findall(r"([A-Z][A-Z0-9_]*):\s*preserve\(\)", found.group(1))) if found else None
+    found = re.search(rf'service\("{re.escape(service)}",[\s\S]*?\n\s*env:\s*\{{((?:"[^"\n]*"|[^"}}])*)\}}', text)
+    # preserve() or a "${{service.NAME}}" reference (which holds a `}`, hence the quoted part above).
+    return set(re.findall(r'([A-Z][A-Z0-9_]*):\s*(?:preserve\(\)|"[^"\n]*")', found.group(1))) if found else None
 
 
 def check_declared(ctx: Context, rounds: list[Round]) -> str:

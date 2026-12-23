@@ -22,14 +22,29 @@ export const SECRET_NAME = /(SECRET|PASSWORD|TOKEN|PRIVATE_KEY|API_KEY|ENCRYPTIO
 const SWITCHES = new Set(["JWT_SIGNING_ALGORITHM", "PASSWORD_BREACH_CHECK"]);
 export const isSecret = (name) => !name.startsWith("VITE_") && !name.endsWith("_PUBLIC_KEY") && !SWITCHES.has(name) && SECRET_NAME.test(name);
 
-// service name -> variable names declared in railway.ts
-export function declaredEnv(source) {
+// service name -> { variable name: how it is written in railway.ts }. A value is `preserve()` or a
+// quoted string; the body may hold `}` inside a string, because a reference is "${{service.NAME}}".
+export function declaredValues(source) {
     const out = {};
-    const re = /service\("([\w-]+)",[\s\S]*?\n\s*env:\s*\{([^}]*)\}/g;
+    const re = /service\("([\w-]+)",[\s\S]*?\n\s*env:\s*\{((?:"[^"\n]*"|[^"}])*)\}/g;
     for (const m of source.matchAll(re)) {
-        out[m[1]] = [...m[2].matchAll(/([A-Z][A-Z0-9_]*):\s*preserve\(\)/g)].map((x) => x[1]);
+        out[m[1]] = Object.fromEntries([...m[2].matchAll(/([A-Z][A-Z0-9_]*):\s*("[^"\n]*"|[^,\n]+)/g)].map((x) => [x[1], x[2].trim()]));
     }
     return out;
+}
+
+// service name -> variable names declared in railway.ts, whatever their value is
+export const declaredEnv = (source) => Object.fromEntries(Object.entries(declaredValues(source)).map(([svc, env]) => [svc, Object.keys(env)]));
+
+const ONE_REFERENCE = /^"\$\{\{(?:[\w -]+\.)?[A-Za-z_]\w*\}\}"$/;
+
+// A secret is kept with preserve() or is exactly one reference: any other text could be the secret itself.
+export function literalSecrets(values) {
+    const bad = [];
+    for (const [svc, env] of Object.entries(values)) {
+        for (const [n, v] of Object.entries(env)) if (isSecret(n) && v !== "preserve()" && !ONE_REFERENCE.test(v)) bad.push(`${svc}: ${n} must be preserve() or one reference, never a value`);
+    }
+    return bad;
 }
 
 export function violations(declared, allowlist) {
@@ -70,7 +85,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const reposDir = ri >= 0 ? resolve(args.splice(ri, 2)[1]) : null;
     const file = args[0] ?? join(here, "../../.railway/railway.ts");
     const allowlist = JSON.parse(readFileSync(join(here, "allowlist.json"), "utf8"));
-    const problems = [...violations(declaredEnv(readFileSync(file, "utf8")), allowlist), ...(reposDir ? readersMissing(allowlist, reposDir) : [])];
+    const source = readFileSync(file, "utf8");
+    const problems = [...violations(declaredEnv(source), allowlist), ...literalSecrets(declaredValues(source)), ...(reposDir ? readersMissing(allowlist, reposDir) : [])];
     if (problems.length) {
         console.error(problems.join("\n"));
         process.exit(1);

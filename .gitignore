@@ -37,6 +37,8 @@ tools/uptime-dispatch/.wrangler/
 # Terraform
 *.tfstate
 *.tfstate.backup
+*.tfstate.*
+*.tfplan
 *.tfstate.lock.info
 *.terraform/
 *state.json
