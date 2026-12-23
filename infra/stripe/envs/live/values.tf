@@ -45,7 +45,6 @@ locals {
     pack_100_jpy   = { id = "price_1U03nxFU6pkueo5HUtP5EP6e", product = "credit_packs", currency = "jpy", unit_amount = 4500, nickname = "100 AI Credits JPY" }
     pack_10_usd    = { id = "price_1U03pNFU6pkueo5HNbpKINxC", product = "credit_packs", currency = "usd", unit_amount = 500, nickname = "10 AI Credits USD" }
     pack_50_usd    = { id = "price_1U03p8FU6pkueo5H2FSk9w5E", product = "credit_packs", currency = "usd", unit_amount = 2000, nickname = "50 AI Credits USD" }
-    pack_100_usd   = { id = "price_1U03osFU6pkueo5Hwhec6nwK", product = "credit_packs", currency = "usd", unit_amount = 3000, nickname = "100 AI Credits USD" }
   }
 
   portal = {
