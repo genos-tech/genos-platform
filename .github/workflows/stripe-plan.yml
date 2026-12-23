@@ -1,0 +1,61 @@
+name: stripe-plan
+
+# MIP-3456: `terraform plan` of infra/stripe for test and live.
+# NEVER add an apply here: every apply needs Ken's go.
+# No schedule trigger: a Claude scheduled task starts the daily run (workflow_dispatch).
+# This repository is public, and so is this log. Setup and results: tools/stripe-plan-guard/README.md.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["infra/stripe/**", "tools/stripe-plan-guard/**", ".github/workflows/stripe-plan.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stripe-plan-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    # A fork must never reach the keys (GitHub does not pass it secrets either).
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # Google login without a stored key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node --test tools/stripe-plan-guard/ci.test.mjs
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      # Skipped until the variables exist. A failure is reported by the last step.
+      - id: google
+        if: vars.GCP_STRIPE_PLAN_WIF_PROVIDER != '' && vars.GCP_STRIPE_PLAN_SERVICE_ACCOUNT != ''
+        continue-on-error: true
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_STRIPE_PLAN_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_STRIPE_PLAN_SERVICE_ACCOUNT }}
+      # No step but this one sees the Stripe keys.
+      - name: Plan (read-only)
+        env:
+          STRIPE_PLAN_KEY_TEST: ${{ secrets.STRIPE_PLAN_KEY_TEST }}
+          STRIPE_PLAN_KEY_LIVE: ${{ secrets.STRIPE_PLAN_KEY_LIVE }}
+          GCP_STRIPE_PLAN_WIF_PROVIDER: ${{ vars.GCP_STRIPE_PLAN_WIF_PROVIDER }}
+          GCP_STRIPE_PLAN_SERVICE_ACCOUNT: ${{ vars.GCP_STRIPE_PLAN_SERVICE_ACCOUNT }}
+          GOOGLE_LOGIN: ${{ steps.google.outcome }}
+        run: node tools/stripe-plan-guard/ci.mjs
