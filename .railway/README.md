@@ -2,13 +2,13 @@
 
 `railway.ts` is applied. `data.ts` (databases and OpenSearch) is [plan only](#datats-postgres-redis-and-opensearch-plan-only-mip-3451).
 
-Railway deprecated Config as Code: existing `railway.toml` files **stop being
-read on 2026-12-01**. For `backend-django`, `backend-flask`, `backend-collab`
-and `frontend`, what Railway *stores* is only the default (Railpack, no
-commands, no healthcheck); the real build, start command, healthcheck and
-restart policy exist only in each repo's `railway.toml`. `railway.ts` stores
-them on the services. The cron services are the sibling file in genos-api
-(`.railway/railway.ts`, partial `crons`, MIP-857).
+Railway deprecated Config as Code: `railway.toml` and `railway.json` files
+[stop being read on 2027-01-01](https://docs.railway.com/infrastructure-as-code).
+No web service uses one: `railway.ts` stores the build, start command and
+healthcheck on the services, and the four `railway.toml` files were removed
+from genos-api, genos-sockets, genos-collab and genos-frontend on 2026-12-06
+(MIP-2714). Do not add one back. The cron services are the sibling file in
+genos-api (`.railway/railway.ts`, partial `crons`, MIP-857).
 
 ## What this file owns
 
@@ -73,8 +73,8 @@ A schedule changed in the dashboard must be copied here.
 node tools/railway-plan-guard/check.mjs   # read-only; exit 1 = do not apply
 ```
 
-It fails on any delete or backup change. CI cannot plan (no Railway login), so its
-test only checks that the option is still in `railway.ts`. To raise with Railway: count
+It fails on any delete or backup change. CI runs the same check on the plan of a pull
+request (see [below](#plan-on-pull-requests-mip-3452)). To raise with Railway: count
 a removed backup schedule as destructive in `plan`.
 
 ## Never apply a trimmed copy of this file
@@ -90,15 +90,6 @@ by `railway.toml`. **Now it is not**: a django-only copy planned
 
 Add it to `railway.ts` with a reference or `preserve()` for every variable, and plan. A service
 created after 2026-08-28 cannot use Config as Code at all, so IaC is the only route.
-If an existing service must be moved off a `railway.toml`, cut it over first
-(`railway config migrate cutover --service X --yes`; undo with `migrate undo --yes`),
-then plan and apply straight away, because until the apply Railway holds only default
-build settings for it. Do not paste `# comments` after commands into zsh.
-
-## After 2026-12-01
-
-Re-check that all four still deploy and pass their healthchecks, then delete the
-four `railway.toml` files (each in its own repo).
 
 ## `data.ts`: Postgres, Redis and OpenSearch, plan only (MIP-3451)
 
