@@ -1,0 +1,2 @@
+bucket = "genos-tfstate-stripe-test-496413"
+prefix = "stripe"

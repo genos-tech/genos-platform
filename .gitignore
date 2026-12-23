@@ -45,3 +45,5 @@ tools/uptime-dispatch/.wrangler/
 
 # Secrets
 secrets
+# Local backend overrides for trying Terraform without the shared state
+*_override.tf
