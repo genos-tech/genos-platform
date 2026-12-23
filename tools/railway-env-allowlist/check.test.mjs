@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { declaredEnv, violations, isSecret } from "./check.mjs";
+import { declaredEnv, declaredValues, literalSecrets, violations, isSecret } from "./check.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const allowlist = JSON.parse(readFileSync(join(here, "allowlist.json"), "utf8"));
@@ -29,4 +29,23 @@ test("public names are not secrets", () => {
     assert.equal(isSecret("VITE_POSTHOG_KEY"), false);
     assert.equal(isSecret("WEBPUSH_VAPID_PUBLIC_KEY"), false);
     assert.equal(isSecret("JWT_SECRET_KEY"), true);
+});
+
+const sample = (env) => `  const a = service("a", {\n    env: { ${env} },\n  });\n  const b = service("b", {\n    env: { LAST_KEY: preserve() },\n  });`;
+
+test("a referenced variable is counted like a preserved one, and so is what follows it (MIP-3450)", () => {
+    const d = declaredEnv(sample('PG_PASSWORD: "${{Postgres.PGPASSWORD}}", URL: "https://${{b.HOST}}/api", RESEND_API_KEY: preserve()'));
+    assert.deepEqual(d, { a: ["PG_PASSWORD", "URL", "RESEND_API_KEY"], b: ["LAST_KEY"] });
+    assert.deepEqual(violations(d, {}), ["a: PG_PASSWORD is a secret not on the allowlist", "a: RESEND_API_KEY is a secret not on the allowlist"]);
+});
+
+test("every variable name written in railway.ts is seen", () => {
+    const written = [...source.matchAll(/\b([A-Z][A-Z0-9_]*): (?:preserve\(\)|"[^"\n]*\$\{\{)/g)].length;
+    assert.equal(Object.values(declaredEnv(source)).flat().length, written);
+});
+
+test("a secret's value is never written, alone or next to a reference", () => {
+    assert.deepEqual(literalSecrets(declaredValues(source)), []);
+    const bad = literalSecrets(declaredValues(sample('PG_PASSWORD: "hunter2", RESEND_API_KEY: "x${{b.KEY}}", OPS_TOKEN: "${{b.OPS_TOKEN}}"')));
+    assert.deepEqual(bad.map((l) => l.split(" ")[1]), ["PG_PASSWORD", "RESEND_API_KEY"]);
 });
