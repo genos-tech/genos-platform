@@ -2,7 +2,9 @@
 // MIP-3452: the plan shown on pull requests and by the daily drift run (.github/workflows/railway-plan.yml).
 // It only ever runs `railway config plan`.
 //
-//   node tools/railway-plan-guard/ci.mjs genos-platform=. genos-api=api-main
+//   node tools/railway-plan-guard/ci.mjs genos-platform=. genos-platform-data=.:.railway/data.ts genos-api=api-main
+//
+// A target is name=dir, or name=dir:file when the file is not .railway/railway.ts.
 //
 // The log of this job must hold no variable value, so nothing the CLI writes is passed through:
 // `--json` carries the whole live graph, and a failed plan's stderr quotes source lines. Only each
@@ -53,11 +55,18 @@ export function report(results) {
         .join("\n");
 }
 
-function plan(dir) {
+export function parseTarget(arg) {
+    const [name, where = ""] = arg.split("=");
+    const [dir, file = ".railway/railway.ts"] = where.split(":");
+    if (!name || !dir || !file) throw new Error(`bad target ${arg}: use name=dir or name=dir:file`);
+    return { name, dir, file };
+}
+
+function plan({ dir, file }) {
     return assess(
         spawnSync(
             "railway",
-            ["config", "plan", "--json", "--detailed-exit-code", "--file", ".railway/railway.ts"],
+            ["config", "plan", "--json", "--detailed-exit-code", "--file", file],
             { cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
         ),
     );
@@ -69,13 +78,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // On a developer's machine the CLI's own login is used instead.
     const noToken = inActions && !process.env.RAILWAY_TOKEN;
     const results = process.argv.slice(2).map((arg) => {
-        const [name, dir] = arg.split("=");
+        const target = parseTarget(arg);
+        const { name } = target;
         return noToken
             ? { name, state: "not-checked", lines: ["NOT CHECKED: this run has no RAILWAY_PLAN_TOKEN secret"] }
-            : { name, ...plan(dir) };
+            : { name, ...plan(target) };
     });
     // No targets must not pass.
-    if (!results.length) throw new Error("usage: ci.mjs name=dir [name=dir ...]");
+    if (!results.length) throw new Error("usage: ci.mjs name=dir[:file] ...");
     const text = report(results);
     console.log(text);
     if (inActions) {

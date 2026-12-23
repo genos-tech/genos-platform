@@ -6,7 +6,7 @@
 // the file that reads each one. Adding a secret to a service in railway.ts
 // therefore needs a reviewed line in allowlist.json.
 //
-// Usage: node check.mjs [path/to/railway.ts]
+// Usage: node check.mjs [path/to/railway.ts]   default: railway.ts and data.ts
 //        node check.mjs --repos <dir>   also grep sibling checkouts
 //                                       (<dir>/genos-api, genos-sockets, ...)
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
@@ -66,7 +66,7 @@ function walk(dir, files = []) {
     return files;
 }
 
-const REPO_OF = { "backend-django": "genos-api", "backend-flask": "genos-sockets", "backend-collab": "genos-collab", frontend: "genos-frontend" };
+const REPO_OF = { "backend-django": "genos-api", "backend-flask": "genos-sockets", "backend-collab": "genos-collab", frontend: "genos-frontend", opensearch: "genos-platform" };
 
 export function readersMissing(allowlist, reposDir) {
     const bad = [];
@@ -83,10 +83,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const args = process.argv.slice(2);
     const ri = args.indexOf("--repos");
     const reposDir = ri >= 0 ? resolve(args.splice(ri, 2)[1]) : null;
-    const file = args[0] ?? join(here, "../../.railway/railway.ts");
+    const files = args[0] ? [args[0]] : ["railway.ts", "data.ts"].map((f) => join(here, "../../.railway", f));
     const allowlist = JSON.parse(readFileSync(join(here, "allowlist.json"), "utf8"));
-    const source = readFileSync(file, "utf8");
-    const problems = [...violations(declaredEnv(source), allowlist), ...literalSecrets(declaredValues(source)), ...(reposDir ? readersMissing(allowlist, reposDir) : [])];
+    const sources = files.map((f) => readFileSync(f, "utf8"));
+    const problems = [...sources.flatMap((s) => [...violations(declaredEnv(s), allowlist), ...literalSecrets(declaredValues(s))]), ...(reposDir ? readersMissing(allowlist, reposDir) : [])];
     if (problems.length) {
         console.error(problems.join("\n"));
         process.exit(1);

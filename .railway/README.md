@@ -1,5 +1,7 @@
 # `.railway/`: the four web services, as code (MIP-862)
 
+`railway.ts` is applied. `data.ts` (databases and OpenSearch) is [plan only](#datats-postgres-redis-and-opensearch-plan-only-mip-3451).
+
 Railway deprecated Config as Code: existing `railway.toml` files **stop being
 read on 2026-12-01**. For `backend-django`, `backend-flask`, `backend-collab`
 and `frontend`, what Railway *stores* is only the default (Railpack, no
@@ -92,9 +94,51 @@ build settings for it. Do not paste `# comments` after commands into zsh.
 Re-check that all four still deploy and pass their healthchecks, then delete the
 four `railway.toml` files (each in its own repo).
 
+## `data.ts`: Postgres, Redis and OpenSearch, plan only (MIP-3451)
+
+`data.ts` (partial `data`) describes the three services that hold data. **Never apply it.** It is
+there for a rebuild after a disaster, and so the daily run reports drift.
+
+```bash
+railway config plan --file .railway/data.ts      # repo root, Railway CLI 5.91.2 or newer
+```
+
+An older CLI fails with `Unknown field "volume"` (5.71.0 does). Update it with
+`npm install -g @railway/cli@5.91.2`.
+
+**Why never.** Tried on a scratch project on 2026-12-23 (CLI 5.71.0 and 5.91.2):
+
+| | the plan says |
+| --- | --- |
+| never applied, same as live | no difference |
+| never applied, a value differs | the difference |
+| never applied, a service left out | no difference: it owns nothing |
+| another partial applied again | the databases, volumes and backups did not change |
+| **applied once with a change**, then a service left out | **`Delete service`** |
+
+So one apply is enough to make a later omission dangerous. Two things stop it: `plan-only.mjs` makes
+the file fail for `apply` and for `plan --out`, and `tools/railway-plan-guard/check.mjs .railway/data.ts`
+always says no. If it was applied anyway, `railway config partials list` shows a partial `data`;
+`railway config partials release data` gives the ownership back and changes no resource. Ask Ken first.
+
+**What this plan does not see.** "No difference" does not cover these:
+
+- **The variables of Postgres and Redis**: neither listed here nor reported.
+- **The exact image of Postgres and Redis**: only the kind and the major version (`postgres:18` and
+  `postgres-ssl:18` count as the same).
+- **Where their volumes are mounted.**
+- A limit, start command, private address or backup schedule that `data.ts` **leaves out** for
+  Postgres or Redis. So keep every one written down. Redis has no backups (2026-12-23): one added in the
+  dashboard is not reported.
+
+For OpenSearch, the mount, the watch path, backups, and any variable added or removed are compared; a
+`preserve()`d variable's changed value is not.
+
+A setting changed on purpose in the dashboard must be copied into `data.ts`, or the daily run stays red.
+
 ## Plan on pull requests (MIP-3452)
 
-A pull request here that touches `.railway/` runs `railway-plan`: it plans this file and
-genos-api's `main` file, lists the changes, and is red on a delete or a backup change. It never
+A pull request here that touches `.railway/` runs `railway-plan`: it plans `railway.ts`,
+`data.ts` and genos-api's `main` file, lists the changes, and is red on a delete or a backup change. It never
 applies. genos-api pull requests get no plan. Details, the token and the daily run:
 [`tools/railway-plan-guard`](../tools/railway-plan-guard/README.md).

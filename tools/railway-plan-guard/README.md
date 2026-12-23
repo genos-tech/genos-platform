@@ -3,7 +3,8 @@
 - `check.mjs`: run before every apply (see [`.railway/README.md`](../../.railway/README.md)).
 - `ci.mjs`: what [`railway-plan.yml`](../../.github/workflows/railway-plan.yml) runs (MIP-3452).
 
-Neither one ever applies.
+Neither one ever applies. `check.mjs .railway/data.ts` always refuses: that file is
+[plan only](../../.railway/README.md).
 
 ## Results
 
@@ -17,6 +18,9 @@ never printed.
 | `destructive` | a delete, a backup change, or a change Railway marks destructive | **red** | **red** |
 | `failed` | no plan could be made | **red** | **red** |
 | `not-checked` | no token: nothing was planned | green with a warning | **red** |
+
+`genos-platform-data` is `.railway/data.ts` (the databases). Any change listed there means the live
+service and the file differ: fix the one that is wrong, never with an apply.
 
 A pull request also plans genos-api's `main`, so a destructive drift there turns it red too: the
 `RESULT` lines say which file. A branch behind `main` can show changes that are not its own.

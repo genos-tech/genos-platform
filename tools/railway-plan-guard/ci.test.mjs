@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { assess, exitCode, report } from "./ci.mjs";
+import { assess, exitCode, parseTarget, report } from "./ci.mjs";
 
 const run = (status, changes, extra = {}) => ({
     status,
@@ -70,4 +70,10 @@ test("in CI without the token it says NOT CHECKED and never reports clean", () =
         assert.match(out.stdout, /::warning title=Railway plan NOT CHECKED::/);
         assert.doesNotMatch(out.stdout, /clean/);
     }
+});
+
+test("a target may name another file than railway.ts", () => {
+    assert.deepEqual(parseTarget("a=api-main"), { name: "a", dir: "api-main", file: ".railway/railway.ts" });
+    assert.deepEqual(parseTarget("d=.:.railway/data.ts"), { name: "d", dir: ".", file: ".railway/data.ts" });
+    assert.throws(() => parseTarget("d"), /bad target/);
 });
