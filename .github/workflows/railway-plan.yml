@@ -1,6 +1,7 @@
 name: railway-plan
 
-# MIP-3452: `railway config plan` for this repo's .railway/railway.ts and genos-api's main one.
+# MIP-3452: `railway config plan` for this repo's .railway/railway.ts and
+# .railway/data.ts (the databases, plan only, MIP-3451), and genos-api's main railway.ts.
 # NEVER add an apply here, or Railway's "apply on merge" job: every apply needs Ken's go.
 # No schedule trigger: a Claude scheduled task starts the daily run (workflow_dispatch).
 # Token and results: tools/railway-plan-guard/README.md.
@@ -43,10 +44,10 @@ jobs:
         with:
           node-version: 24
       # No step before the last one sees the token.
-      - run: npm install -g @railway/cli@5.71.0
+      - run: npm install -g @railway/cli@5.91.2
       - run: npm ci --ignore-scripts --prefix .railway
       - run: npm ci --ignore-scripts --prefix api-main/.railway
       - name: Plan (read-only)
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_PLAN_TOKEN }}
-        run: node tools/railway-plan-guard/ci.mjs genos-platform=. genos-api=api-main
+        run: node tools/railway-plan-guard/ci.mjs genos-platform=. genos-platform-data=.:.railway/data.ts genos-api=api-main

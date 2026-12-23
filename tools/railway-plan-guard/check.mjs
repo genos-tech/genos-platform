@@ -4,7 +4,10 @@
 // would delete a resource or touch a backup schedule. It never applies anything.
 //
 //   node tools/railway-plan-guard/check.mjs            # from any directory, needs `railway link`
+//   node tools/railway-plan-guard/check.mjs .railway/data.ts   # always refused: plan only (MIP-3451)
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Reasons not to apply this plan (parsed `railway config plan --json`). Empty means none found. */
@@ -23,9 +26,18 @@ export function problems(plan) {
         .map((c) => c.summary);
 }
 
+/** A file that imports plan-only.mjs describes the databases: no plan of it is safe to apply. */
+export const isPlanOnly = (source) => /^import "\.\/plan-only\.mjs";$/m.test(source);
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-    const run = spawnSync("railway", ["config", "plan", "--json"], {
-        cwd: fileURLToPath(new URL("../..", import.meta.url)),
+    const root = fileURLToPath(new URL("../..", import.meta.url));
+    const file = resolve(root, process.argv[2] ?? ".railway/railway.ts");
+    if (isPlanOnly(readFileSync(file, "utf8"))) {
+        console.error("DO NOT APPLY:\n  - this file is plan only, it describes the databases (.railway/README.md)");
+        process.exit(1);
+    }
+    const run = spawnSync("railway", ["config", "plan", "--json", "--file", file], {
+        cwd: root,
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024,
     });

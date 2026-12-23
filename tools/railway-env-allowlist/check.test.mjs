@@ -49,3 +49,13 @@ test("a secret's value is never written, alone or next to a reference", () => {
     const bad = literalSecrets(declaredValues(sample('PG_PASSWORD: "hunter2", RESEND_API_KEY: "x${{b.KEY}}", OPS_TOKEN: "${{b.OPS_TOKEN}}"')));
     assert.deepEqual(bad.map((l) => l.split(" ")[1]), ["PG_PASSWORD", "RESEND_API_KEY"]);
 });
+
+test("data.ts writes no secret value and only secrets its code reads (MIP-3451)", () => {
+    const data = readFileSync(join(here, "../../.railway/data.ts"), "utf8");
+    assert.deepEqual(violations(declaredEnv(data), allowlist), []);
+    assert.deepEqual(literalSecrets(declaredValues(data)), []);
+    assert.ok(declaredEnv(data).opensearch.includes("OPENSEARCH_APP_PASSWORD"));
+    // Every variable, secret-looking or not, is preserve(): a TLS key's name is not in SECRET_NAME.
+    const env = data.match(/\n\s*env: \{([^}]*)\}/)[1];
+    assert.deepEqual(env.split(",").filter((v) => !/^\s*[\w."]+: preserve\(\)\s*$/.test(v)), []);
+});

@@ -37,5 +37,8 @@
         "COLLAB_INTERNAL_SECRET": "bodyReplace.js",
         "PG_PASSWORD": "orphanSweep.js"
     },
-    "frontend": {}
+    "frontend": {},
+    "opensearch": {
+        "OPENSEARCH_APP_PASSWORD": "docker/opensearch/entrypoint.sh"
+    }
 }

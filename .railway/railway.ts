@@ -12,8 +12,8 @@ import { defineRailway, github, preserve, project, service, volume } from "railw
 // and healthchecks.
 //
 // A NAMED PARTIAL, `web`: it owns only the four services it declares. The cron
-// services are the partial `crons` in genos-api `.railway/railway.ts`, and the
-// databases and OpenSearch are in neither. An unnamed whole-project file would
+// services are the partial `crons` in genos-api `.railway/railway.ts`. The
+// databases and OpenSearch are only described, in data.ts, which is never applied. An unnamed whole-project file would
 // delete every resource it omits.
 //
 // Variables (MIP-3450): one that is a reference in Railway is written as that reference
@@ -39,9 +39,9 @@ import { defineRailway, github, preserve, project, service, volume } from "railw
 // and take search down (about 96 s, measured once), even for a change to this file. Its watch path
 // is set on the service itself, outside this file: `watchPatterns: ["/docker/opensearch/**"]`
 // (set 2026-11-02 through the API, `serviceInstanceUpdate`; read it with `railway api`,
-// query `serviceInstance { watchPatterns }`). OpenSearch is in no IaC partial, because
+// query `serviceInstance { watchPatterns }`). OpenSearch is in no APPLIED partial, because
 // declaring it here would mean owning its volume and variables in a file where
-// omitting something deletes it. Patterns are anchored at the repo root.
+// omitting something deletes it. data.ts describes it and is never applied (MIP-3451). Patterns are anchored at the repo root.
 export const partial = "web";
 
 export default defineRailway(() => {
