@@ -27,6 +27,12 @@ object in `values.tf` has an `id`, so `imports.tf` imports it: with an empty sta
 the plan never creates. If a plan says `to add` and you did not add an entry
 without an `id` on purpose, stop.
 
+## Plan on pull requests
+
+A pull request that touches this folder shows the plan for test and live, and a destroy or replace
+makes it red: [`tools/stripe-plan-guard`](../../tools/stripe-plan-guard/README.md). That page also
+has the one-time setup.
+
 ## Run a plan
 
 Needs Terraform 1.11 or later (tried with 1.17.3) and, for the bucket, Google
