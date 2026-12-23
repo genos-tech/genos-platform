@@ -43,6 +43,6 @@ test("railway.ts still declares the uploads volume's backups", () => {
     const source = readFileSync(new URL("../../.railway/railway.ts", import.meta.url), "utf8");
     assert.match(
         source,
-        /^\s*backendDjango\.volumeAttachments!\["backend-django-volume"\]\.backupSchedules = \["DAILY", "WEEKLY"\];/m,
+        /^\s*volumeMounts: \{ "\/app\/backend_django\/uploads": \{ \.\.\.backendDjangoVolume, backupSchedules: \["DAILY", "WEEKLY"\] \} \},/m,
     );
 });
