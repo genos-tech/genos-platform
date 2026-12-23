@@ -3,19 +3,19 @@
 # creates. Once the objects are in the state these blocks do nothing.
 
 import {
-  for_each = { for k, v in local.products : k => v.id if v.id != null }
+  for_each = { for k, v in local.products : k => v.id if try(v.id, null) != null }
   to       = module.billing.stripe_product.this[each.key]
   id       = each.value
 }
 
 import {
-  for_each = { for k, v in local.prices : k => v.id if v.id != null }
+  for_each = { for k, v in local.prices : k => v.id if try(v.id, null) != null }
   to       = module.billing.stripe_price.this[each.key]
   id       = each.value
 }
 
 import {
-  for_each = local.portal == null ? [] : [for id in [local.portal.id] : id if id != null]
+  for_each = local.portal == null ? [] : [for id in [try(local.portal.id, null)] : id if id != null]
   to       = module.billing.stripe_billing_portal_configuration.default[0]
   id       = each.value
 }
