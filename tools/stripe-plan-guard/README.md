@@ -27,8 +27,8 @@ A green check on a pull request does not mean "no drift": read the `RESULT` line
 - Google: Workload Identity Federation (no stored key), as an account that can only read the two
   state buckets. So the plan runs with `-lock=false`; a plan made while someone applies can be stale.
 - Fork pull requests are skipped. No plan file or state is uploaded.
-- Anyone who can push a branch here can use the keys and the Google account, by editing the
-  workflow. They can only read.
+- The keys and the Google account can only read. Give write access to this repository with that
+  in mind.
 
 ## Setup (once)
 
