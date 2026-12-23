@@ -1,70 +1,115 @@
-# Stripe in Terraform (trial, test mode only)
+# Stripe in Terraform
 
-One product, one price, the customer portal configuration and one webhook
-endpoint, described with Stripe's official provider
+The plan products and prices (every currency, the legacy prices, the credit
+packs), the customer portal configuration, the webhook endpoint and tax
+registrations, with Stripe's official provider
 ([stripe/stripe](https://github.com/stripe/terraform-provider-stripe), pinned to
-0.4.0). The trial shows whether the provider can hold our setup. The full import
-is a later task. Setup by hand is still described in `SUBSCRIPTION_TIERS.md`
-section 8 (genos-docs).
+0.4.0). Manual setup is described in `SUBSCRIPTION_TIERS.md` section 8
+(genos-docs).
 
-**Never run `terraform apply` or `terraform destroy` here.** Only `import` and
-`plan`. There is no shared state yet, so an apply from a second checkout would work
-from its own, separate state. As a second safety, `imports.tf` ties every resource
-to its existing object: with an empty state the plan imports and never creates. If a
-plan ever says `to add`, stop. Applying starts only after the state backend exists,
-and each apply needs Ken's go.
+```text
+modules/billing/   the resources, the same for both modes
+envs/test/         test values (values.tf) and test state (backend.gcs.tfbackend)
+envs/live/         live values: empty placeholders until MIP-3455
+```
+
+`main.tf` and `imports.tf` are identical in both `envs` folders. Change both
+together.
+
+**State today: not in the bucket.** `genos-tfstate-stripe-test-496413` and
+`genos-tfstate-stripe-live-496413` do not exist yet. Test mode was checked with a
+local state that is not kept in the repo.
+
+**Never run `terraform apply` or `terraform destroy` without Ken's go.** Every
+object in `values.tf` has an `id`, so `imports.tf` imports it: with an empty state
+the plan never creates. If a plan says `to add` and you did not add an entry
+without an `id` on purpose, stop.
 
 ## Run a plan
 
-Needs Terraform 1.11 or later (tried with 1.17.3). The key must start with
-`sk_test_` or `rk_test_`; it is read from the environment and never written here.
+Needs Terraform 1.11 or later (tried with 1.17.3) and, for the bucket, Google
+credentials that can use it. The key is read from the environment and never
+written here. A key of the wrong mode fails the plan.
 
 ```bash
-cd infra/stripe
-export STRIPE_API_KEY=...   # the test key; load it without printing it
-umask 077
-mkdir -p ~/.local/state/genos-stripe
-terraform init -backend-config="path=$HOME/.local/state/genos-stripe/test.tfstate"
+cd infra/stripe/envs/test
+export STRIPE_API_KEY=...   # sk_test_ or rk_test_; load it without printing it
+terraform init -backend-config=backend.gcs.tfbackend
 terraform plan
 ```
 
-- **Empty state:** the plan must say `3 to import, 0 to add, 0 to change, 0 to destroy`.
-- **To fill the state without an apply**, import each object (this only reads Stripe):
+- **Empty state:** `19 to import, 0 to add, 0 to change, 0 to destroy`.
+- **After the objects are in the state:** `No changes`. The first apply of an
+  import-only plan puts them there; it changes nothing in Stripe, and it needs
+  Ken's go like any apply.
+- `terraform import` on the command line **does not work here**: it fails with
+  `Invalid index`, because the resources use `for_each` with postconditions. Use
+  the import blocks.
 
-  ```bash
-  terraform import stripe_product.core prod_UwoKAd2JK4qDBI
-  terraform import stripe_price.core_jpy price_1TwuiBFU6pkueo5HYVYXitlx
-  terraform import stripe_billing_portal_configuration.default bpc_1Tu4PnFU6pkueo5HDhvSRV11
-  ```
+### Without the bucket
 
-  After that the plan must say `No changes`.
-- **Webhook endpoint:** test mode has none (local work uses `stripe listen`), so it
-  is off by default. With one, pass `-var webhook_endpoint_id=we_...` and
-  `-var webhook_url=https://...` to every command.
+Make `backend_override.tf` in the env folder (git ignores `*_override.tf`), then
+`terraform init` without `-backend-config`:
 
-## What to know before changing anything
+```hcl
+terraform {
+  backend "local" {
+    path = "/a/private/folder/outside/the/repo/test.tfstate"
+  }
+}
+```
 
-- **A setting left out of the config is not checked.** Most attributes are
-  "optional and computed": without `schedule_at_period_end` in the file, the plan
-  says `No changes` whatever Stripe holds. Write out every setting we rely on.
-- **Portal settings this version cannot see:** `browser_binding`.
-- **A price amount cannot be edited.** Terraform plans a new price and removes the
-  old one; `prevent_destroy` stops that. Add a new price resource instead.
-- **Prices with several currencies are not tracked**
+## Change something
+
+- **A new price amount is a new price.** Add an entry under a new key and keep
+  the old one. Changing `unit_amount` or removing an entry makes the plan fail
+  (`prevent_destroy`). Deleting a whole `resource` block is **not** protected.
+- **A new object** goes in without an `id`; the plan then says `to add`.
+- **A webhook endpoint:** create it in the dashboard, then set `webhook` in
+  `values.tf`. One created by Terraform puts its signing secret in the state in
+  plain text. An imported one does not.
+
+## Not in code
+
+Not in the provider, or read-only there:
+
+- The account's tax settings (head office, default tax code and behaviour).
+- The portal setting `browser_binding` (off).
+- A product's default price. It shows in the state and is not managed.
+- A webhook endpoint's signing secret, and its status (the module only checks the
+  status).
+
+Set by hand and not managed here: API keys, the public business details and
+branding, payment methods, customer emails and failed-payment retries. Customers,
+subscriptions and invoices never go into Terraform.
+
+Objects in test mode that are left out on purpose:
+
+- Four `MIP-2254 repro ...` products and their USD prices (leftovers of a bug
+  reproduction).
+- A second `AI credit packs` product, `prod_V03fyAiDRURMMa`, with no price.
+
+## What the plan does not see
+
+- **A setting left out of the config, or set to null, is not checked.** Today in
+  test mode that is: the empty product fields (Core has no description, Pro has
+  **no tax code**, the credit pack product has none), unit label, statement
+  descriptor, URL, marketing features, price nicknames and lookup keys where
+  empty, and the portal's headline, default return URL, name and payment method
+  configuration.
+- **Objects made in the dashboard** that are not in `values.tf`.
+- **Prices with several currencies**
   ([issue 64](https://github.com/stripe/terraform-provider-stripe/issues/64)). Ours
   have one currency each; keep it that way.
+
+## Other traps
+
 - **List order counts**, such as the plans in the portal.
 - **A webhook endpoint deleted by hand makes the plan fail with a 404**
   ([issue 62](https://github.com/stripe/terraform-provider-stripe/issues/62)). Fix:
   `terraform state rm`, then create or import it again.
-- **A webhook created by Terraform puts its signing secret in the state in plain
-  text.** An imported one does not (Stripe returns it only at creation). So:
-  create webhooks in the dashboard, then import them.
-- **Webhook events:** `main.tf` lists the four from the runbook. The API also
-  handles `checkout.session.async_payment_succeeded`; compare with the live endpoint
-  before importing it.
-- **Tax:** registrations, tax rates and product tax codes have resources. The
-  account's tax settings (head office, default tax code and behaviour) do not and
-  stay in the dashboard.
+- **Tax registrations have never been planned** against a real one: test mode has
+  none. Each entry needs `id`, `country`, `country_options` and `active_from`.
+  Tax rates are not used and have no place in the module.
 
 State and plan files are ignored by git. Never commit them, and never a key.

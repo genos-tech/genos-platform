@@ -8,8 +8,4 @@ terraform {
       version = "0.4.0"
     }
   }
-
-  # Local state OUTSIDE the repo, until the shared encrypted backend is decided:
-  #   terraform init -backend-config="path=$HOME/.local/state/genos-stripe/test.tfstate"
-  backend "local" {}
 }
