@@ -16,9 +16,10 @@ envs/live/         live values: empty placeholders until MIP-3455
 `main.tf` and `imports.tf` are identical in both `envs` folders. Change both
 together.
 
-**State today: not in the bucket.** `genos-tfstate-stripe-test-496413` and
-`genos-tfstate-stripe-live-496413` do not exist yet. Test mode was checked with a
-local state that is not kept in the repo.
+**State today:** test mode is in `genos-tfstate-stripe-test-496413` (moved there on
+2026-12-23; the plan against it says `No changes`).
+`genos-tfstate-stripe-live-496413` exists and is empty: live values and the live
+state come with MIP-3455.
 
 **Never run `terraform apply` or `terraform destroy` without Ken's go.** Every
 object in `values.tf` has an `id`, so `imports.tf` imports it: with an empty state
