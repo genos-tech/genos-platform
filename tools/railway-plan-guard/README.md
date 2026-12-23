@@ -36,7 +36,7 @@ A pull request also plans genos-api's `main`, so a destructive drift there turns
 Railway lists [no read-only token](https://docs.railway.com/integrations/api): this one can also
 deploy to and change production. So:
 
-- it is stored only in genos-platform (private), never in genos-api (public);
+- it is stored only in genos-platform, never in genos-api;
 - it is a **repository** secret, because
   [environment secrets are public-repo only on GitHub Free](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments);
 - **anyone who can push a branch here can reach it**, by editing the workflow or the files it
@@ -52,4 +52,4 @@ A Claude scheduled task, not a cron trigger:
 gh workflow run railway-plan.yml -R genos-tech/genos-platform --ref main
 ```
 
-It takes about a minute of the private repo's included Actions minutes per run.
+It takes about a minute of GitHub Actions time per run.
