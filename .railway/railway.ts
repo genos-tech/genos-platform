@@ -26,8 +26,8 @@ import { defineRailway, github, preserve, project, service, volume } from "railw
 // `railway config apply` would delete it. JWT_PRIVATE_KEY is on backend-django only: nothing else
 // mints a session token.
 //
-// Domains, replicas and resource limits are copied from the live state, because
-// omitting a service's domain would remove it.
+// Domains, replicas and resource limits are copied from the live state. Leaving a
+// domain out does not remove it, and `plan` does not show it (.railway/README.md).
 //
 // Builders are what production really uses (MIP-2635): a Dockerfile for the api, sockets and
 // collab, each with its base image pinned by digest in that repo, and NIXPACKS for the frontend

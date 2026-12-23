@@ -15,7 +15,13 @@ them on the services. The cron services are the sibling file in genos-api
 - A **named partial** (`export const partial = "web"`): it owns only the four
   services it declares and cannot delete anything else. Keep that line.
 - It copies each service's **domain, replicas, resource limits and volume mount**
-  from the live state. Omitting a domain would remove it.
+  from the live state.
+- **Leaving a domain out does not remove it** (MIP-3458). `plan` compares no custom domains and
+  `apply` sends no removal, so a deleted `domains:` line shows as no change: remove a domain in the
+  dashboard, then delete its line. A listed domain that is not live fails the plan; add it in the
+  dashboard first. Read in the CLI's source, not tried with an apply
+  ([`diff_networking`](https://github.com/railwayapp/cli/blob/v5.91.2/src/iac/change_set.rs),
+  the version CI installs; 5.71.0 is the same).
 - A variable that is a reference in Railway is written as the same text,
   `"${{backend-django.RAILWAY_PUBLIC_DOMAIN}}"` (MIP-3450), so `plan` shows a change if either side
   moves. Every plain or sealed value is `preserve()`: the existing value is kept and no secret is in
