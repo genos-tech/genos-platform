@@ -3,7 +3,7 @@ name: stripe-plan
 # MIP-3456: `terraform plan` of infra/stripe for test and live.
 # NEVER add an apply here: every apply needs Ken's go.
 # No schedule trigger: a Claude scheduled task starts the daily run (workflow_dispatch).
-# This repository is public, and so is this log. Setup and results: tools/stripe-plan-guard/README.md.
+# Treat the log as public. Setup and results: tools/stripe-plan-guard/README.md.
 
 on:
   pull_request:

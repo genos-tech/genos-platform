@@ -8,8 +8,7 @@ Tests: `node --test tools/stripe-plan-guard/ci.test.mjs`.
 ## Results
 
 One `RESULT stripe-<mode>: <state>` line per mode, then one line per difference: the action, the
-resource address and the names of the differing attributes. **Never values**: this repository is
-public, and so are its logs.
+resource address and the names of the differing attributes. **Never values.**
 
 | state | meaning | pull request | manual / daily run |
 | --- | --- | --- | --- |

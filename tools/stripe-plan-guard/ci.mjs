@@ -4,7 +4,7 @@
 //
 //   node tools/stripe-plan-guard/ci.mjs
 //
-// genos-platform is PUBLIC, so this job's log is too. Nothing Terraform writes is passed through:
+// Treat the job's log as public. Nothing Terraform writes is passed through:
 // only resource addresses, actions, names of top-level attributes and fixed sentences are printed.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
