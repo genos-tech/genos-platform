@@ -97,7 +97,7 @@ resource "stripe_billing_portal_configuration" "default" {
 
       # A downgrade waits for the end of the paid period.
       schedule_at_period_end = {
-        conditions = [{ type = "decreasing_item_amount" }]
+        conditions = [for c in var.portal.downgrade_conditions : { type = c }]
       }
 
       # List order counts: keep the order Stripe returns.
@@ -148,8 +148,8 @@ resource "stripe_webhook_endpoint" "billing" {
   }
 }
 
-# Never planned against a real object yet: neither mode had one when written
-# (live was not read).
+# Never planned against a real object yet: neither mode has one (live read
+# 2026-12-23).
 resource "stripe_tax_registration" "this" {
   for_each = var.tax_registrations
 

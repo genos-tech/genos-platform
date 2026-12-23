@@ -10,16 +10,17 @@ registrations, with Stripe's official provider
 ```text
 modules/billing/   the resources, the same for both modes
 envs/test/         test values (values.tf) and test state (backend.gcs.tfbackend)
-envs/live/         live values: empty placeholders until MIP-3455
+envs/live/         live values (values.tf) and live state (backend.gcs.tfbackend)
 ```
 
 `main.tf` and `imports.tf` are identical in both `envs` folders. Change both
 together.
 
-**State today:** test mode is in `genos-tfstate-stripe-test-496413` (moved there on
-2026-12-23; the plan against it says `No changes`).
-`genos-tfstate-stripe-live-496413` exists and is empty: live values and the live
-state come with MIP-3455.
+**State today (2026-12-23):** both modes are in code and in their buckets, and
+both plans say `No changes`. Test: 19 objects in
+`genos-tfstate-stripe-test-496413`. Live: 20 objects (4 products, 14 prices, the
+portal, the webhook endpoint) in `genos-tfstate-stripe-live-496413`. Neither
+mode has a tax registration.
 
 **Never run `terraform apply` or `terraform destroy` without Ken's go.** Every
 object in `values.tf` has an `id`, so `imports.tf` imports it: with an empty state
@@ -33,13 +34,14 @@ credentials that can use it. The key is read from the environment and never
 written here. A key of the wrong mode fails the plan.
 
 ```bash
-cd infra/stripe/envs/test
-export STRIPE_API_KEY=...   # sk_test_ or rk_test_; load it without printing it
+cd infra/stripe/envs/test   # or envs/live
+export STRIPE_API_KEY=...   # the mode's key; load it without printing it
 terraform init -backend-config=backend.gcs.tfbackend
 terraform plan
 ```
 
-- **Empty state:** `19 to import, 0 to add, 0 to change, 0 to destroy`.
+- **Empty state:** `19 to import` in test, `20 to import` in live, and
+  `0 to add, 0 to change, 0 to destroy`.
 - **After the objects are in the state:** `No changes`. The first apply of an
   import-only plan puts them there; it changes nothing in Stripe, and it needs
   Ken's go like any apply.
@@ -59,6 +61,25 @@ terraform {
   }
 }
 ```
+
+## The live key
+
+Plan live with a **restricted key that can only read** Products, Prices, Customer
+portal, Webhook Endpoints and Tax. It cannot change Stripe, whatever the plan
+says.
+
+## Where live differs from test
+
+Live was written as it was; neither side was changed.
+
+- The live portal also delays a change to a **shorter billing interval** to the
+  end of the period (`downgrade_conditions`); test only delays a lower amount.
+  All our prices are monthly.
+- Live has a webhook endpoint. It does **not** send
+  `checkout.session.async_payment_succeeded`, which the API also handles (pack
+  checkout is card-only today).
+- Test "Genos Pro" has no tax code; every live product has one. Some product
+  descriptions and the credit pack price nicknames differ.
 
 ## Change something
 
@@ -109,8 +130,8 @@ Objects in test mode that are left out on purpose:
 - **A webhook endpoint deleted by hand makes the plan fail with a 404**
   ([issue 62](https://github.com/stripe/terraform-provider-stripe/issues/62)). Fix:
   `terraform state rm`, then create or import it again.
-- **Tax registrations have never been planned** against a real one: test mode has
-  none. Each entry needs `id`, `country`, `country_options` and `active_from`.
+- **Tax registrations have never been planned** against a real one: neither mode
+  has any. Each entry needs `id`, `country`, `country_options` and `active_from`.
   Tax rates are not used and have no place in the module.
 
 State and plan files are ignored by git. Never commit them, and never a key.

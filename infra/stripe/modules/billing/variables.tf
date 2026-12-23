@@ -34,6 +34,7 @@ variable "portal" {
     id                   = optional(string)
     privacy_policy_url   = string
     terms_of_service_url = string
+    downgrade_conditions = optional(list(string), ["decreasing_item_amount"]) # list order counts
     plans = list(object({
       product = string       # key in `products`
       prices  = list(string) # keys in `prices`
