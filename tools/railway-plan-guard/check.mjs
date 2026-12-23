@@ -15,6 +15,8 @@ export function problems(plan) {
     return changes
         .filter(
             (c) =>
+                // Railway's own mark, e.g. a dropped volume mount, whose text says "Update".
+                c.severity === "destructive" ||
                 /delete|destroy|remove/i.test(`${c.kind} ${c.summary}`) ||
                 /backupSchedules/.test(JSON.stringify(c)),
         )

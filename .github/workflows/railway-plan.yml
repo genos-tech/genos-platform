@@ -1,0 +1,52 @@
+name: railway-plan
+
+# MIP-3452: `railway config plan` for this repo's .railway/railway.ts and genos-api's main one.
+# NEVER add an apply here, or Railway's "apply on merge" job: every apply needs Ken's go.
+# No schedule trigger: a Claude scheduled task starts the daily run (workflow_dispatch).
+# Token and results: tools/railway-plan-guard/README.md.
+
+on:
+  pull_request:
+    # A draft PR starts no job (private repo, included Actions minutes, MIP-2655).
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: [".railway/**", "tools/railway-plan-guard/**", ".github/workflows/railway-plan.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: railway-plan-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    # A fork must never reach the token (GitHub does not pass it secrets either).
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: genos-tech/genos-api
+          ref: main
+          path: api-main
+          sparse-checkout: .railway
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # No step before the last one sees the token.
+      - run: npm install -g @railway/cli@5.71.0
+      - run: npm ci --ignore-scripts --prefix .railway
+      - run: npm ci --ignore-scripts --prefix api-main/.railway
+      - name: Plan (read-only)
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_PLAN_TOKEN }}
+        run: node tools/railway-plan-guard/ci.mjs genos-platform=. genos-api=api-main

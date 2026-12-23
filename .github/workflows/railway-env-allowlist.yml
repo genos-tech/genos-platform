@@ -33,4 +33,4 @@ jobs:
           node-version: 24
       - run: node --test tools/railway-env-allowlist/check.test.mjs
       - run: node tools/railway-env-allowlist/check.mjs
-      - run: node --test tools/railway-plan-guard/check.test.mjs
+      - run: node --test tools/railway-plan-guard/check.test.mjs tools/railway-plan-guard/ci.test.mjs
