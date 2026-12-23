@@ -39,8 +39,8 @@ deploy to and change production. So:
 - it is stored only in genos-platform, never in genos-api;
 - it is a **repository** secret, because
   [environment secrets are public-repo only on GitHub Free](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments);
-- **anyone who can push a branch here can reach it**, by editing the workflow or the files it
-  runs. Fork pull requests get no secret. The job also runs genos-api `main`'s `railway.ts`.
+- treat write access to this repository as access to production. Fork pull requests get no
+  secret. The job also runs genos-api `main`'s `railway.ts`.
 
 To revoke, delete it on the same Railway page.
 
