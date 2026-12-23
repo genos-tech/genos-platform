@@ -90,3 +90,10 @@ build settings for it. Do not paste `# comments` after commands into zsh.
 
 Re-check that all four still deploy and pass their healthchecks, then delete the
 four `railway.toml` files (each in its own repo).
+
+## Plan on pull requests (MIP-3452)
+
+A pull request here that touches `.railway/` runs `railway-plan`: it plans this file and
+genos-api's `main` file, lists the changes, and is red on a delete or a backup change. It never
+applies. genos-api pull requests get no plan. Details, the token and the daily run:
+[`tools/railway-plan-guard`](../tools/railway-plan-guard/README.md).
