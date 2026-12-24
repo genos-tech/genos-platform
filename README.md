@@ -65,6 +65,11 @@ This starts:
 | opensearch-dashboards   | 5601           | local only, never deployed                  |
 | redis                   | 16379 → 6379   |                                             |
 
+The ports are published to this machine only (`DEV_BIND_ADDR=0.0.0.0` opens them to other devices).
+On a Linux machine with both Docker Desktop and Docker Engine, see
+[`docker/DOCKER_ENGINE.md`](docker/DOCKER_ENGINE.md): which one stacks that must stay up run on, and
+what differs.
+
 Secrets (VAPID keys, OAuth client secrets, GCP service-account key, provider API
 keys) are supplied via `docker/.env` and mounted files — all gitignored. See the
 `environment:` block in `docker/docker-compose.yml` for the full list.
