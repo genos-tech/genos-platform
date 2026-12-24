@@ -22,6 +22,9 @@
 # Ports (host -> container): frontend 3000, sockets 8889, api 8890,
 # collab 8891, postgres 15432->5432, opensearch 9200/9600, dashboards 5601,
 # redis 16379->6379.
+# They are published to this machine only; DEV_BIND_ADDR=0.0.0.0 opens them to other devices.
+# PG_HOST_PORT, REDIS_HOST_PORT, OPENSEARCH_HOST_PORT and OPENSEARCH_PERF_HOST_PORT move a
+# backing service's host port, for example to run beside the same stack on a second Docker engine.
 
 services:
   # ---- Backing services (unchanged by the split) --------------------------
@@ -39,7 +42,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: origin
     ports:
-      - "15432:5432"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:${PG_HOST_PORT:-15432}:5432"
     volumes:
       - db-store:/var/lib/postgresql
     # Diagnostics for the unexplained "server process (PID n) exited with exit code 2" crash-restarts
@@ -140,8 +143,8 @@ services:
         soft: 65536
         hard: 65536
     ports:
-      - "9200:9200"
-      - "9600:9600"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:${OPENSEARCH_HOST_PORT:-9200}:9200"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:${OPENSEARCH_PERF_HOST_PORT:-9600}:9600"
     volumes:
       - opensearch-data:/usr/share/opensearch/data
     healthcheck:
@@ -159,7 +162,7 @@ services:
       - OPENSEARCH_HOSTS=["http://opensearch:9200"]
       - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true
     ports:
-      - "5601:5601"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:5601:5601"
     depends_on:
       opensearch:
         condition: service_healthy
@@ -169,7 +172,7 @@ services:
     container_name: genos-redis
     command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
     ports:
-      - "16379:6379"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:${REDIS_HOST_PORT:-16379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -403,7 +406,7 @@ services:
       # supply one. Only read when EMBEDDING_PROVIDER/GEMINI_USE_VERTEX=vertex.
       - ${GEMINI_SA_HOST_FILE:-/dev/null}:/secrets/gcp-sa.json:ro
     ports:
-      - "8890:8890"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:8890:8890"
     # Healthy = the deploy-readiness probe answers (it pings the database). The long start period
     # covers a first-start dependency install, the migrations and the OpenSearch setup.
     healthcheck:
@@ -442,7 +445,7 @@ services:
       - ../../genos-sockets:/app
       - ./dev-sync-deps.sh:/usr/local/bin/dev-sync-deps.sh:ro
     ports:
-      - "8889:8889"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:8889:8889"
     healthcheck:
       test:
         - CMD
@@ -482,7 +485,7 @@ services:
       - ../../genos-collab:/app
       - /app/node_modules
     ports:
-      - "8891:8891"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:8891:8891"
     # The node image has no curl: ask over http from node itself. Hocuspocus answers any plain
     # GET with 200. The start period covers `npm install`.
     healthcheck:
@@ -541,7 +544,7 @@ services:
       # re-runs `npm install` and fixes it. Same shape for `collab` above.
       - /app/node_modules
     ports:
-      - "3000:3000"
+      - "${DEV_BIND_ADDR:-127.0.0.1}:3000:3000"
     healthcheck:
       test:
         - CMD

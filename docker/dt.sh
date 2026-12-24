@@ -32,6 +32,10 @@
 #   `No module named 'PIL'` then "setup_test_environment() was already called"), so the container says so
 #   first: it compares the lock with the image's /opt/dev-deps.sha256 (python-dev.Dockerfile writes it, as
 #   dev-sync-deps.sh reads it). A warning only: the command still runs.
+# * On a Docker Engine that runs directly on Linux (not Docker Desktop, not rootless) the container runs as
+#   the caller's uid: there, what a container writes into the worktree would belong to root, and a root-owned
+#   folder (.ruff_cache, a media folder) cannot be removed without root. DT_AS_ROOT=1 runs it as root
+#   anyway, for a command that has to (`pip install`, `apt-get`). Docker Desktop maps file owners itself.
 # * Needs the dev stack's redis/opensearch up and the api image built once (`docker compose build api`);
 #   and pg (`docker compose up -d pg redis opensearch`) unless the tmpfs Postgres is used.
 set -e
@@ -62,11 +66,21 @@ DEPS_CHECK='if [ -f Pipfile.lock ] && [ "$(cat Pipfile.lock requirements-dev.txt
   echo "dt.sh: WARNING: image $DT_IMAGE_NAME was not built from this Pipfile.lock / requirements-dev.txt: imports may fail." >&2
   echo "dt.sh: rebuild it (cd genos-platform/docker && docker compose build api), or set DT_IMAGE to a current one." >&2
 fi'
+# Run as the caller on a native engine (see the note above). Unquoted below on purpose: several words or none.
+AS_CALLER=
+if [ -z "${DT_AS_ROOT:-}" ] && [ "$(uname -s)" = Linux ]; then
+  ENGINE="$(docker info --format '{{.OperatingSystem}} {{.SecurityOptions}}' 2>/dev/null || true)"
+  case "$ENGINE" in
+    ''|*'Docker Desktop'*|*name=rootless*|*name=userns*) ;;
+    # That uid has no line in the image's /etc/passwd: USER and LOGNAME name it for getpass.getuser().
+    *) AS_CALLER="--user $(id -u):$(id -g) -e HOME=/tmp -e USER=dt -e LOGNAME=dt" ;;
+  esac
+fi
 START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 rc=0
 RUN=
 trap '[ -n "$RUN" ] && kill -TERM "$RUN" 2>/dev/null' INT TERM
-docker run --rm --network "${DT_NETWORK:-docker_default}" -v "$WT":/app -w /app \
+docker run --rm $AS_CALLER --network "${DT_NETWORK:-docker_default}" -v "$WT":/app -w /app \
   --env-file "$HERE/test.env" ${DB_URL:+-e DATABASE_URL="$DB_URL"} \
   -e SOCKETS_INTERNAL_URL= -e SOCKETS_INTERNAL_SECRET= \
   -e DJANGO_SETTINGS_MODULE=apis.settings_test -e DJANGO_TEST_DB_NAME="test_origin_$SUF" \
