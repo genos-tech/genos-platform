@@ -727,6 +727,33 @@
             ]
         },
         {
+            "name": "LIVEKIT",
+            "tier": "C",
+            "handler": "manual",
+            "breaks": "Huddles for a few minutes: LiveKit's events are refused until the api and the webhook use the same key.",
+            "covers": [
+                "LIVEKIT_API_KEY",
+                "LIVEKIT_API_SECRET"
+            ],
+            "services": {
+                "LIVEKIT_API_KEY": [
+                    "backend-django",
+                    "reminder-tick"
+                ],
+                "LIVEKIT_API_SECRET": [
+                    "backend-django",
+                    "reminder-tick"
+                ]
+            },
+            "steps": [
+                "LiveKit Cloud (https://cloud.livekit.io) > the project > Settings > API keys: create a second key. Keep the old one.",
+                "Set LIVEKIT_API_KEY and LIVEKIT_API_SECRET on backend-django together (typed into Railway, never a chat or a file), deploy it, then redeploy reminder-tick.",
+                "LiveKit Cloud > Settings > Webhooks: sign the api's webhook with the new key.",
+                "Start a call between two accounts, check both show as in it, leave, then delete the old key in LiveKit."
+            ],
+            "minutes": 10
+        },
+        {
             "name": "DATABASE_URL",
             "tier": "C",
             "handler": "manual",
