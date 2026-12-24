@@ -130,6 +130,7 @@ def base_state() -> dict:
         "fail_set": "",
         "fail_ssh": [],
         "rotation_check": True,
+        "report_line": True,
         "features": ["jwt_extra_public_keys", "django_secret_fallbacks"],
         "jwt_ok": True,
         "search_report": True,

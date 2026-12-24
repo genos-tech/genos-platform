@@ -204,9 +204,16 @@ def container_report(ctx: Context) -> dict | None:
         if "Unknown command" in str(exc):
             return None
         raise
+    # The api writes its log lines as JSON too, before and after the report: take the line that
+    # is the report, not the last line that is JSON.
     for line in reversed(raw.splitlines()):
         if line.startswith("{"):
-            return json.loads(line)
+            try:
+                found = json.loads(line)
+            except ValueError:
+                continue
+            if "fingerprints" in found:
+                return found
     raise RotateError("rotation_check answered something unexpected")
 
 

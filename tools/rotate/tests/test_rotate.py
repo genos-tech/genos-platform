@@ -880,6 +880,13 @@ class ReviewTests(RotateTest):
         self.assertIn("deploy genos-collab first", self.text)
         self.assertEqual(self.state()["writes"], before)
 
+    def test_log_lines_alone_are_not_a_report(self):
+        self.change(report_line=False)
+        before = self.state()["writes"]
+        self.assertEqual(self.rotate("run", "JWT", "--apply"), 1)
+        self.assertIn("rotation_check answered something unexpected", self.text)
+        self.assertEqual(self.state()["writes"], before)
+
     def test_a_failed_finish_says_finish(self):
         self.rotate("run", "JWT", "--apply")
         self.rotate("run", "JWT", "--apply")
