@@ -128,10 +128,14 @@ def ssh(command):
             if not ok:
                 state["search_failures"] -= 1
             search = {"opensearch": {"ok": ok} if ok else {"ok": ok, "error": "SSLError"}}
-        return "noise\n" + json.dumps({
+        report = json.dumps({
             **search, "fingerprints": fps, "features": state["features"],
             "jwt": {"algorithm": algorithm, "signs_and_verifies": state["jwt_ok"],
                     "accepts_hs256": loaded.get("JWT_ACCEPT_HS256", "true") != "false"}})
+        # As in production: log lines are JSON as well, on both sides of the report.
+        log = json.dumps({"level": "info", "logger": "origin", "message": "ops.command"})
+        lines = ["noise", log, *([report] if state["report_line"] else []), log, "{cut off"]
+        return "\n".join(lines)
     if "rotate_field_keys" in command:
         left = 0
         for name, rows in state["rows"].items():
