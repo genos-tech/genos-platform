@@ -1,0 +1,5 @@
+{
+    "RAILWAY_PLAN_TOKEN": { "workflow": "railway-plan.yml", "environment": "railway-plan", "can": "change production" },
+    "STRIPE_PLAN_KEY_LIVE": { "workflow": "stripe-plan.yml", "can": "read only" },
+    "STRIPE_PLAN_KEY_TEST": { "workflow": "stripe-plan.yml", "can": "read only" }
+}

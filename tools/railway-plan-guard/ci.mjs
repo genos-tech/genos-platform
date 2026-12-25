@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// MIP-3452: the plan shown on pull requests and by the daily drift run (.github/workflows/railway-plan.yml).
+// MIP-3452: the daily drift run (.github/workflows/railway-plan.yml).
 // It only ever runs `railway config plan`.
 //
 //   node tools/railway-plan-guard/ci.mjs genos-platform=. genos-platform-data=.:.railway/data.ts genos-api=api-main
@@ -41,11 +41,8 @@ export function assess({ status, stdout, stderr }) {
     return { state: "clean", lines };
 }
 
-/** Exit code of the job. A pull request is meant to have changes; the daily run is not. */
-export function exitCode(states, event) {
-    const ok = event === "pull_request" ? ["clean", "changes", "not-checked"] : ["clean"];
-    return states.every((s) => ok.includes(s)) ? 0 : 1;
-}
+/** Exit code of the job: anything but "live matches the file" is red. */
+export const exitCode = (states) => (states.every((s) => s === "clean") ? 0 : 1);
 
 export function report(results) {
     return results
@@ -74,7 +71,6 @@ function plan({ dir, file }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const inActions = process.env.GITHUB_ACTIONS === "true";
-    const event = process.env.GITHUB_EVENT_NAME ?? "local";
     // On a developer's machine the CLI's own login is used instead.
     const noToken = inActions && !process.env.RAILWAY_TOKEN;
     const results = process.argv.slice(2).map((arg) => {
@@ -94,5 +90,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Railway plan (nothing was applied)\n\n\`\`\`\n${text}\n\`\`\`\n`);
         }
     }
-    process.exitCode = exitCode(results.map((r) => r.state), event);
+    process.exitCode = exitCode(results.map((r) => r.state));
 }

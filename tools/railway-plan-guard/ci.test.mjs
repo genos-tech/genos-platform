@@ -49,27 +49,21 @@ test("a failed or unreadable plan is failed", () => {
     }
 });
 
-test("pull requests may have changes; the daily run may not", () => {
-    assert.equal(exitCode(["clean", "changes"], "pull_request"), 0);
-    assert.equal(exitCode(["clean", "destructive"], "pull_request"), 1);
-    assert.equal(exitCode(["failed", "clean"], "pull_request"), 1);
-    assert.equal(exitCode(["clean", "clean"], "workflow_dispatch"), 0);
-    assert.equal(exitCode(["clean", "changes"], "workflow_dispatch"), 1);
-    assert.equal(exitCode(["not-checked"], "workflow_dispatch"), 1);
+test("only a clean run is green", () => {
+    assert.equal(exitCode(["clean", "clean"]), 0);
+    for (const state of ["changes", "destructive", "failed", "not-checked"]) assert.equal(exitCode(["clean", state]), 1);
 });
 
 test("in CI without the token it says NOT CHECKED and never reports clean", () => {
     const script = fileURLToPath(new URL("ci.mjs", import.meta.url));
-    for (const [event, status] of [["pull_request", 0], ["workflow_dispatch", 1]]) {
-        const out = spawnSync(process.execPath, [script, "a=."], {
-            encoding: "utf8",
-            env: { PATH: "", GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: event, RAILWAY_TOKEN: "" },
-        });
-        assert.equal(out.status, status);
-        assert.match(out.stdout, /RESULT a: not-checked/);
-        assert.match(out.stdout, /::warning title=Railway plan NOT CHECKED::/);
-        assert.doesNotMatch(out.stdout, /clean/);
-    }
+    const out = spawnSync(process.execPath, [script, "a=."], {
+        encoding: "utf8",
+        env: { PATH: "", GITHUB_ACTIONS: "true", RAILWAY_TOKEN: "" },
+    });
+    assert.equal(out.status, 1);
+    assert.match(out.stdout, /RESULT a: not-checked/);
+    assert.match(out.stdout, /::warning title=Railway plan NOT CHECKED::/);
+    assert.doesNotMatch(out.stdout, /clean/);
 });
 
 test("a target may name another file than railway.ts", () => {

@@ -133,9 +133,8 @@ For OpenSearch, the mount, the watch path, backups, and any variable added or re
 
 A setting changed on purpose in the dashboard must be copied into `data.ts`, or the daily run stays red.
 
-## Plan on pull requests (MIP-3452)
+## The daily plan (MIP-3452)
 
-A pull request here that touches `.railway/` runs `railway-plan`: it plans `railway.ts`,
-`data.ts` and genos-api's `main` file, lists the changes, and is red on a delete or a backup change. It never
-applies. genos-api pull requests get no plan. Details, the token and the daily run:
-[`tools/railway-plan-guard`](../tools/railway-plan-guard/README.md).
+Every day `railway-plan` plans `railway.ts`, `data.ts` and genos-api's `main` file, lists the changes, and is
+red on any of them. It never applies. Pull requests get no plan: run `check.mjs` (above). Details and the
+token: [`tools/railway-plan-guard`](../tools/railway-plan-guard/README.md).
