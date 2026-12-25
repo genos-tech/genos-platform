@@ -742,7 +742,8 @@ class TierCTests(RotateTest):
         new = "github_pat_" + "n" * 30
         self.vendors.good.add(new)
         self.assertEqual(self.rotate("run", "PLUGIN_REPO_TOKEN", "--apply", secrets=[new]), 0, self.text)
-        self.assertEqual(self.state()["gh"], [["PLUGIN_REPO_TOKEN", new]])
+        # Into the environment only `main` may use, never where every branch can read it.
+        self.assertEqual(self.state()["gh"], [["PLUGIN_REPO_TOKEN@plugin-publish", new]])
         self.assert_no_leak()
 
 

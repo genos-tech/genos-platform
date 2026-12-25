@@ -695,6 +695,7 @@
             "github_secrets": [
                 {
                     "repo": "genos-tech/genos-docs",
+                    "env": "plugin-publish",
                     "name": "PLUGIN_REPO_TOKEN"
                 }
             ]
@@ -811,6 +812,18 @@
                 "Set GENOS_EDGE_SECRET to <new> only, then check the web app loads and signs in."
             ],
             "minutes": 10
+        },
+        {
+            "name": "RAILWAY_PLAN_TOKEN",
+            "tier": "C",
+            "handler": "manual",
+            "breaks": "The daily drift check, until the new token is in GitHub.",
+            "steps": [
+                "Railway > project genos > Settings > Tokens: a new token github-plan-main, environment production. It can change production: never paste it anywhere but the next step.",
+                "GitHub > genos-platform > Settings > Environments > railway-plan: replace the secret RAILWAY_PLAN_TOKEN. Not under Actions secrets: every branch can read those.",
+                "Delete the old token on Railway, then run railway-plan once by hand on main: three times clean."
+            ],
+            "minutes": 4
         },
         {
             "name": "RAILWAY_CLI_LOGIN",
