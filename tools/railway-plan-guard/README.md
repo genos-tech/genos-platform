@@ -11,36 +11,37 @@ Neither one ever applies. `check.mjs .railway/data.ts` always refuses: that file
 One `RESULT <repo>: <state>` line per file, followed by the change summaries. Variable values are
 never printed.
 
-| state | meaning | pull request | manual / daily run |
-| --- | --- | --- | --- |
-| `clean` | live matches the file | green | green |
-| `changes` | the plan would change something | green | **red** (drift) |
-| `destructive` | a delete, a backup change, or a change Railway marks destructive | **red** | **red** |
-| `failed` | no plan could be made | **red** | **red** |
-| `not-checked` | no token: nothing was planned | green with a warning | **red** |
+| state | meaning | run |
+| --- | --- | --- |
+| `clean` | live matches the file | green |
+| `changes` | the plan would change something (drift) | **red** |
+| `destructive` | a delete, a backup change, or a change Railway marks destructive | **red** |
+| `failed` | no plan could be made | **red** |
+| `not-checked` | no token: nothing was planned | **red** |
 
 `genos-platform-data` is `.railway/data.ts` (the databases). Any change listed there means the live
 service and the file differ: fix the one that is wrong, never with an apply.
 
-A pull request also plans genos-api's `main`, so a destructive drift there turns it red too: the
-`RESULT` lines say which file. A branch behind `main` can show changes that are not its own.
+A pull request gets no plan: run `check.mjs` on your machine, as before every apply.
 
 ## The token (Ken)
 
 1. Open the `genos` project on [railway.com](https://railway.com/dashboard), then
    **Settings → Tokens** (the project's settings, not the account's).
 2. Name it `github-plan`, choose the environment **production**, create it and copy it.
-3. In [genos-platform's Actions secrets](https://github.com/genos-tech/genos-platform/settings/secrets/actions),
-   **New repository secret**, name `RAILWAY_PLAN_TOKEN`, paste, **Add secret**.
+3. In [genos-platform's environments](https://github.com/genos-tech/genos-platform/settings/environments),
+   open **railway-plan**, **Add environment secret**, name `RAILWAY_PLAN_TOKEN`, paste, **Add secret**.
 
 Railway lists [no read-only token](https://docs.railway.com/integrations/api): this one can also
 deploy to and change production. So:
 
 - it is stored only in genos-platform, never in genos-api;
-- it is a **repository** secret, because
-  [environment secrets are public-repo only on GitHub Free](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments);
-- treat write access to this repository as access to production. Fork pull requests get no
-  secret. The job also runs genos-api `main`'s `railway.ts`.
+- it is a secret of the environment `railway-plan`, which only the branch `main` may use
+  (MIP-3827), and never a repository secret;
+- a change reaches `main` only through a pull request, here and in genos-api, whose
+  `railway.ts` the job runs too;
+- before this repository becomes private, move the token first:
+  [environment secrets are public-repo only on GitHub Free](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
 
 To revoke, delete it on the same Railway page.
 

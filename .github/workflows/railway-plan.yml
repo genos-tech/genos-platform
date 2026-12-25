@@ -4,29 +4,19 @@ name: railway-plan
 # .railway/data.ts (the databases, plan only, MIP-3451), and genos-api's main railway.ts.
 # NEVER add an apply here, or Railway's "apply on merge" job: every apply needs Ken's go.
 # No schedule trigger: a Claude scheduled task starts the daily run (workflow_dispatch).
-# Token and results: tools/railway-plan-guard/README.md.
+# No pull_request trigger: the token lives in the environment `railway-plan`, which only `main`
+# may use (MIP-3827). Token and results: tools/railway-plan-guard/README.md.
 
 on:
-  pull_request:
-    # A draft PR starts no job (private repo, included Actions minutes, MIP-2655).
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: [".railway/**", "tools/railway-plan-guard/**", ".github/workflows/railway-plan.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: railway-plan-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
-
 jobs:
   plan:
-    # A fork must never reach the token (GitHub does not pass it secrets either).
-    if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository)
+    # GitHub refuses this job on any branch but `main` (the environment's rule).
+    environment: railway-plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
