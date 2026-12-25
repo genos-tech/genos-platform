@@ -232,6 +232,11 @@ services:
       WEBPUSH_VAPID_PUBLIC_KEY: ${WEBPUSH_VAPID_PUBLIC_KEY:-}
       WEBPUSH_VAPID_PRIVATE_KEY: ${WEBPUSH_VAPID_PRIVATE_KEY:-}
       WEBPUSH_VAPID_ADMIN_EMAIL: ${WEBPUSH_VAPID_ADMIN_EMAIL:-admin@example.com}
+      # Push to the iPhone app (MIP-3487): the Apple key. All three or none; unset means no push.
+      # The .p8 text goes on one line, with \n for its line breaks.
+      APNS_PRIVATE_KEY: ${APNS_PRIVATE_KEY:-}
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
       # AI/provider keys are optional — empty defaults let the stack boot; only
       # the AI/search-embedding features degrade. Fill these in .env.local.
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
