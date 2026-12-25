@@ -106,7 +106,7 @@ export default defineRailway(() => {
     healthcheckTimeout: 120,
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } } },
-    env: { COLLAB_INTERNAL_SECRET: preserve(), DJANGO_BASE_URL: "https://${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2", JWT_ACCEPT_HS256: preserve(), JWT_EXTRA_PUBLIC_KEYS: preserve(), JWT_PUBLIC_KEY: preserve(), LOG_FORMAT: preserve(), PG_DATABASE: "${{Postgres.PGDATABASE}}", PG_HOST: "${{Postgres.PGHOST}}", PG_PASSWORD: preserve(), PG_PORT: "${{Postgres.PGPORT}}", PG_USER: "genos_collab" },
+    env: { COLLAB_INTERNAL_SECRET: preserve(), DJANGO_BASE_URL: "https://${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2", JWT_ACCEPT_HS256: preserve(), JWT_EXTRA_PUBLIC_KEYS: preserve(), JWT_PUBLIC_KEY: preserve(), LOG_FORMAT: preserve(), PG_DATABASE: "${{Postgres.PGDATABASE}}", PG_HOST: "${{Postgres.PGHOST}}", PG_PASSWORD: preserve(), PG_PORT: "${{Postgres.PGPORT}}", PG_USER: preserve() },
   });
   // From genos-frontend/railway.toml (removed 2026-12-06).
   const frontend = service("frontend", {
