@@ -1,6 +1,8 @@
 {
     "default_due_days": 90,
     "not_secrets": [
+        "APNS_KEY_ID",
+        "APNS_TEAM_ID",
         "CLAUDE_MAX_TOKENS",
         "PASSWORD_BREACH_CHECK",
         "VITE_POSTHOG_KEY",
@@ -751,6 +753,27 @@
                 "Set LIVEKIT_API_KEY and LIVEKIT_API_SECRET on backend-django together (typed into Railway, never a chat or a file), deploy it, then redeploy reminder-tick.",
                 "LiveKit Cloud > Settings > Webhooks: sign the api's webhook with the new key.",
                 "Start a call between two accounts, check both show as in it, leave, then delete the old key in LiveKit."
+            ],
+            "minutes": 10
+        },
+        {
+            "name": "APNS_PRIVATE_KEY",
+            "tier": "C",
+            "handler": "manual",
+            "absent": true,
+            "breaks": "Nothing while the old Apple key still exists: both sign until it is revoked.",
+            "covers": [
+                "APNS_PRIVATE_KEY"
+            ],
+            "services": {
+                "APNS_PRIVATE_KEY": [
+                    "backend-django"
+                ]
+            },
+            "steps": [
+                "Apple Developer (https://developer.apple.com/account) > Certificates, Identifiers & Profiles > Keys > + : a new key with Apple Push Notifications service. Download the .p8 (Apple offers it once).",
+                "Set APNS_PRIVATE_KEY (the whole file) and APNS_KEY_ID on backend-django together (typed into Railway, never a chat or a file in a repository), deploy it, then redeploy reminder-tick and schedule-tick, which refer to them.",
+                "Send yourself a message and see it arrive on the iPhone, then revoke the old key on the same page and delete the .p8."
             ],
             "minutes": 10
         },
