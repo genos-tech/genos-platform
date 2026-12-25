@@ -97,7 +97,7 @@ export default defineRailway(() => {
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } } },
     domains: ["app.genosai.dev"],
-    env: { CORS_ORIGINS: "https://${{frontend.RAILWAY_PUBLIC_DOMAIN}},https://${{backend-flask.RAILWAY_PUBLIC_DOMAIN}}", DJANGO_BASEURL: "https://${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2", LOG_FORMAT: preserve(), SOCKETS_INTERNAL_SECRET: preserve() },
+    env: { CORS_ORIGINS: "https://${{frontend.RAILWAY_PUBLIC_DOMAIN}},https://${{backend-flask.RAILWAY_PUBLIC_DOMAIN}}", DJANGO_BASEURL: "https://${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/api/v2", LOG_FORMAT: preserve(), SOCKETS_INTERNAL_SECRET: preserve(), TRUST_CLOUDFLARE_IP: preserve() },
   });
   // From genos-collab/railway.toml (removed 2026-12-06).
   const backendCollab = service("backend-collab", {
