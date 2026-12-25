@@ -763,10 +763,25 @@
                 "Compare the variable on every service by hash (7.1, last paragraph): one cron once held a pasted copy.",
                 "Check api.genosai.dev/api/v2/health/ and one cron run."
             ],
-            "minutes": 20,
-            "also": [
-                "PG_PASSWORD"
-            ]
+            "minutes": 20
+        },
+        {
+            "name": "PG_PASSWORD",
+            "tier": "C",
+            "handler": "manual",
+            "breaks": "Opening and saving notes for about half a minute, while the note server restarts.",
+            "services": {
+                "PG_PASSWORD": [
+                    "backend-collab"
+                ]
+            },
+            "steps": [
+                "The note server's own database login, genos_collab (its rights are the list in genos-collab ownLogin.js).",
+                "Make a new password (openssl rand -hex 32) and run node ownLogin.js in genos-collab as the database owner, with it in OWN_LOGIN_PASSWORD: the old password ends at once for new connections.",
+                "Set PG_PASSWORD on backend-collab right after, by stdin; collab-orphan-sweep reads it from there.",
+                "Open a note, type, reload. The way back: PG_USER and PG_PASSWORD as the references to Postgres."
+            ],
+            "minutes": 5
         },
         {
             "name": "REDIS_URL",
@@ -796,19 +811,6 @@
                 "Set GENOS_EDGE_SECRET to <new> only, then check the web app loads and signs in."
             ],
             "minutes": 10
-        },
-        {
-            "name": "GITHUB_WEBHOOK_SECRET",
-            "tier": "C",
-            "handler": "manual",
-            "breaks": "Retired, not rotated.",
-            "steps": [
-                "railway ssh --service backend-django \"python manage.py rekey_github_webhooks --dry-run\" must report 0 hooks on the shared secret.",
-                "Check the variable is on no service (it is not declared in .railway/railway.ts)."
-            ],
-            "minutes": 2,
-            "due_days": null,
-            "due_why": "retired: nothing to rotate"
         },
         {
             "name": "RAILWAY_CLI_LOGIN",
