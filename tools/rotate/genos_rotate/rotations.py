@@ -32,6 +32,17 @@ PLACEHOLDER = Plain("<new>")
 NOTHING = "nothing was pasted"
 
 
+def gh_secret_set(spec: dict) -> list[str]:
+    """`env` in the catalogue: the secret of a GitHub environment, which only the branches it names
+    can read. A repository secret of the same name would be readable from every branch."""
+    where = ["--env", spec["env"]] if spec.get("env") else []
+    return ["gh", "secret", "set", spec["name"], "--repo", spec["repo"], *where]
+
+
+def gh_place(spec: dict) -> str:
+    return f"{spec['repo']}, environment {spec['env']}" if spec.get("env") else spec["repo"]
+
+
 class Rotation:
     tier = "?"
     whole = False
@@ -249,7 +260,7 @@ class RandomSecret(Rotation):
     def _github_hook(self, spec: dict, value: Secret) -> Hook:
         def put(secret: Secret) -> None:
             run(
-                ["gh", "secret", "set", spec["name"], "--repo", spec["repo"]],
+                gh_secret_set(spec),
                 stdin=secret.reveal(),
             )
 
@@ -259,7 +270,7 @@ class RandomSecret(Rotation):
                 put(old)
 
         return Hook(
-            f"set the Actions secret {spec['name']} in {spec['repo']}", lambda: put(value), undo
+            f"set the Actions secret {spec['name']} in {gh_place(spec)}", lambda: put(value), undo
         )
 
 
@@ -1093,10 +1104,10 @@ class Guided(VendorKey):
     def _set_actions_secrets(self) -> None:
         for spec in self.entry.get("github_secrets", []):
             run(
-                ["gh", "secret", "set", spec["name"], "--repo", spec["repo"]],
+                gh_secret_set(spec),
                 stdin=self.value(self.name).reveal(),
             )
-            self.ctx.say(f"  Set the Actions secret {spec['name']} in {spec['repo']}.")
+            self.ctx.say(f"  Set the Actions secret {spec['name']} in {gh_place(spec)}.")
 
     def _set_worker_secrets(self) -> None:
         """Cloudflare Worker secrets, through the operator's wrangler login. The value is on stdin."""
@@ -1120,7 +1131,7 @@ class Guided(VendorKey):
                 f"set the Worker secret {w['name']} (npx {WRANGLER} secret put, in {w['dir']}; value on stdin)"
                 for w in self.entry.get("worker_secrets", [])
             ),
-            *(f"set the Actions secret {g['name']} in {g['repo']}" for g in self.entry.get("github_secrets", [])),
+            *(f"set the Actions secret {g['name']} in {gh_place(g)}" for g in self.entry.get("github_secrets", [])),
             f"you revoke the old one: {self.entry.get('revoke', self.entry['url'])}",
         ]
 

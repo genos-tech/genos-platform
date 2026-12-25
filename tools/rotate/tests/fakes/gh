@@ -3,5 +3,6 @@ import json, os, sys
 path = os.environ["FAKE_STATE"]
 state = json.load(open(path))
 state["argv"].append(sys.argv[1:])
-state["gh"].append([sys.argv[3], sys.stdin.read()])
+where = f"@{sys.argv[sys.argv.index('--env') + 1]}" if "--env" in sys.argv else ""
+state["gh"].append([sys.argv[3] + where, sys.stdin.read()])
 json.dump(state, open(path, "w"))
