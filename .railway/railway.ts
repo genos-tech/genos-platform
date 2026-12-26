@@ -20,6 +20,8 @@ import { defineRailway, github, preserve, project, service, volume } from "railw
 // The HUDDLES_*, LIVEKIT_* and VITE_LIVEKIT_URL names are declared before huddles are switched on, so
 // an apply cannot delete what is then set by hand. VITE_LIVEKIT_URL is the same address as LIVEKIT_URL.
 // The reminder-tick cron (genos-api .railway/railway.ts) refers to backend-django's.
+// VITE_DESKTOP_DOWNLOAD (the web app's switch for the Mac download page) is declared the same way:
+// it is set by hand when the page goes live.
 //
 // The JWT_* and DJANGO_SECRET_KEY_FALLBACKS names were declared BEFORE anything sets them
 // (MIP-2687): tools/rotate refuses to set a variable this file does not declare, because the next
@@ -122,7 +124,7 @@ export default defineRailway(() => {
     replicas: { "asia-southeast1-eqsg3a": 1 },
     deploy: { limitOverride: { containers: { cpu: 0.5, memoryBytes: 500000000 } } },
     domains: ["genosai.dev"],
-    env: { VITE_API_BASE_URL: preserve(), VITE_API_DJANGO_BASE_URL: preserve(), VITE_COLLAB_URL: "wss://${{backend-collab.RAILWAY_PUBLIC_DOMAIN}}", VITE_DJANGO_URL: preserve(), VITE_LIVEKIT_URL: preserve(), VITE_MEDIA_ROOT_DJANGO: "https://${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/media", VITE_POSTHOG_HOST: preserve(), VITE_POSTHOG_KEY: preserve(), VITE_SHOW_TERMS_PAGE: preserve(), VITE_TURNSTILE_SITE_KEY: preserve(), VITE_VAPID_PUBLIC_KEY: preserve(), VITE_WS_BASE_URL: "wss://${{backend-flask.RAILWAY_PUBLIC_DOMAIN}}" },
+    env: { VITE_API_BASE_URL: preserve(), VITE_API_DJANGO_BASE_URL: preserve(), VITE_COLLAB_URL: "wss://${{backend-collab.RAILWAY_PUBLIC_DOMAIN}}", VITE_DESKTOP_DOWNLOAD: preserve(), VITE_DJANGO_URL: preserve(), VITE_LIVEKIT_URL: preserve(), VITE_MEDIA_ROOT_DJANGO: "https://${{backend-django.RAILWAY_PUBLIC_DOMAIN}}/media", VITE_POSTHOG_HOST: preserve(), VITE_POSTHOG_KEY: preserve(), VITE_SHOW_TERMS_PAGE: preserve(), VITE_TURNSTILE_SITE_KEY: preserve(), VITE_VAPID_PUBLIC_KEY: preserve(), VITE_WS_BASE_URL: "wss://${{backend-flask.RAILWAY_PUBLIC_DOMAIN}}" },
   });
 
   return project("genos", { resources: [backendDjango, backendFlask, backendCollab, frontend] });
