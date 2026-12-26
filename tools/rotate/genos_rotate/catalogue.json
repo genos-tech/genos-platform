@@ -793,7 +793,7 @@
             },
             "steps": [
                 "Apple Developer (https://developer.apple.com/account) > Certificates, Identifiers & Profiles > Keys > + : a new key with Sign in with Apple, for the app's id. Download the .p8 (Apple offers it once).",
-                "Set APPLE_SIGNIN_KEY (the whole file) and APPLE_SIGNIN_KEY_ID on backend-django together (typed into Railway, never a chat or a file in a repository) and deploy it.",
+                "Set APPLE_SIGNIN_KEY (the whole file) and APPLE_SIGNIN_KEY_ID on backend-django together (typed into Railway, never a chat or a file in a repository), deploy it, then redeploy schedule-tick, which refers to them.",
                 "Sign in with Apple in the app once, then revoke the old key on the same page and delete the .p8."
             ],
             "minutes": 10
