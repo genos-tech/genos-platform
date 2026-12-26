@@ -237,6 +237,12 @@ services:
       APNS_PRIVATE_KEY: ${APNS_PRIVATE_KEY:-}
       APNS_KEY_ID: ${APNS_KEY_ID:-}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      # Sign in with Apple in the phone app (MIP-3489): off unless the switch and both key values
+      # are set (the team is APNS_TEAM_ID). And the app's question before AI is used.
+      APPLE_APP_SIGNIN_ENABLED: ${APPLE_APP_SIGNIN_ENABLED:-}
+      APPLE_SIGNIN_KEY: ${APPLE_SIGNIN_KEY:-}
+      APPLE_SIGNIN_KEY_ID: ${APPLE_SIGNIN_KEY_ID:-}
+      APP_AI_CONSENT_REQUIRED: ${APP_AI_CONSENT_REQUIRED:-}
       # AI/provider keys are optional — empty defaults let the stack boot; only
       # the AI/search-embedding features degrade. Fill these in .env.local.
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
