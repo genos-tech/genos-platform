@@ -1,5 +1,5 @@
 # Pinned by digest (MIP-2269); Dependabot (docker) moves it.
-FROM python:3@sha256:e4bc83a3314d078d651f06c8440e9a03ba892ee2f6577437f174abd8731fb343
+FROM python:3@sha256:df4a11766eb1fc814c2c6ee97f40f2b1344721187b8ba625cd4339577823c1c3
 USER root
 
 RUN apt-get update

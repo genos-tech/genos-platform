@@ -1,6 +1,6 @@
 # Use official Node.js image as base
 # Pinned by digest (MIP-2269); Dependabot (docker) moves it.
-FROM node:24-trixie@sha256:7d914ef53d195fe50cf52f47cf5c3db456b81979a83ebee005f89c88ec2a63e6
+FROM node:24-trixie@sha256:d1ad65ef0c4244223de9fb5fb5752cf756231585484fd1de67e1d66e156ca4c5
 
 # Set working directory
 WORKDIR /app
