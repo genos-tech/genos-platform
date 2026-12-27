@@ -17,7 +17,7 @@ import uuid
 from dataclasses import dataclass, field
 
 LIMIT_S = 120
-START_ANSWER_S = 300  # how long `up` waits, after the last start, for every service to answer
+START_ANSWER_S = 300  # `up`'s wait after the last start; a round in progress is finished
 HEALTH = {"api": "/_health/api", "live messages": "/_health/sockets", "note editing": "/_health/collab", "web app": "/"}
 
 
