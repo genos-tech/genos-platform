@@ -1,5 +1,7 @@
 # The repo root is a build context only for docker/opensearch (Railway and
 # docker-compose both build it from here). Send just that directory, so
-# docker/.env and anything else gitignored never reaches a build.
+# docker/.env and anything else gitignored never reaches a build. One more file: the test
+# environment's stand-in for the embedding service (tools/testenv/embed.Dockerfile).
 *
 !docker/opensearch/
+!video/stack/embed.mjs

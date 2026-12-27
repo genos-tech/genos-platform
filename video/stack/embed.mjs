@@ -35,4 +35,4 @@ if (process.argv[1] === import.meta.filename)
                 usage: { prompt_tokens: 0, total_tokens: 0 },
             }),
         );
-    }).listen(8893, "0.0.0.0");
+    }).listen(8893); // every address, IPv6 too: Railway's private network may use it
