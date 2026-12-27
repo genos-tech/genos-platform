@@ -351,7 +351,7 @@ def rollback(tools: Tools, key: str, to: str | None, *, jobs: bool, apply: bool)
             tools.say(f"  Further back, with --to: {', '.join(older[:4])}")
         for pull in pulls:
             tools.say(f"  - leaves production: #{pull.number} {one_line(pull.title)}")
-        tools.say("  The variables go back to that version's values too.")
+        tools.say("  The variables go back to that version's values too: if a secret was rotated since, do not do this.")
         if stay:
             tools.say(f"  The database does NOT go back: {', '.join(stay)} stay. Can the older version work with them?")
         others = [s for s in state.of(repo)[1:]]

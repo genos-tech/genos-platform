@@ -13,7 +13,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
 
 from genos_release import cli, records, switch
 from genos_release import railway as rw
@@ -22,6 +21,7 @@ from genos_release.engine import Tools
 from genos_release.git import Git
 from genos_release.github import GitHub
 
+HERE = Path(__file__).resolve().parent
 JOBS = {"genos-api": ["schedule-tick", "email-notify"], "genos-collab": ["collab-orphan-sweep"]}
 WEB_FILE = "".join(
     f'  const s{i} = service("{r.service}", {{\n    source: github("{r.slug}", {{ branch: "main", checkSuites: false }}),\n  }});\n'
