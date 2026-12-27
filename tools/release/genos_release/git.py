@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .common import MAIN, RELEASE, ReleaseError, run
 
-_MERGE = re.compile(r"Merge pull request #(\d+) from [^/\s]+/(\S+)")
+_MERGE = re.compile(r"Merge pull request #(\d+) from [^/:\s]+[/:](\S+)")
 _SQUASH = re.compile(r"(.*) \(#(\d+)\)")
 _MIGRATION = re.compile(r"(?:^|/)migrations/\d{4}_\w+\.py$")
 _PICKED = re.compile(r"\(cherry picked from commit ([0-9a-f]{40})\)")
@@ -24,6 +24,8 @@ class Pull:
 
 
 class Git:
+    """One repository."""
+
     def __init__(self, slug: str, remote: str, root: Path):
         self.slug, self.remote = slug, remote
         self.dir = root / (slug.split("/")[1] + ".git")

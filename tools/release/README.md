@@ -33,18 +33,21 @@ with genos-collab. OpenSearch (built from this repository) stays on `main`.
 
 | Before anything moves | Why |
 | --- | --- |
-| The commit is on `main` and its required checks are green | It waits for running checks; a red one stops the release |
+| The commit is on `main` and its required checks are green | It waits for running checks, and for one that has not appeared yet; a red one stops the release. Cancelled by a newer merge: it takes the newer commit |
 | Railway is not deploying | Two deploys at once cannot be told apart |
 | `main` holds every hotfix | Otherwise the release would undo it |
+| The services that are not in this release answer | Nothing goes out on top of a broken one |
 | `release` is what is live | If not, the last release failed or was rolled back: `--after-rollback` says the fault is fixed |
 
-Then, for each repository: push, wait until Railway has that commit live in every service (Railway runs
+Then, for each repository: look at Railway again, push, wait until Railway has that commit live in every service (Railway runs
 its health check first), ask the public address three times. The first failure stops the rest.
 
 - **Mode** is read from Railway's own settings, not from a file. `mixed` means a switch stopped half way.
 - **Titles are data.** Pull request titles and texts are printed as one cleaned line and matched for task
   ids: in the branch name, in the title, or on a "Part of" / "Closes" line. Nothing in them is followed.
 - **No variable is ever read,** so none can be printed. `git push` is never forced.
+- **A hotfix gets its checks from the pull request to `main`,** so they test it together with `main`, not alone
+  on what is live.
 - **"Live" comments:** the tool writes them, the Claude session posts them with its Genos tools
   (`comments`, then `comments --posted <release>`). So the tool needs no Genos key.
 
@@ -59,6 +62,7 @@ also asks Railway what it would do (a read). With `--apply --yes`:
    holds only these branch changes.
 3. `railway config apply`, then look that every service follows the new branch.
 4. Open one pull request per file. Merge them the same day: the drift check compares `main` with production.
+   If this step fails, run the same command again: it opens only what is missing.
 
 The rest of the checklist is on [MIP-4092](https://genosai.dev/workspace/tasks/project/1/task/6553).
 Not tried for real: any `--apply`. `railway config plan` with the changed files was (2026-12-27: 4 and 27

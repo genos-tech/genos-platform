@@ -39,6 +39,20 @@ class Records:
         self.save(record | {"posted": True})
 
 
+def withdraw(store: Records, key: str, still_live) -> list[str]:
+    """After a rollback: forget the "live" comments that are not true any more. Returns the tasks
+    that were told already."""
+    told = []
+    for record in store.all():
+        part = record["live"].get(key)
+        if not part or not part["pulls"] or part.get("withdrawn") or still_live(part["to"]):
+            continue
+        if record["posted"]:
+            told += [task for pull in part["pulls"] for task in pull["tasks"]]
+        store.save(record | {"live": record["live"] | {key: part | {"withdrawn": True}}})
+    return sorted(set(told))
+
+
 def new(kind: str, now: dt.datetime) -> dict:
     return {"id": now.astimezone(dt.UTC).strftime("%Y%m%d-%H%M%S-") + kind,
             "at": now.astimezone(JAPAN).strftime("%Y-%m-%d %H:%M"), "live": {}, "posted": False}  # fmt: skip
@@ -72,6 +86,8 @@ def comments(record: dict) -> list[dict]:
     """One comment per task, with links and fixed words only: a title someone wrote stays out."""
     by_task: dict[str, list[tuple[str, bool]]] = {}
     for key, part in record["live"].items():
+        if part.get("withdrawn"):
+            continue
         for pull in part["pulls"]:
             for task, is_part in pull["tasks"].items():
                 link = f"[{BY_KEY[key].name} #{pull['number']}]({pull['url']})"

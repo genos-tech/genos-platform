@@ -150,11 +150,36 @@ class SwitchTests(ReleaseTest):
         self.assertEqual(self.do("switch", "off"), 0)
         self.assertIn("off already", self.text)
 
+    def test_a_switch_that_stopped_before_its_pull_requests_is_finished_by_a_second_run(self):
+        self.github.no_pulls = True
+        self.assertEqual(self.do("switch", "on"), 1)
+        self.assertEqual(self.railway.state().mode(), "on")
+        self.github.no_pulls = False
+        self.assertEqual(self.run_it("switch", "on"), 0)
+        self.assertEqual(self.text.count("on main does not say release yet"), 2)
+        self.assertEqual(self.do("switch", "on"), 0, self.text)
+        self.assertEqual(sorted(p["repo"] for p in self.github.opened), ["genos-api", "genos-platform"])
+        for pull in self.github.opened:
+            self.people[pull["repo"]].merge_remote(900, pull["head"])
+        self.run_it("switch", "on")
+        self.assertEqual(self.text.strip(), "Releases are on already.")
+
+    def test_on_refuses_right_after_a_rollback(self):
+        self.web.merge(1, {"a": "bad"})
+        self.railway.settle()
+        self.assertEqual(self.do("rollback", "web"), 0, self.text)
+        self.assertEqual(self.do("switch", "on"), 1)
+        self.assertIn("was rolled back from", self.text)
+        self.web.merge(2, {"a": "good"})
+        self.railway.settle()
+        self.assertEqual(self.do("switch", "on"), 0, self.text)
+
     def test_the_real_railway_files_are_understood(self):
         text = (PLATFORM / switch.FILE).read_text()
         new = switch.edited(text, "release")
         self.assertEqual(new.count('branch: "release"'), 4)
-        self.assertEqual(switch.edited(new, "main"), text)
+        # Not compared with `text`: after the switch the real file says release.
+        self.assertEqual(switch.edited(new, "main"), switch.edited(text, "main"))
         self.assertNotIn("genos-tech/genos-api", (PLATFORM / ".railway/data.ts").read_text())
         with self.assertRaises(common.ReleaseError):
             switch.edited('github("genos-tech/genos-api")', "release")
@@ -221,6 +246,8 @@ class GoTests(ReleaseTest):
         self.railway.fail["schedule-tick"] = "CRASHED"
         self.assertEqual(self.do("go"), 1)
         self.assertIn("schedule-tick: the new version is CRASHED", self.text)
+        self.assertIn("Live: genos-api.", self.text)  # people have it: the notes are not lost
+        self.assertIn("- A change ([genos-api #1]", self.text)
         self.assertEqual(self.do("go"), 0, self.text)  # the web app can go; the job is still named
         self.assertIn("genos-api is live, but not in: schedule-tick", self.text)
 
@@ -248,6 +275,61 @@ class GoTests(ReleaseTest):
             self.assertIn(words, self.text)
             self.assertEqual(self.remotes(), before)
         self.assertEqual(self.do("go", "--skip-checks"), 0, self.text)
+
+    def test_a_check_that_is_not_there_yet_is_not_green(self):
+        sha = self.web.merge(2, {"a": "1"})
+        self.github.missing.add(sha)
+        self.assertEqual(self.do("go"), 1)
+        self.assertIn("checks did not finish: tests", self.text)
+
+    def test_a_newer_merge_that_cancels_the_checks_is_taken_instead(self):
+        old = self.web.merge(2, {"a": "1"}, "Old")
+        self.github.checks[old] = "cancelled"
+        look, new = self.github.wait_green, []
+
+        def merge_first(*args):
+            if not new:
+                new.append(self.web.merge(3, {"b": "1"}, "New"))
+            return look(*args)
+
+        self.github.wait_green = merge_first
+        self.assertEqual(self.do("go"), 0, self.text)
+        self.assertEqual(self.railway.commit("frontend"), new[0])
+        self.assertIn("- New (", self.text)
+
+    def test_cancelled_checks_of_a_chosen_commit_stop_it(self):
+        old = self.web.merge(2, {"a": "1"})
+        self.web.merge(3, {"b": "1"})
+        self.github.checks[old] = "cancelled"
+        self.assertEqual(self.do("go", "--to", f"web={old}"), 1)
+        self.assertIn("gh run rerun", self.text)
+
+    def test_looks_again_right_before_it_moves(self):
+        """Someone rolls the web app back by hand while the api is released."""
+        self.web.merge(1, {"a": "bad"})
+        self.assertEqual(self.do("go"), 0, self.text)
+        good = self.railway.services["frontend"]["list"][1]
+        self.api.merge(2, {"a": "1"})
+        self.web.merge(3, {"b": "1"})
+        look = self.github.wait_green
+
+        def roll_back_meanwhile(*args):
+            look(*args)
+            self.railway._api(railway.M_ROLLBACK, {"id": good["id"]})
+            self.railway.settle()
+
+        self.github.wait_green = roll_back_meanwhile
+        self.assertEqual(self.do("go"), 1)
+        self.assertIn("STOPPED at genos-frontend: another version went live meanwhile", self.text)
+        self.assertEqual(self.railway.commit("frontend"), good["meta"]["commitHash"])
+
+    def test_nothing_goes_out_on_top_of_a_service_that_is_down(self):
+        self.web.merge(1, {"a": "1"})
+        self.down.add(common.BY_KEY["api"].health)
+        before = self.remotes()
+        self.assertEqual(self.do("go"), 1)
+        self.assertIn("Server: https://api.genosai.dev/api/v2/health/ does not answer 200", self.text)
+        self.assertEqual(self.remotes(), before)
 
     def test_one_repository_alone_and_up_to_a_commit(self):
         api = self.railway.commit("backend-django")
@@ -326,7 +408,37 @@ class NotesTests(ReleaseTest):
         self.web.merge(3, {"a": "1"}, "Fine (MIP-9)")
         self.github.broken = True
         self.assertEqual(self.do("go"), 0, self.text)
-        self.assertIn("their tasks get no comment", self.text)
+        self.assertIn("tasks named only in their text are missed", self.text)
+        self.assertEqual(sorted(self.comments()), ["MIP-9"])
+
+    def test_an_issue_number_in_a_title_does_not_lose_the_others(self):
+        self.web.merge(5, {"b": "1"}, "Fix sign-in", squash=True)  # "(#5)" is an issue
+        self.web.merge(6, {"a": "1"}, "Fine", "fine")
+        self.github.issues.add(("genos-frontend", 5))
+        self.github.texts["genos-frontend", 6] = ("fine", "Fine", "Part of MIP-7")
+        self.assertEqual(self.do("go"), 0, self.text)
+        self.assertEqual(sorted(self.comments()), ["MIP-7"])
+
+    def test_a_merge_written_with_a_colon(self):
+        p = self.web.path
+        git(p, "checkout", "-q", "-b", "side")
+        self.web.write({"s": "1"}, "work")
+        git(p, "checkout", "-q", "main")
+        git(p, "merge", "-q", "--no-ff", "side", "-m", "Merge pull request #8 from genos-tech:fix/clock-MIP-3210", "-m", "Clock")
+        git(p, "push", "-q", "origin", "main")
+        self.assertEqual(self.do("go"), 0, self.text)
+        self.assertEqual(sorted(self.comments()), ["MIP-3210"])
+
+    def test_a_rollback_takes_the_comments_back(self):
+        self.web.merge(1, {"a": "1"}, "Bad (MIP-4)")
+        self.api.merge(2, {"a": "1"}, "Good (MIP-5)")
+        self.assertEqual(self.do("go"), 0, self.text)
+        self.assertEqual(self.do("rollback", "web"), 0, self.text)
+        found = self.comments()
+        self.assertEqual(sorted(found), ["MIP-5"])
+        self.run_it("comments", "--posted", found["MIP-5"]["release"])
+        self.assertEqual(self.do("rollback", "api"), 0, self.text)
+        self.assertIn('told "live" and are not now: MIP-5', self.text)
 
 
 class HotfixTests(ReleaseTest):
@@ -390,6 +502,15 @@ class HotfixTests(ReleaseTest):
             self.assertIn(words, self.text)
         self.assertEqual(self.remotes(), before)
 
+    def test_a_conflict_with_main_is_said_at_once(self):
+        fix = self.web.merge(2, {"small": "1"})
+        self.github.conflict = True
+        release = self.web.tip("release")
+        self.assertEqual(self.do("hotfix", "web", "--commit", fix), 1)
+        self.assertIn("conflicts with main, so GitHub starts no checks", self.text)
+        self.assertEqual(self.web.tip("release"), release)
+        self.assertEqual(self.do("hotfix", "web", "--commit", fix, "--skip-checks"), 0, self.text)
+
     def test_red_checks_stop_it(self):
         fix = self.web.merge(2, {"small": "1"})
         release, look = self.web.tip("release"), self.github.wait_green
@@ -441,6 +562,21 @@ class RollbackTests(ReleaseTest):
         self.assertEqual(self.do("go"), 1)
         self.assertIn("--after-rollback", self.text)
 
+    def test_a_crashed_service_can_go_back_and_a_failed_version_is_never_chosen(self):
+        good = self.railway.commit("backend-django")
+        self.railway.fail["backend-django"] = "FAILED"
+        self.api.merge(1, {"a": "1"})
+        self.railway.settle()
+        self.api.merge(2, {"a": "2"})
+        self.railway.settle()
+        self.railway.services["backend-django"]["list"][0]["status"] = "CRASHED"
+        self.assertEqual(self.run_it("plan"), 0)
+        self.assertIn("backend-django has no healthy version live", self.text)
+        self.assertIn("Web app (genos-frontend): live", self.text)
+        self.assertEqual(self.do("rollback", "api"), 0, self.text)
+        self.assertIn("backend-django is DOWN: its newest version is CRASHED", self.text)
+        self.assertEqual(self.railway.commit("backend-django"), good)
+
     def test_no_stored_version(self):
         self.web.merge(1, {"a": "1"})
         self.railway.settle()
@@ -464,7 +600,7 @@ class SafetyTests(unittest.TestCase):
     def test_task_ids_only_where_they_count(self):
         gh = github.GitHub()
         body = "Part of MIP-1\nSee MIP-2\n> closes mip-3\n"
-        gh.api = lambda *a: {"data": {"repository": {"p5": {"headRefName": "x", "title": "T", "body": body}}}}
+        gh.api = lambda *a, **k: {"data": {"repository": {"p5": {"headRefName": "x", "title": "T", "body": body}}}}
         self.assertEqual(gh.tasks("genos-tech/x", [github.Pull(5, "T")]), {5: {"MIP-1": True, "MIP-3": False}})
 
     def test_the_command_starts(self):

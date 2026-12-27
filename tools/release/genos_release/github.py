@@ -16,6 +16,8 @@ from .git import Pull
 _TASK = re.compile(r"\bMIP-\d+\b", re.I)
 _TASK_LINE = re.compile(r"^\W*(?:part of|closes|fixes|resolves)\b.*", re.I)
 _GOOD = {"success", "neutral", "skipped"}
+# Required on a pull request, and never there for a commit of main.
+_PULL_ONLY = {"migration-leaf", "CodeQL"}
 RULE = {
     "name": "release-branch-rule",
     "target": "branch",
@@ -25,20 +27,25 @@ RULE = {
 }
 
 
+class Cancelled(ReleaseError):
+    """A newer merge cancelled this commit's checks: not red, but never green either."""
+
+
 class GitHub:
     def __init__(self, *, poll: float = 20, timeout: int = 2400):
         self.poll, self.timeout = poll, timeout
 
-    def api(self, *args: str):
-        out = run(["gh", "api", *args], timeout=60).stdout
+    def api(self, *args: str, ok: tuple[int, ...] = (0,)):
+        out = run(["gh", "api", *args], timeout=60, ok=ok).stdout
         try:
             return json.loads(out) if out.strip() else None
         except ValueError:
             raise ReleaseError("gh api returned something that is not JSON") from None
 
     # ---- pull requests
-    def tasks(self, slug: str, pulls: list[Pull]) -> dict[int, dict[str, bool]]:
-        """For each pull request, its Genos tasks; True = it is only a part of that task."""
+    def tasks(self, slug: str, pulls: list[Pull], say=print) -> dict[int, dict[str, bool]]:
+        """For each pull request, its Genos tasks; True = it is only a part of that task. Without an
+        answer from GitHub, the branch and the title from git still count."""
         owner, name = slug.split("/")
         texts: dict[int, tuple[str, str, str]] = {p.number: (p.branch, p.title, "") for p in pulls}
         for at in range(0, len(pulls), 40):
@@ -47,7 +54,12 @@ class GitHub:
                 for p in pulls[at : at + 40]
             )
             query = f'query {{ repository(owner: "{owner}", name: "{name}") {{ {fields} }} }}'
-            answer = self.api("graphql", "-f", f"query={query}")["data"]["repository"]
+            try:
+                # gh exits 1 when one number is an issue; the other answers are there all the same.
+                answer = self.api("graphql", "-f", f"query={query}", ok=(0, 1))["data"]["repository"]
+            except (ReleaseError, KeyError, TypeError):
+                say(f"  Could not read the pull requests of {slug}: tasks named only in their text are missed.")
+                continue
             for alias, pull in answer.items():
                 if pull:
                     texts[int(alias[1:])] = (pull["headRefName"], pull["title"], pull["body"] or "")
@@ -67,6 +79,15 @@ class GitHub:
             return found[0]["html_url"]
         return self.api(f"repos/{slug}/pulls", "-f", f"title={title}", "-f", f"head={branch}",
                         "-f", f"base={MAIN}", "-f", f"body={body}")["html_url"]  # fmt: skip
+
+    def conflicts(self, slug: str, number: int) -> bool:
+        """GitHub works this out a few seconds after a pull request opens."""
+        for _ in range(6):
+            mergeable = self.api(f"repos/{slug}/pulls/{number}")["mergeable"]
+            if mergeable is not None:
+                return not mergeable
+            time.sleep(self.poll / 4)
+        return False
 
     # ---- checks
     def required(self, slug: str) -> list[str]:
@@ -88,18 +109,22 @@ class GitHub:
         required, told, deadline = self.required(slug), False, time.monotonic() + self.timeout
         while True:
             results = {k: v for k, v in self._results(slug, commit).items() if k in required}
-            red = sorted(k for k, v in results.items() if v not in _GOOD | {"pending"})
+            red = sorted(k for k, v in results.items() if v not in _GOOD | {"pending", "cancelled"})
             if red:
                 raise ReleaseError(f"{slug} {commit[:9]} is not green: {', '.join(red)}")
+            if "cancelled" in results.values():
+                raise Cancelled(f"{slug} {commit[:9]}: its checks were cancelled, usually by a newer merge. Release "
+                                "the newer commit, or run them again: gh run rerun")  # fmt: skip
+            missing = [k for k in required if k not in results]
+            # A check that sums up others appears only when they end: missing is not green.
             running = sorted(k for k, v in results.items() if v == "pending")
-            if results and not running:
-                missing = [k for k in required if k not in results]
-                # Some required checks run on the pull request only (migration-leaf, CodeQL's own).
+            running += [k for k in missing if k not in _PULL_ONLY]
+            if not running:
                 note = f" (only on the pull request: {', '.join(missing)})" if missing else ""
                 say(f"  {slug} {commit[:9]}: checks are green{note}")
                 return
             if time.monotonic() > deadline:
-                raise ReleaseError(f"{slug} {commit[:9]}: checks did not finish: {', '.join(running) or 'none started'}")
+                raise ReleaseError(f"{slug} {commit[:9]}: checks did not finish: {', '.join(running)}")
             if not told:
                 say(f"  {slug} {commit[:9]}: waiting for its checks")
                 told = True

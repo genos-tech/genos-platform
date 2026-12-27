@@ -26,6 +26,7 @@ Q_HISTORY = """query($input: DeploymentListInput!) { deployments(first: 60, inpu
 M_ROLLBACK = """mutation($id: String!) { deploymentRollback(id: $id) }"""
 
 FAILED = {"FAILED", "CRASHED", "SKIPPED", "NEEDS_APPROVAL"}
+WAS_LIVE = _DONE | {"REMOVED"}  # a deployment that failed or crashed stays FAILED or CRASHED
 BUSY = {"QUEUED", "WAITING", "INITIALIZING", "BUILDING", "DEPLOYING"}
 
 

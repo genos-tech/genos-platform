@@ -13,10 +13,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 from genos_release import cli, records, switch
 from genos_release import railway as rw
-from genos_release.common import REPOS
+from genos_release.common import REPOS, ReleaseError
 from genos_release.engine import Tools
 from genos_release.git import Git
 from genos_release.github import GitHub
@@ -176,12 +175,14 @@ class FakeGitHub(GitHub):
         super().__init__(poll=0, timeout=0.2)
         self.texts: dict[tuple[str, int], tuple[str, str, str]] = {}
         self.checks: dict[str, str] = {}  # commit -> conclusion or "pending"; the default is success
+        self.missing: set[str] = set()  # commits whose main check is not there yet
+        self.issues: set[tuple[str, int]] = set()
         self.rules: list[str] = []
         self.opened: list[dict] = []
         self.calls: list[tuple] = []
-        self.broken = False
+        self.broken = self.conflict = self.no_pulls = False
 
-    def api(self, *args):
+    def api(self, *args, ok=(0,)):
         self.calls.append(args)
         path = args[2] if args[0] == "-X" else args[0]
         fields = dict(a.split("=", 1) for a in args if "=" in a and not a.startswith("repos/"))
@@ -192,15 +193,20 @@ class FakeGitHub(GitHub):
             out = {}
             for n in map(int, re.findall(r"number: (\d+)", fields["query"])):
                 text = self.texts.get((name, n))
+                if (name, n) in self.issues and 1 not in ok:
+                    raise ReleaseError("gh api failed: Could not resolve to a PullRequest")
                 out[f"p{n}"] = text and dict(zip(("headRefName", "title", "body"), text, strict=True))
             return {"data": {"repository": out}}
         if path.endswith("/rules/branches/main"):
-            checks = [{"context": "tests"}, {"context": "migration-leaf"}]
+            checks = [{"context": "tests"}, {"context": "quick"}, {"context": "migration-leaf"}]
             return [{"type": "deletion"}, {"type": "required_status_checks", "parameters": {"required_status_checks": checks}}]
         if "/check-runs" in path:
             result = self.checks.get(path.split("/")[4], "success")
             status = "in_progress" if result == "pending" else "completed"
-            return {"check_runs": [{"name": "tests", "status": status, "conclusion": result},
+            if path.split("/")[4] in self.missing:
+                return {"check_runs": [{"name": "quick", "status": "completed", "conclusion": "success"},
+                                       {"name": "tests shard 1", "status": "in_progress", "conclusion": None}]}  # fmt: skip
+            return {"check_runs": [{"name": "quick", "status": "completed", "conclusion": "success"}, {"name": "tests", "status": status, "conclusion": result},
                                    {"name": "lint (report-only)", "status": "completed", "conclusion": "failure"}]}  # fmt: skip
         if path.endswith("/status"):
             return {"statuses": []}
@@ -213,7 +219,11 @@ class FakeGitHub(GitHub):
         if "/pulls?" in path:
             head = path.rsplit(":", 1)[1]
             return [p for p in self.opened if p["head"] == head and f"/{p['repo']}/" in path]
+        if re.search(r"/pulls/\d+$", path):
+            return {"mergeable": not self.conflict}
         if path.endswith("/pulls"):
+            if self.no_pulls:
+                raise ReleaseError("gh api failed")
             repo = path.split("/")[2]
             pull = {"repo": repo, **fields, "html_url": f"https://github.com/genos-tech/{repo}/pull/{900 + len(self.opened)}"}
             self.opened.append(pull)

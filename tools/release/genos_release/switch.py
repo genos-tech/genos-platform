@@ -11,7 +11,7 @@ from pathlib import Path
 from .common import MAIN, RELEASE, REPOS, ReleaseError, one_line, run
 from .engine import Tools, show, waiting
 from .git import Git
-from .railway import State
+from .railway import WAS_LIVE, State
 
 FILE = ".railway/railway.ts"
 PLATFORM, API = "genos-tech/genos-platform", "genos-tech/genos-api"
@@ -99,17 +99,20 @@ def mode(tools: Tools) -> int:
 def switch(tools: Tools, on: bool, files: dict[str, Git], iac: Iac, *, apply: bool, check_plan: bool) -> int:
     state = tools.railway.state()
     branch = RELEASE if on else MAIN
-    if state.mode() == ("on" if on else "off"):
+    done = state.mode() == ("on" if on else "off")
+    if done:
         tools.say(f"Releases are {'on' if on else 'off'} already.")
-        return 0
     with tools.only_me():
         for git in [*tools.gits.values(), *files.values()]:
             git.fetch()
+        if done:
+            _bring_files(tools, files, branch, apply)
+            return 0
         steps = _branches(tools, state) if on else _what_goes_live(tools, state)
         tools.say("\nRailway files (genos-platform: the four web services; genos-api: every scheduled job)")
         texts = {}
         for slug, git in files.items():
-            old = git.git("show", f"{git.main()}:{FILE}") + "\n"
+            old = _file(git)
             texts[slug] = edited(old, branch)
             name = slug.split("/")[1]
             diff = list(difflib.unified_diff(old.splitlines(), texts[slug].splitlines(),
@@ -126,6 +129,26 @@ def switch(tools: Tools, on: bool, files: dict[str, Git], iac: Iac, *, apply: bo
     return 0
 
 
+def _file(git: Git) -> str:
+    return git.git("show", f"{git.main()}:{FILE}") + "\n"
+
+
+def _bring_files(tools: Tools, files: dict[str, Git], branch: str, apply: bool) -> None:
+    """Production is switched. When a file on main still says otherwise (an earlier run stopped
+    before its pull request), the next `railway config apply` from main would switch it back."""
+    for slug, git in files.items():
+        text = edited(_file(git), branch)
+        if text == _file(git):
+            continue
+        tools.say(f"  {slug}: {FILE} on main does not say {branch} yet.")
+        if not apply:
+            tools.say("    Its pull request is missing or not merged. --apply --yes opens it")
+            continue
+        with git.worktree(git.main()) as folder:
+            (folder / FILE).write_text(text, encoding="utf-8")
+            _pull(tools, slug, git, folder, branch)
+
+
 def _branches(tools: Tools, state: State) -> list:
     """`release` starts at the version that is live, so the switch itself brings nothing new."""
     steps = []
@@ -134,6 +157,11 @@ def _branches(tools: Tools, state: State) -> list:
         git, live = tools.gits[repo.key], state.live(repo)
         if state.busy(repo):
             raise ReleaseError(f"{repo.name}: Railway is deploying now: switch when it is quiet")
+        for d in tools.railway.history(state.web(repo)):
+            newer = d.status in WAS_LIVE and d.commit != live and git.has(d.commit) and git.contains(d.commit, live)
+            if newer and git.contains(git.main(), d.commit):
+                raise ReleaseError(f"{repo.name} was rolled back from {d.commit[:9]}, which main still holds: the first "
+                                   "release would bring it back. Merge the fix or the revert, let it go live, then switch")  # fmt: skip
         tip = git.release()
         if tip and not git.contains(live, tip):
             raise ReleaseError(f"{repo.name}: {RELEASE} is at {tip[:9]}, which is not part of the live version")
@@ -207,7 +235,8 @@ def _pull(tools: Tools, slug: str, git: Git, folder: Path, branch: str) -> None:
         return
     head = f"railway-deploys-from-{branch}-{git.main()[:7]}"
     title = f"Railway deploys from {branch}"
-    run(["git", "commit", "-q", "-m", title, "--", FILE], cwd=folder)
-    git.push(run(["git", "rev-parse", "HEAD"], cwd=folder).stdout.strip(), head)
+    if not git.tip(head):  # there when an earlier run stopped right after the push
+        run(["git", "commit", "-q", "-m", title, "--", FILE], cwd=folder)
+        git.push(run(["git", "rev-parse", "HEAD"], cwd=folder).stdout.strip(), head)
     body = f"`tools/release switch` applied this to production already. Merge it today: the daily drift check compares {MAIN} with production.\n"
     tools.say(f"  Merge today: {tools.github.open_pull(slug, head, title, body)}")

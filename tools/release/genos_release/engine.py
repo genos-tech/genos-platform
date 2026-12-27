@@ -14,8 +14,8 @@ from pathlib import Path
 from . import records
 from .common import BY_KEY, MAIN, RELEASE, REPOS, ReleaseError, Repo, branch_arg, one_line, sha_arg
 from .git import Git, Pull
-from .github import GitHub
-from .railway import Railway, State
+from .github import Cancelled, GitHub
+from .railway import WAS_LIVE, Railway, State
 
 OFF = "Releases are switched off: every merge to main goes live by itself, so there is nothing to release."
 
@@ -115,7 +115,11 @@ def plan(tools: Tools) -> int:
     tools.say(f"Releases are {mode.upper()}." + (" Every merge to main goes live by itself." if mode == "off" else ""))
     for repo in REPOS:
         tools.gits[repo.key].fetch()
-        item = waiting(tools, state, repo)
+        try:
+            item = waiting(tools, state, repo)
+        except ReleaseError as error:  # one service that is down must not hide the others
+            tools.say(f"\n{repo.title} ({repo.name}): {error}")
+            continue
         show(tools, item)
         busy = state.busy(repo)
         if busy:
@@ -169,13 +173,44 @@ def _move(tools: Tools, repo: Repo, before: str, target: str) -> None:
 def _record(tools: Tools, record: dict, item: Waiting) -> None:
     """Right after a service is live: a later failure must not lose it."""
     slug = item.repo.slug
-    try:
-        tasks = tools.github.tasks(slug, item.pulls)
-    except (ReleaseError, KeyError, TypeError):
-        tools.say(f"  Could not read the pull requests of {slug}: their tasks get no comment.")
-        tasks = {}
+    tasks = tools.github.tasks(slug, item.pulls, tools.say)
     record["live"][item.repo.key] = records.entry(slug, item.live, item.target, item.pulls, tasks, item.migrations)
     tools.records.save(record)
+
+
+def _record_if_live(tools: Tools, record: dict, item: Waiting) -> None:
+    """After a failure: a scheduled job or the health check can fail when people have the change."""
+    try:
+        if tools.railway.state().live(item.repo) == item.target:
+            _record(tools, record, item)
+    except ReleaseError as error:
+        tools.say(f"  Could not see what is live: {error}")
+
+
+def _still_true(tools: Tools, item: Waiting) -> State:
+    """Checks and earlier deploys take long: look again right before `release` moves."""
+    state = tools.railway.state()
+    tools.gits[item.repo.key].fetch()
+    if state.live(item.repo) != item.live:
+        raise ReleaseError(f"another version went live meanwhile ({state.live(item.repo)[:9]}): start again")
+    return state
+
+
+def _green(tools: Tools, item: Waiting, fixed: bool) -> Waiting:
+    """The item, or the same with a newer commit when a newer merge cancelled this one's checks."""
+    for _ in range(5):
+        try:
+            tools.github.wait_green(item.repo.slug, item.target, tools.say)
+            return item
+        except Cancelled:
+            git = tools.gits[item.repo.key]
+            git.fetch()
+            if fixed or git.main() == item.target:
+                raise
+            tools.say(f"  {item.repo.name}: a newer merge cancelled the checks of {item.target[:9]}. Taking the newer one:")
+            item = waiting(tools, tools.railway.state(), item.repo)
+            show(tools, item)
+    raise ReleaseError(f"{item.repo.name}: merges keep cancelling the checks. Stop merging, then start again")
 
 
 def _finish(tools: Tools, record: dict) -> None:
@@ -226,13 +261,17 @@ def go(tools: Tools, keys: list[str], to: dict[str, str], *, apply: bool, after_
         if skip_checks:
             tools.say("  NOT LOOKED AT (--skip-checks)")
         else:
-            for item in items:
-                tools.github.wait_green(item.repo.slug, item.target, tools.say)
+            items = [_green(tools, item, item.repo.key in to) for item in items]
+        for repo in REPOS:
+            if repo not in [item.repo for item in items]:
+                tools.healthy(repo)  # nothing goes out on top of a service that is down
         record = records.new("go", tools.now())
         for at, item in enumerate(items):
             try:
+                _ready(tools, _still_true(tools, item), item.repo, item.target, after_rollback)
                 _move(tools, item.repo, item.live, item.target)
             except (ReleaseError, KeyboardInterrupt) as error:
+                _record_if_live(tools, record, item)
                 rest = [i.repo.name for i in items[at + 1 :]]
                 tools.say(f"\nSTOPPED at {item.repo.name}: {str(error) or 'interrupted'}")
                 tools.say(f"  Live: {', '.join(BY_KEY[k].name for k in record['live']) or 'nothing new'}. "
@@ -299,22 +338,30 @@ def hotfix(tools: Tools, key: str, commit: str | None, branch: str | None, *, ap
             f"This hotfix goes live alone, from `{RELEASE}`. **Merge it with a merge commit, not a squash:** "
             f"until `{MAIN}` holds these same commits, the next release refuses to start.\n",
         )  # fmt: skip
+        number = int(url.rsplit("/", 1)[1])
         tools.say(f"  Pull request that brings it back to main: {url}")
         if repo.key == "api":
             tools.say("  It may start the billed job agent-evals: cancel it unless it is needed.")
         if skip_checks:
             tools.say("  Checks NOT LOOKED AT (--skip-checks)")
         else:
+            if tools.github.conflicts(repo.slug, number):
+                raise ReleaseError(
+                    f"{url} conflicts with main, so GitHub starts no checks. Run the tests of {branch} yourself, then the "
+                    f"same command with --skip-checks. To bring it back: a branch from main, merge {branch} into it"
+                )
             tools.github.wait_green(repo.slug, tip, tools.say)
+        record = records.new("hotfix", tools.now())
+        item = Waiting(repo, live, tip, pulls or [Pull(number, f"Hotfix {branch}", branch)], [], migrations)
         try:
+            _ready(tools, _still_true(tools, item), repo, tip, False)
             _move(tools, repo, live, tip)
         except (ReleaseError, KeyboardInterrupt) as error:
+            _record_if_live(tools, record, item)
             tools.say(f"\nSTOPPED: {str(error) or 'interrupted'}\n  Go back: release rollback {repo.key}")
+            _finish(tools, record)
             return 1
-        record = records.new("hotfix", tools.now())
-        if not pulls:
-            pulls = [Pull(int(url.rsplit("/", 1)[1]), f"Hotfix {branch}", branch)]
-        _record(tools, record, Waiting(repo, live, tip, pulls, [], migrations))
+        _record(tools, record, item)
         _finish(tools, record)
         tools.say(f"\nNow merge {url} with a merge commit.")
     return 0
@@ -325,15 +372,22 @@ def rollback(tools: Tools, key: str, to: str | None, *, jobs: bool, apply: bool)
     repo, git = BY_KEY[key], tools.gits[key]
     with tools.only_me():
         state = tools.railway.state()
-        mode, live = state.mode(), state.live(repo)
+        mode, web = state.mode(), state.web(repo)
+        # A crashed version is not live, and is the one to leave.
+        leave = web.live or web.newest
+        if not leave or not leave.commit:
+            raise ReleaseError(f"{repo.service} never had a version: look at Railway")
+        live = leave.commit
+        if not web.live:
+            tools.say(f"{repo.service} is DOWN: its newest version is {leave.status}.")
         if state.busy(repo):
             raise ReleaseError(f"{repo.name}: Railway is deploying now: wait for it, or its end undoes the rollback")
         git.fetch()
-        web = state.web(repo)
         history = tools.railway.history(web)
         # Only what the live version was built on: after a rollback, the version that was left is
         # newer than the live one, and a second rollback must not bring it back.
-        before = [d for d in history if d.commit != live and git.has(d.commit) and git.contains(live, d.commit)]
+        before = [d for d in history if d.status in WAS_LIVE and d.commit != live
+                  and git.has(d.commit) and git.contains(live, d.commit)]  # fmt: skip
         if to:
             want = sha_arg(to)
             before = [d for d in before if d.commit.startswith(want)]
@@ -379,6 +433,9 @@ def rollback(tools: Tools, key: str, to: str | None, *, jobs: bool, apply: bool)
                 tools.say(f"  Back on {chosen.commit[:9]} after {time.monotonic() - started:.0f} s")
         if len(targets) > 1:
             tools.railway.wait(repo, chosen.commit, tools.say, only={s.name for s, _ in targets[1:]}, not_these=old)
+        told = records.withdraw(tools.records, repo.key, lambda commit: git.contains(chosen.commit, commit))
+        if told:
+            tools.say(f"  These tasks were told \"live\" and are not now: {', '.join(told)}. Say so on each.")
         if mode == "on":
             tools.say("\nThe daily release now refuses this repository until someone says --after-rollback.")
         else:
