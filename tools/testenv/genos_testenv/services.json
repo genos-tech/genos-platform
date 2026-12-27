@@ -81,10 +81,9 @@
         "wave": 2,
         "port": 8080,
         "health": "/api/v2/health/",
-        "before": "python manage.py migrate --noinput && for i in $(seq 40); do python manage.py shell -c \"$FIRST_INDEX_PY\" && python manage.py opensearch_setup && exit 0; sleep 5; done; exit 1",
+        "before": "python manage.py migrate --noinput && for i in $(seq 40); do python manage.py shell -c \"from origin.search_engine.opensearch_client import get_client; get_client().info()\" && python manage.py opensearch_setup && exit 0; sleep 5; done; exit 1",
         "start": "<dockerfile-cmd>",
         "env": {
-            "FIRST_INDEX_PY": "<file:first_index.py>",
             "DJANGO_DEBUG": "false",
             "WEB_CONCURRENCY": "1",
             "LOG_FORMAT": "json",
