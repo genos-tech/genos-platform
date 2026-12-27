@@ -17,7 +17,7 @@ from genos_rotate.secretstr import scrub
 
 from . import check as checks
 from . import cost, guard, local, railway
-from .plan import FORBIDDEN, PLATFORM, REPOS, build, load
+from .plan import FORBIDDEN, PLATFORM, REPOS, build, fill, load, plain
 
 MIN_HOURS, MAX_HOURS = 0.5, 6  # the builds alone take about 10 minutes
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -110,6 +110,7 @@ def up(args) -> int:
     dockerfile = api_dockerfile(commits["api"])
     stop_at = int(time.time() + hours * 3600)
     services = build(specs, stop_at=stop_at, api_dockerfile=dockerfile)
+    fill(services)  # all but the web app's public address, which Railway has not given yet
     say(f"cost: about ${cost.expected(hours):.2f} for {hours:g} hours, at most ${most:.2f}")
     say("commits: " + ", ".join(f"{r} {c[:8]}" for r, c in commits.items()))
     say(f"project '{railway.NAME}', new and empty, ends by itself at {datetime.fromtimestamp(stop_at, UTC):%H:%M} UTC:")
@@ -129,6 +130,8 @@ def up(args) -> int:
     try:
         project = railway.TestProject.create(account, label)
         project = _start(account, project, services, commits, production)
+        say("waiting until every service answers")
+        checks.wait_until_answering(f"https://{project.domains['frontend']}")
         if time.time() > stop_at - 300:
             raise Stop("the start took so long that the time is nearly up; try again with more --hours")
     except BaseException as problem:  # Ctrl-C and a kill too: something may be running
@@ -145,7 +148,12 @@ def up(args) -> int:
 
 def _start(account, project, services, commits, production) -> railway.TestProject:
     say("creating the services, empty")
-    ids = {s.name: project.add(s) for s in services}
+    added = {s.name: project.add(s) for s in services}
+    ids = {name: service_id for name, (service_id, _) in added.items()}
+    address = next((domain for _, domain in added.values() if domain), "")
+    if not address:
+        raise Stop("Railway gave the web app no address")
+    fill(services, address)
     project = railway.TestProject.own(account, project.id)
     if project.volumes or project.triggers:
         raise Stop("Railway added a disk or an automatic deploy to a service; neither may be there")
@@ -154,12 +162,15 @@ def _start(account, project, services, commits, production) -> railway.TestProje
         raise Stop(f"Railway did not keep the settings of: {', '.join(never) or 'a service'}")
     for s in services:
         project.set_variables(ids[s.name], s.values)
-    say("comparing again, with the references filled in, before anything starts")
+    say("comparing again, with what Railway will hand out, before anything starts")
     seen = {s.name: project.rendered(ids[s.name]) for s in services}
     for s in services:
         extra = set(seen[s.name]) ^ set(s.values)
         if extra:
             raise Stop(f"{s.name}: not the variables that were set: {', '.join(sorted(extra))}")
+        empty = [n for n, v in s.values.items() if plain(v).strip() and not seen[s.name][n].strip()]
+        if empty:
+            raise Stop(f"{s.name}: Railway would start it with these empty: {', '.join(sorted(empty))}")
     skip = guard.PUBLIC_NAMES
     guard.refuse_if_shared({s: {n: v for n, v in vs.items() if n not in skip} for s, vs in seen.items()}, production)
     for wave in sorted({s.spec["wave"] for s in services}):

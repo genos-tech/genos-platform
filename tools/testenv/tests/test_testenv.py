@@ -67,17 +67,26 @@ class Fake(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "state.json"
+        self.health: dict[str, list[int]] = {}  # path: the answers in order, the last one for ever
+        self.asked: list[str] = []
         for name in ("railway", "gh"):
             os.symlink(HERE / "fake_railway.py", Path(tmp.name) / name)
         env = {"FAKE_STATE": str(self.path), "PATH": f"{tmp.name}:{os.environ['PATH']}"}
         for number in cli.SIGNALS:  # `up` changes them, and ignores them while it removes a failed start
             self.addCleanup(signal.signal, number, signal.getsignal(number))
-        for patch in (mock.patch.dict(os.environ, env), mock.patch.object(time, "sleep")):
+
+        def answer(asker, _method, path, **_):
+            self.asked.append(asker.address + path)
+            left = self.health.get(path, [200])
+            return check.Answer(left.pop(0) if len(left) > 1 else left[0], b"", {})
+
+        network = mock.patch.object(check.Check, "call", answer)  # some tests call setUp again
+        for patch in (mock.patch.dict(os.environ, env), mock.patch.object(time, "sleep"), network):
             patch.start()
             self.addCleanup(patch.stop)
         self.state = {
             "argv": [], "calls": [], "fail": {}, "started": [], "broken": "", "ended_later": "", "volumes": 0,
-            "added_by_railway": {}, "used": 30.0, "limit": 50, "period": period(23),
+            "added_by_railway": {}, "changed_by_railway": {}, "used": 30.0, "limit": 50, "period": period(23),
             "projects": [{
                 "id": "prod", "name": "genos", "description": None, "environments": ["production"], "shared": {},
                 "services": {"backend-django": {"settings": {}, "vars": {
@@ -154,6 +163,57 @@ class Up(Fake):
 
         self.assertEqual(secrets() & secrets(), set())
 
+    def test_every_service_starts_with_every_address(self):
+        code, out = self.run_tool("up", "--apply", "--yes")
+        self.assertEqual(code, 0, out)
+        services = self.state["projects"][1]["services"]
+        got = {name: service["got"] for name, service in services.items()}
+        for name, spec in plan.load().items():
+            for var in spec["env"]:
+                with self.subTest(f"{name}: {var}"):
+                    self.assertTrue(got[name][var])
+                    self.assertNotIn("${{", got[name][var])
+                    self.assertNotRegex(got[name][var], r"(//|@|^):")  # an address with no host
+        front, api = got["frontend"], got["backend-django"]
+        self.assertEqual(front["TO_API"], "backend-django.railway.internal:8080")
+        self.assertEqual(front["TO_SOCKETS"], "backend-flask.railway.internal:8080")
+        self.assertEqual(front["TO_COLLAB"], "backend-collab.railway.internal:8080")
+        self.assertEqual(api["SOCKETS_INTERNAL_URL"], "http://backend-flask.railway.internal:8080")
+        self.assertEqual(api["COLLAB_INTERNAL_URL"], "http://backend-collab.railway.internal:8080")
+        for name, var in (("backend-flask", "DJANGO_BASEURL"), ("backend-collab", "DJANGO_BASE_URL")):
+            self.assertEqual(got[name][var], "http://backend-django.railway.internal:8080/api/v2")
+        address = "frontend-test-0a1b.up.railway.app"  # what the fake gave
+        self.assertEqual(api["ALLOWED_HOSTS"], address)
+        self.assertEqual(front["VITE_DJANGO_URL"], f"https://{address}")
+
+    def test_a_production_address_on_its_private_network_is_no_shared_secret(self):
+        self.production(SOCKETS_INTERNAL_URL="http://backend-flask.railway.internal:8080",
+                        DJANGO_BASEURL="http://backend-django.railway.internal:8080/api/v2",
+                        TO_API="backend-django.railway.internal:8080")  # fmt: skip
+        code, out = self.run_tool("up", "--apply", "--yes")
+        self.assertEqual(code, 0, out)
+
+    def test_refuses_a_start_with_an_empty_value(self):
+        self.state["changed_by_railway"] = {"OPENSEARCH_HOST": ""}
+        self.refused("backend-django", "OPENSEARCH_HOST")
+
+    def test_up_waits_until_every_service_answers(self):
+        self.health = {"/_health/api": [502, 404, 200]}
+        code, out = self.run_tool("up", "--apply", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ready until", out)
+        asked = [a.removeprefix("https://frontend-test-0a1b.up.railway.app") for a in self.asked]
+        self.assertEqual(asked.count("/_health/api"), 3)
+        self.assertEqual(set(asked), set(check.HEALTH.values()))
+
+    def test_a_service_that_never_answers_is_a_failed_start(self):
+        self.health = {"/_health/api": [502]}
+        with mock.patch.object(check, "START_ANSWER_S", 0):
+            code, out = self.run_tool("up", "--apply", "--yes")
+        self.assertEqual((code, self.names()), (2, ["genos"]), out)
+        self.assertIn("no answer within 0 s from: api (HTTP 502)", out)
+        self.assertNotIn("ready until", out)
+
     def refused(self, *names: str):
         code, out = self.run_tool("up", "--apply", "--yes")
         self.assertEqual(code, 2, out)
@@ -176,11 +236,11 @@ class Up(Fake):
                 self.assertNothingMade()
                 self.assertNotIn(value, out)
 
-    def test_refuses_a_filled_in_reference_that_equals_production(self):
-        self.production(X="http://backend-flask.railway.internal:8080")
-        out = self.refused("backend-django: SOCKETS_INTERNAL_URL")
+    def test_refuses_what_railway_would_hand_out_if_production_has_it(self):
+        self.state["changed_by_railway"] = {"DJANGO_SECRET_KEY": PRODUCTION_SECRET}
+        out = self.refused("backend-django: DJANGO_SECRET_KEY")
         self.assertIn("projectDelete", self.called())
-        self.assertNotIn("backend-flask.railway.internal", out)
+        self.assertNotIn(PRODUCTION_SECRET, out)
 
     def test_refuses_when_production_cannot_be_read(self):
         self.state["fail"] = {"variables(projectId": "no access"}
@@ -327,12 +387,21 @@ class TheList(unittest.TestCase):
 
     def test_every_reference_is_filled_in(self):
         made = plan.build(plan.load(), stop_at=1, api_dockerfile='CMD ["sh", "-c", "x"]')
-        self.assertNotIn("${{", json.dumps(local.resolve(made)))
+        everything = lambda: json.dumps([{k: plan.plain(v) for k, v in s.values.items()} for s in made])
+        plan.fill(made)
+        self.assertEqual(set(plan.REFERENCE.findall(everything())), {("frontend", "RAILWAY_PUBLIC_DOMAIN")})
+        plan.fill(made, "one.example")
+        self.assertNotIn("${{", everything())
+        url = next(s for s in made if s.name == "backend-django").values["DATABASE_URL"]
+        self.assertIsInstance(url, plan.Secret)  # it holds the database's password
 
     def test_words_and_switches_are_not_secrets(self):
         self.assertEqual(guard.pieces("true") | guard.pieces("9200") | guard.pieces("genos_app"), set())
         self.assertIn("p4ssw0rd-1", guard.pieces("postgresql://postgres:p4ssw0rd-1@host.example:5432/db"))
         self.assertIn("p4ssw0rd-1", guard.pieces("redis://default:p4ssw0rd-1@redis.railway.internal:6379"))
+        self.assertEqual(guard.pieces("http://backend-django.railway.internal:8080/api/v2"), set())
+        for value in ("http://a.railway.internal/hook/s3cr3t-token", "https://host.example:8080"):
+            self.assertIn(value, guard.pieces(value))
 
     def test_nothing_to_compare_with_is_a_refusal(self):
         with self.assertRaises(Stop):
@@ -414,6 +483,18 @@ class CheckCommand(unittest.TestCase):
     def test_the_whole_check_has_a_time_limit(self):
         with self.assertRaisesRegex(check.Failed, "whole check"):
             check.Check("http://127.0.0.1:9", limit=0).call("GET", "/")
+
+
+class FrontWithoutAnAddress(unittest.TestCase):
+    def test_it_does_not_start(self):
+        good = {f"TO_{n}": f"{n.lower()}.railway.internal:8080" for n in ("API", "SOCKETS", "COLLAB")}
+        command = ["node", "-e", (plan.HERE / "one-address.cjs").read_text()]
+        for name, value in (("TO_API", ":8080"), ("TO_SOCKETS", ""), ("TO_COLLAB", "collab.railway.internal")):
+            with self.subTest(name):
+                env = {**os.environ, **good, name: value, "PORT": "0"}
+                done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30, check=False)
+                self.assertEqual(done.returncode, 1)
+                self.assertEqual(done.stderr, f'web front: not started, {name} is not host:port: "{value}"\n')
 
 
 class OneAddress(unittest.TestCase):

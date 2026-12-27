@@ -17,6 +17,8 @@ import uuid
 from dataclasses import dataclass, field
 
 LIMIT_S = 120
+START_ANSWER_S = 300  # `up`'s wait after the last start; a round in progress is finished
+HEALTH = {"api": "/_health/api", "live messages": "/_health/sockets", "note editing": "/_health/collab", "web app": "/"}
 
 
 class Failed(Exception):
@@ -217,6 +219,27 @@ class Check:
         took = time.monotonic() - began
         say(f"FAIL: {', '.join(failed + skipped)} ({took:.0f} s)" if failed else f"PASS ({took:.0f} s)")
         return not failed
+
+
+def wait_until_answering(address: str) -> None:
+    """Railway calls a deployment done before the address answers. Asks until every service does."""
+    asker = Check(address, limit=START_ANSWER_S + 120)
+    waiting, end = dict.fromkeys(HEALTH, ""), time.monotonic() + START_ANSWER_S
+    while True:
+        for name in list(waiting):
+            try:
+                status = asker.call("GET", HEALTH[name], ok=()).status
+                waiting[name] = f"HTTP {status}"
+                if status == 200:
+                    del waiting[name]
+            except Failed as problem:
+                waiting[name] = str(problem)
+        if not waiting:
+            return
+        if time.monotonic() >= end:
+            late = "; ".join(f"{name} ({last})" for name, last in waiting.items())
+            raise Failed(f"no answer within {START_ANSWER_S} s from: {late}")
+        time.sleep(3)
 
 
 class Socket:

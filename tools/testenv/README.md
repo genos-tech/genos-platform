@@ -14,7 +14,9 @@ tools/testenv/testenv down --apply --yes         # stop and delete everything
 `up` takes a branch, tag or commit for each of `--api --sockets --collab --frontend --platform`
 (default `main`) and fixes it to the full commit at the start. Exit codes: 0 good, 1 the check failed,
 2 it refused or could not go on. `--hours` counts from the start of `up`, so the builds (about 10 minutes)
-are part of it.
+are part of it. It says "ready" only once the api, live messages, note editing and the web app all
+answer at the public address. It waits 5 minutes after the last start for that (requests that hang can
+add up to 2 more); then the start has failed.
 
 The same plan in Docker on your own machine, free, with Railway's own variables and one https address:
 
@@ -47,11 +49,15 @@ Needs Python 3.11 or newer, `openssl`, and `railway` and `gh` logged in (`local`
 no other. `up` reads them back before anything starts and stops if there is one more or one less.
 
 - Secrets are random and new for each run. They go to Railway on stdin and are not kept here.
+- A `${{...}}` reference in the file is written out by `testenv` itself; Railway gets plain values.
+  Railway makes a reference to a service that is not deployed yet empty, and the services need each
+  other's address. The web front also refuses to start on an address with no host.
 - **No key of email, push, Stripe, LiveKit, an AI model, Google, GitHub or Apple can be added**:
   [`plan.py`](genos_testenv/plan.py) refuses the name. OpenAI's two names may only point at the stand-in.
-- **Compared with production, twice**: before the project is made, and again with the references filled
-  in, before anything starts. One equal value, or an equal part of one (a key in a ring, a password in an
-  address), and nothing starts. Only keyed hashes are compared, in memory; the key is random and dies with
+- **Compared with production, twice**: before the project is made, and again with what Railway will
+  hand out, before anything starts. One equal value, or an equal part of one (a key in a ring, a
+  password in an address), and nothing starts. An `http(s)` or bare `host:port` address on the private
+  network, with no password and at most `/api/vN` behind it, is not somebody's value. Only keyed hashes are compared, in memory; the key is random and dies with
   the process. A message names the variable, never the value. A *sealed* variable of production cannot
   be read, so it is not compared; ours are random, or written in `services.json` for everyone to read.
 - A feature switch that production has and this list lacks runs at its default. `up` prints those names.

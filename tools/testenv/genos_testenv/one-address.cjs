@@ -6,6 +6,15 @@ const { spawn } = require("child_process");
 
 const { TO_API, TO_SOCKETS, TO_COLLAB, PORT } = process.env;
 const APP = "127.0.0.1:3001";
+
+// An address with no host would send every request back to this server itself, and it would hang.
+for (const name of ["TO_API", "TO_SOCKETS", "TO_COLLAB"]) {
+    if (!/^[^\s:/]+:\d+$/.test(process.env[name] || "")) {
+        console.error(`web front: not started, ${name} is not host:port: "${process.env[name] || ""}"`);
+        process.exit(1);
+    }
+}
+
 const app = spawn("node", ["scripts/serve-spa.mjs", "dist"], {
     env: { ...process.env, PORT: "3001" },
     stdio: "inherit",

@@ -18,7 +18,7 @@ from pathlib import Path
 from genos_rotate.errors import RotateError as Stop
 from genos_rotate.secretstr import scrub
 
-from .plan import DEADLINE, PLATFORM, REFERENCE, Service, plain
+from .plan import DEADLINE, PLATFORM, Service, fill, host, plain
 
 PROJECT = "genos-testenv-local"
 PYTHON = "python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
@@ -32,31 +32,6 @@ EDGE = "caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20fae
 
 
 SHELL = ["sh", "-c", DEADLINE]
-
-
-def host(service: str) -> str:
-    return f"{service.lower()}.railway.internal"
-
-
-def resolve(services: list[Service]) -> dict[str, dict[str, str]]:
-    """References filled in, as Railway does it."""
-    public = {s.name: s.public for s in services}
-    raw = {s.name: {k: plain(v) for k, v in s.values.items()} for s in services}
-
-    def fill(service: str, text: str) -> str:
-        def one(match) -> str:
-            owner, name = match[1] or service, match[2]
-            if name == "RAILWAY_PRIVATE_DOMAIN":
-                return host(owner)
-            if name == "RAILWAY_PUBLIC_DOMAIN" and public[owner]:
-                return ADDRESS
-            if name not in raw[owner]:
-                raise Stop(f"{service}: a reference to {owner}.{name}, which does not exist")
-            return fill(owner, raw[owner][name])
-
-        return REFERENCE.sub(one, text)
-
-    return {s: {k: fill(s, v) for k, v in values.items()} for s, values in raw.items()}
 
 
 def railways_own(service: Service) -> dict[str, str]:
@@ -101,8 +76,8 @@ def _image(service: Service, commits: dict[str, str], repos: Path, env: dict[str
 def up(services: list[Service], commits: dict[str, str], repos: Path, *, say) -> None:
     if docker("ps", "-aq", "--filter", f"label={PROJECT}"):
         raise Stop("a local test environment is there already: run `testenv local down` first")
-    filled = resolve(services)
-    values = {s.name: filled[s.name] | railways_own(s) for s in services}
+    fill(services, ADDRESS)
+    values = {s.name: {k: plain(v) for k, v in s.values.items()} | railways_own(s) for s in services}
     docker("network", "create", PROJECT)
     edge = f"exec caddy reverse-proxy --from https://{ADDRESS} --to {host('frontend')}:8080 --internal-certs"
     limits = {"TESTENV_RUN": edge, "STOP_AT": next(iter(values.values()))["STOP_AT"]}

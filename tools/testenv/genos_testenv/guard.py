@@ -52,8 +52,8 @@ PUBLIC_NAMES = {"TESTENV_RUN", "ONE_ADDRESS_JS", "FIRST_INDEX_PY", "PGDATA", "OP
 
 
 def comparable(services: list[Service]) -> dict[str, dict[str, str]]:
-    """What must differ from production. A pure reference is left out here: it is filled in from the
-    test project, and the filled-in value is compared before anything starts (`railway.rendered`)."""
+    """What must differ from production. A value that still holds a reference (the web app's public
+    address) is left out here: it is compared before anything starts (`railway.rendered`)."""
     return {
         s.name: {n: plain(v) for n, v in s.values.items() if n not in PUBLIC_NAMES and not REFERENCE.search(plain(v))}
         for s in services

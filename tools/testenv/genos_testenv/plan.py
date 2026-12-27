@@ -3,7 +3,9 @@
 services.json IS the allow-list: a service gets the variables written there and no other. A value is
 
 - plain text: a switch or a setting, written in the file for everyone to read;
-- a reference, "${{service.NAME}}": Railway fills it in from inside the test project;
+- a reference, "${{service.NAME}}": `fill` writes it out before Railway gets it. Railway makes a
+  reference to a service that is not deployed yet empty, and the services need each other's address,
+  so no order of starting would do;
 - "<make:KIND>": a new random secret for this run, never kept on this machine;
 - "<file:NAME>": the text of a file next to this one.
 """
@@ -34,8 +36,12 @@ FORBIDDEN = re.compile(
     r"RAILWAY_|EXTERNAL_CRON_|FILE_PURGE_|TURNSTILE_|GENOS_EDGE_)"
 )
 # A value anyone may read and production may well have too: a switch, a number, a plain word, or a
-# service's address on the private network of its own project.
-SWITCH = re.compile(r"\d{1,5}|RS256|[a-z][a-z_-]{0,23}(\.railway\.internal)?")
+# service's address on the private network of its own project. An address with a password in it does
+# not match, so it is still compared.
+SWITCH = re.compile(
+    r"\d{1,5}|RS256|[a-z][a-z_-]{0,23}(\.railway\.internal)?|"
+    r"(https?://)?[a-z][a-z-]{0,23}\.railway\.internal(:\d{1,5})?(/api/v\d)?"
+)
 # The two names of a paid service that are needed: they point at our stand-in, and only there.
 STAND_IN = {
     "OPENAI_API_KEY": "not-a-key-the-embed-service-answers",
@@ -153,6 +159,42 @@ def build(specs: dict[str, dict], *, stop_at: int, api_dockerfile: str) -> list[
             service.values["PORT"] = str(spec["port"])
         out.append(service)
     return out
+
+
+def host(service: str) -> str:
+    """A service's name on the private network, as Railway gives it."""
+    return f"{service.lower()}.railway.internal"
+
+
+def fill(services: list[Service], address: str | None = None) -> None:
+    """Writes out every reference. `address` is the web app's public one: until Railway has given it,
+    the references to it stay. A value made of a secret stays a secret."""
+    by_name = {s.name: s for s in services}
+
+    def written_out(service: str, value: str | Secret) -> str | Secret:
+        if not REFERENCE.search(plain(value)):
+            return value
+        secret = isinstance(value, Secret)
+
+        def one(match: re.Match) -> str:
+            nonlocal secret
+            owner, name = match[1] or service, match[2]
+            if name == "RAILWAY_PRIVATE_DOMAIN":
+                return host(owner)
+            if name == "RAILWAY_PUBLIC_DOMAIN" and by_name[owner].public:
+                return address or f"${{{{{owner}.{name}}}}}"
+            if name not in by_name[owner].values:
+                raise Stop(f"{service}: a reference to {owner}.{name}, which does not exist")
+            found = written_out(owner, by_name[owner].values[name])
+            secret = secret or isinstance(found, Secret)
+            return plain(found)
+
+        text = REFERENCE.sub(one, plain(value))
+        return Secret(text) if secret else text
+
+    for s in services:
+        for name, value in s.values.items():
+            s.values[name] = written_out(s.name, value)
 
 
 def plain(value: str | Secret) -> str:

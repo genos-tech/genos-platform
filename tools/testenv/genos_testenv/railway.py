@@ -171,8 +171,9 @@ class TestProject:
         found = {n: i["domains"]["serviceDomains"] for n, i in self.instances.items()}
         return {n: d[0]["domain"] for n, d in found.items() if d}
 
-    def add(self, service: Service) -> str:
-        """An empty service first, so that nothing is built or started before its variables are there."""
+    def add(self, service: Service) -> tuple[str, str]:
+        """An empty service first, so that nothing is built or started before its variables are there.
+        Returns its id, and its public address if it has one."""
         spec = service.spec
         made = ask(M_SERVICE, {"input": {
             "projectId": self.id, "environmentId": self.environment, "name": service.name,
@@ -199,11 +200,12 @@ class TestProject:
             "serviceId": made, "environmentId": self.environment,
             "memoryGB": spec["memory_gb"], "vCPUs": spec["cpu"],
         }})  # fmt: skip
-        if service.public:
-            ask(M_DOMAIN, {"input": {
-                "serviceId": made, "environmentId": self.environment, "targetPort": spec["port"],
-            }})  # fmt: skip
-        return made
+        if not service.public:
+            return made, ""
+        domain = ask(M_DOMAIN, {"input": {
+            "serviceId": made, "environmentId": self.environment, "targetPort": spec["port"],
+        }})["serviceDomainCreate"]["domain"]  # fmt: skip
+        return made, domain
 
     def set_variables(self, service_id: str, values: dict[str, str | Secret]) -> None:
         """`replace`: the service then has these variables and no other."""
