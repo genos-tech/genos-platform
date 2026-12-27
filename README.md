@@ -25,6 +25,7 @@ The other repos:
 | `video/`                    | Films the app on demo data and renders product clips ([README](video/README.md)) |
 | `tools/rotate/`             | `rotate`: the CLI that rotates production secrets ([README](tools/rotate/README.md)) |
 | `tools/release/`            | `release`: puts what was merged live once a day. **Switched off** ([README](tools/release/README.md)) |
+| `tools/testenv/`            | `testenv`: a test environment on Railway that is on only during a check ([README](tools/testenv/README.md)) |
 | `infra/tf/`                 | Terraform (WarpStream virtual cluster, schema registry, …)         |
 | `infra/deployments/`        | Deployment configs (kafka, minio, warpstream)                      |
 

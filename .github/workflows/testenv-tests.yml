@@ -1,0 +1,34 @@
+name: testenv-tests
+
+# MIP-4091: the test environment command, against a fake Railway only (tools/testenv/tests). No
+# secret, no network, no Railway login is available to this job.
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/testenv/**", "tools/rotate/genos_rotate/**", ".railway/railway.ts", "docker/opensearch/make-certs.sh", ".github/workflows/testenv-tests.yml"]
+  pull_request:
+    # A draft PR starts no job (private repo, included Actions minutes, MIP-2655);
+    # marking it ready runs this.
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["tools/testenv/**", "tools/rotate/genos_rotate/**", ".railway/railway.ts", "docker/opensearch/make-certs.sh", ".github/workflows/testenv-tests.yml"]
+
+permissions:
+  contents: read
+
+# Only PR runs are cancelled by a newer push; every push to main runs.
+concurrency:
+  group: testenv-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s tests -p 'test_*.py'
+        working-directory: tools/testenv
