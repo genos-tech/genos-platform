@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import signal
 import sys
 import time
@@ -124,6 +125,7 @@ def up(args) -> int:
     guard.refuse_if_shared(guard.comparable(services), production)
     ends = datetime.fromtimestamp(stop_at, UTC)
     label = f"ends {ends:%Y-%m-%dT%H:%MZ} | " + " ".join(f"{r}={c[:12]}" for r, c in commits.items())
+    label += f" | run {secrets.token_hex(4)}"  # so that a failed start removes its own project and no other
     try:
         project = railway.TestProject.create(account, label)
         project = _start(account, project, services, commits, production)
@@ -134,7 +136,7 @@ def up(args) -> int:
         if args.keep_failed:
             say("kept for its logs. It costs until its end time: `testenv down --apply --yes` removes it")
         else:
-            _remove_after_failure()
+            _remove_after_failure(label)
         raise Stop("not started") from None
     say(f"\nready until {ends:%H:%M} UTC: https://{project.domains['frontend']}")
     say("Next: testenv check, then testenv down --apply --yes")
@@ -175,16 +177,17 @@ def _start(account, project, services, commits, production) -> railway.TestProje
     return project
 
 
-def _remove_after_failure() -> None:
+def _remove_after_failure(label: str) -> None:
     for number in SIGNALS:  # a second Ctrl-C must not leave it running
         signal.signal(number, signal.SIG_IGN)
     say("removing it (Ctrl-C does not stop this)")
     try:
         account = railway.account()
-        for left in account.leftovers:
+        mine = [p for p in account.leftovers if p["description"] == f"{railway.MARK} {label}"]
+        for left in mine:
             railway.delete(account, left["id"], say=say)
-        if not account.leftovers:
-            say("  Railway lists no test project. Look again in a minute: testenv status")
+        if not mine:
+            say("  Railway lists no project of this run. Look again in a minute: testenv status")
     except Exception as problem:  # noqa: BLE001  whatever it is, the person must hear it
         say(f"COULD NOT REMOVE IT: {problem or type(problem).__name__}\nRun `testenv down --apply --yes` now. It ends by itself at its end time.")
 

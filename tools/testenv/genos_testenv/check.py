@@ -6,6 +6,7 @@ web app's page would send. The address is never the caller's to choose freely (`
 
 from __future__ import annotations
 
+import http.client
 import json
 import random
 import time
@@ -64,11 +65,13 @@ class Check:
         url = path if path.startswith("http") else self.address + path
         request = urllib.request.Request(url, body, headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=min(30, left)) as reply:
+            try:
+                reply = urllib.request.urlopen(request, timeout=min(30, left))
+            except urllib.error.HTTPError as error:
+                reply = error  # an answer too, only not a 2xx
+            with reply:
                 answer = Answer(reply.status, reply.read(), {k.lower(): v for k, v in reply.headers.items()})
-        except urllib.error.HTTPError as error:
-            answer = Answer(error.code, error.read(), {k.lower(): v for k, v in error.headers.items()})
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             raise Failed(f"no answer to {method} {path.split('?')[0]}: {error}") from None
         if ok and answer.status not in ok:
             raise Failed(f"{method} {path.split('?')[0]} answered {answer.status}: {answer.body[:200]!r}")
@@ -208,7 +211,7 @@ class Check:
             except Failed as problem:
                 failed.append(title)
                 say(f"  FAIL  {title}: {problem}")
-            except (KeyError, IndexError, TypeError, ValueError) as problem:
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError) as problem:
                 failed.append(title)
                 say(f"  FAIL  {title}: the answer has another shape ({type(problem).__name__}: {problem})")
         took = time.monotonic() - began

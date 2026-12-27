@@ -14,7 +14,7 @@ app.on("exit", () => process.exit(1));
 process.on("SIGTERM", () => process.exit(0));
 process.on("exit", () => app.kill());
 
-const API = /^\/(api|media)\/|^\/\.well-known\/oauth-|^\/oauth\/(authorize|token|revoke_token|register)\//;
+const API = /^\/(api|media|h)\/|^\/\.well-known\/oauth-|^\/oauth\/(authorize|token|revoke_token|register)\//;
 const HEALTH = { "/_health/api": [TO_API, "/api/v2/health/"], "/_health/sockets": [TO_SOCKETS, "/health"], "/_health/collab": [TO_COLLAB, "/"] };
 
 /** Where a request goes: [host:port, path]. The two other servers' own internal routes are not reachable. */

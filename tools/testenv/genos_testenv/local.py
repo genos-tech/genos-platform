@@ -140,7 +140,7 @@ def _run(service: Service, image: str, env: dict, command: list[str], *, before:
 
 
 def _healthy(service: Service, patience: int = 90) -> None:
-    path = service.spec.get("health")
+    path, port = service.spec.get("health"), service.spec.get("port")
     container = f"{PROJECT}-{service.name}"
     for _ in range(patience):
         state = json.loads(docker("inspect", container))[0]["State"]
@@ -149,7 +149,7 @@ def _healthy(service: Service, patience: int = 90) -> None:
             raise Stop(f"{service.name} stopped by itself (exit {state['ExitCode']}): {scrub(log)[-1500:]}")
         if not path:
             return
-        code = f"import urllib.request as u; u.urlopen('http://{host(service.name)}:{service.spec["port"]}{path}', timeout=4)"
+        code = f"import urllib.request as u; u.urlopen('http://{host(service.name)}:{port}{path}', timeout=4)"
         try:
             docker("run", "--rm", "--label", PROJECT, "--network", PROJECT, PYTHON, "python", "-c", code)
             return

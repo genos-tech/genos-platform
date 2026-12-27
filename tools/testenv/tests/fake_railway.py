@@ -50,6 +50,8 @@ def by_id(project_id):
 
 for word, message in state["fail"].items():
     if word in document:
+        if state.get("appears"):  # somebody else was faster
+            state["projects"].append(state.pop("appears"))
         end(error=message)
 
 state["calls"].append([re.findall(r"\w+", document.split("{", 1)[1])[0], variables])

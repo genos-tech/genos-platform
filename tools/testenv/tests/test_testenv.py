@@ -206,6 +206,14 @@ class Up(Fake):
         self.state["fail"] = {"projectCreate": "timed out"}
         self.assertIn("testenv status", self.run_tool("up", "--apply", "--yes")[1])
 
+    def test_a_failed_start_leaves_another_persons_alone(self):
+        self.state["fail"] = {"projectCreate": "no"}
+        self.state["appears"] = {"id": "theirs", "name": "genos-test", "description": f"{railway.MARK} theirs",
+                                 "environments": ["test"], "services": {}}  # fmt: skip
+        self.assertEqual(self.run_tool("up", "--apply", "--yes")[0], 2)
+        self.assertEqual(self.names(), ["genos", "genos-test"])
+        self.assertNotIn("projectDelete", self.called())
+
     def test_a_failed_start_can_be_kept(self):
         self.state["broken"] = "backend-django"
         self.run_tool("up", "--apply", "--yes", "--keep-failed")
@@ -232,7 +240,7 @@ class Up(Fake):
     def test_an_unexpected_answer_during_the_removal_is_said_loudly(self):
         with mock.patch.object(railway, "account", side_effect=KeyError("me")), io.StringIO() as out:
             with contextlib.redirect_stdout(out):
-                cli._remove_after_failure()
+                cli._remove_after_failure("x")
             self.assertIn("COULD NOT REMOVE IT", out.getvalue())
 
     def test_a_failed_removal_is_said_loudly(self):
@@ -386,6 +394,23 @@ class CheckCommand(unittest.TestCase):
         self.assertTrue(lines[-1].startswith("FAIL"))
         self.assertIn("Send a message: not tried", "\n".join(lines))
 
+    def test_a_broken_answer_is_a_fail_and_not_a_crash(self):
+        class Broken(Echo):
+            def do_GET(self):
+                self.send_response(500 if "health" in self.path else 200)
+                self.send_header("Content-Length", "99")
+                self.end_headers()
+                self.wfile.write(b"short")
+
+            do_POST = do_GET
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Broken) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            lines = []
+            self.assertFalse(check.Check(f"http://127.0.0.1:{server.server_port}").run(lines.append))
+            server.shutdown()
+        self.assertTrue(lines[-1].startswith("FAIL"))
+
     def test_the_whole_check_has_a_time_limit(self):
         with self.assertRaisesRegex(check.Failed, "whole check"):
             check.Check("http://127.0.0.1:9", limit=0).call("GET", "/")
@@ -442,7 +467,7 @@ class OneAddress(unittest.TestCase):
 
     def test_each_path_reaches_its_server(self):
         for path, name in {
-            "/api/v2/x?y=1": "API", "/media/a.png": "API", "/oauth/token/": "API", "/.well-known/oauth-x": "API",
+            "/api/v2/x?y=1": "API", "/media/a.png": "API", "/h/token": "API", "/oauth/token/": "API", "/.well-known/oauth-x": "API",
             "/socket.io/?EIO=4": "SOCKETS", "/oauth/success": "APP", "/workspace/api/": "APP", "/apis": "APP",
         }.items():  # fmt: skip
             with self.subTest(path):
