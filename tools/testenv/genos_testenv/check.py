@@ -1,6 +1,7 @@
 """Does this release work? Signs in to the demo and does what a person does, over the network.
 
-Free: no AI is asked. It writes only into its own new demo workspace. It refuses production.
+Free: no AI is asked. It writes only into its own new demo workspace. It sends what a browser on the
+web app's page would send. The address is never the caller's to choose freely (`cli.check`).
 """
 
 from __future__ import annotations
@@ -15,7 +16,6 @@ import uuid
 from dataclasses import dataclass, field
 
 LIMIT_S = 120
-FORBIDDEN_HOSTS = ("genosai.dev", "genos.app")
 
 
 class Failed(Exception):
@@ -37,8 +37,7 @@ class Answer:
 
 @dataclass
 class Check:
-    urls: dict[str, str]  # service -> address
-    origin: str
+    address: str  # the one public address: the web app, with the other servers behind it
     limit: float = LIMIT_S
     token: str = ""
     seen: dict = field(default_factory=dict)
@@ -47,22 +46,22 @@ class Check:
         self.ends = time.monotonic() + self.limit
 
     # ---- the network
-    def call(self, service: str, method: str, path: str, *, data=None, files=None, ok=(200, 201), text="") -> Answer:
+    def call(self, method: str, path: str, *, data=None, files=None, ok=(200, 201), text="") -> Answer:
         left = self.ends - time.monotonic()
         if left <= 0:
             raise Failed(f"over the {self.limit:.0f} seconds for the whole check")
-        headers = {"Origin": self.origin, "User-Agent": "genos-testenv-check"}
+        headers = {"Origin": self.address, "Sec-Fetch-Site": "same-origin", "User-Agent": "genos-testenv-check"}
         body = None
         if self.token:
             # The live message server takes the bare token, as the web app sends it.
-            headers["Authorization"] = self.token if service == "backend-flask" else f"Bearer {self.token}"
+            headers["Authorization"] = self.token if path.startswith("/socket.io/") else f"Bearer {self.token}"
         if files is not None:
             body, headers["Content-Type"] = multipart(data or {}, files)
         elif text:
             body, headers["Content-Type"] = text.encode(), "text/plain;charset=UTF-8"
         elif data is not None:
             body, headers["Content-Type"] = json.dumps(data).encode(), "application/json"
-        url = path if path.startswith("http") else self.urls[service] + path
+        url = path if path.startswith("http") else self.address + path
         request = urllib.request.Request(url, body, headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=min(30, left)) as reply:
@@ -70,7 +69,7 @@ class Check:
         except urllib.error.HTTPError as error:
             answer = Answer(error.code, error.read(), {k.lower(): v for k, v in error.headers.items()})
         except OSError as error:
-            raise Failed(f"{service} does not answer: {error}") from None
+            raise Failed(f"no answer to {method} {path.split('?')[0]}: {error}") from None
         if ok and answer.status not in ok:
             raise Failed(f"{method} {path.split('?')[0]} answered {answer.status}: {answer.body[:200]!r}")
         return answer
@@ -88,29 +87,28 @@ class Check:
 
     # ---- the steps
     def services_answer(self) -> str:
-        self.call("backend-django", "GET", "/api/v2/health/")
-        self.call("backend-flask", "GET", "/health")
-        self.call("backend-collab", "GET", "/")
-        page = self.call("frontend", "GET", "/").body
+        for service in ("api", "sockets", "collab"):
+            self.call("GET", f"/_health/{service}")
+        page = self.call("GET", "/").body
         if b"<div id=\"root\"" not in page:
             raise Failed("the web address does not serve the app")
         return "api, live messages, note editing, web app"
 
     def robots_kept_out(self) -> str:
-        if self.call("frontend", "GET", "/robots.txt").body.decode().split() != ["User-agent:", "*", "Disallow:", "/"]:
+        if self.call("GET", "/robots.txt").body.decode().split() != ["User-agent:", "*", "Disallow:", "/"]:
             raise Failed("robots.txt lets search robots in")
-        if "noindex" not in self.call("frontend", "GET", "/").headers.get("x-robots-tag", ""):
+        if "noindex" not in self.call("GET", "/").headers.get("x-robots-tag", ""):
             raise Failed("the web app sends no noindex header")
         return "robots.txt and noindex"
 
     def sign_in(self) -> str:
-        me = self.call("backend-django", "POST", "/api/v2/user/demo/", data={"lang": "en"}).json()
+        me = self.call("POST", "/api/v2/user/demo/", data={"lang": "en"}).json()
         self.token, self.seen["me"] = me["access"], me
         self.until("the demo workspace", 60, self._workspace_ready)
         return f"demo workspace \"{me['team_name']}\""
 
     def _workspace_ready(self) -> bool:
-        status = self.call("backend-django", "POST", "/api/v2/user/demo/workspace/", data={}).json()["status"]
+        status = self.call("POST", "/api/v2/user/demo/workspace/", data={}).json()["status"]
         if status == "failed":
             raise Failed("the demo workspace could not be built")
         return status == "ready"
@@ -121,8 +119,8 @@ class Check:
         try:
             person = {"email": f"check-{uuid.uuid4().hex[:12]}@example.com", "password": uuid.uuid4().hex + "Aa1!"}
             extra = {"username": "check", "accepted_terms": True}
-            self.call("backend-django", "POST", "/api/v2/user/signup/", data=person | extra)
-            answer = self.call("backend-django", "POST", "/api/v2/user/signin/", data=person, ok=())
+            self.call("POST", "/api/v2/user/signup/", data=person | extra)
+            answer = self.call("POST", "/api/v2/user/signin/", data=person, ok=())
             if answer.status != 403 or answer.json().get("detail") != "email_not_verified":
                 raise Failed(f"a new sign-up is not held at its email step (sign-in answered {answer.status})")
         finally:
@@ -133,7 +131,7 @@ class Check:
         """Through the live message server, which hands it to the api, then read back from the api."""
         me, text = self.seen["me"], f"release check {uuid.uuid4().hex[:8]}"
         query = urllib.parse.urlencode({"team_id": me["team_id"], "limit": 50})
-        chat = self.call("backend-django", "GET", f"/api/v3/channels/?{query}").json()["channels"][0]["id"]
+        chat = self.call("GET", f"/api/v3/channels/?{query}").json()["channels"][0]["id"]
         socket = Socket(self, me["user_id"], me["team_id"])
         ack = socket.emit("message.send", {
             "channel_id": chat, "body_text": text, "correlation_id": str(uuid.uuid4()),
@@ -141,7 +139,7 @@ class Check:
         })  # fmt: skip
         if ack.get("ok") is not True:
             raise Failed(f"the message was refused: {str(ack)[:200]}")
-        rows = self.call("backend-django", "GET", f"/api/v3/channels/{chat}/messages/").json()["data"]["messages"]
+        rows = self.call("GET", f"/api/v3/channels/{chat}/messages/").json()["data"]["messages"]
         mine = next((m for m in rows if m["bodyText"] == text), None)
         if not mine:
             raise Failed("the message was accepted but is not in the chat")
@@ -151,25 +149,25 @@ class Check:
     def upload_file(self) -> str:
         name, content = f"check-{uuid.uuid4().hex[:8]}.txt", random.randbytes(2000).hex().encode()
         path = f"/api/v3/messages/{self.seen['message']}/attachments/"
-        url = self.call("backend-django", "POST", path, data={}, files={"file": (name, content)}).json()["fileUrl"]
-        if url.startswith("http") and not url.startswith(self.urls["backend-django"] + "/"):
-            raise Failed("the file's address is on another server than the api")  # and the token stays here
-        if self.call("backend-django", "GET", url).body != content:
+        url = self.call("POST", path, data={}, files={"file": (name, content)}).json()["fileUrl"]
+        if url.startswith("http") and not url.startswith(self.address + "/"):
+            raise Failed("the file's address is on another server")  # and the token stays here
+        if self.call("GET", url).body != content:
             raise Failed("the file that comes back is not the one that was sent")
         return "uploaded, then the same bytes came back"
 
     def make_task(self) -> str:
         me, title = self.seen["me"], f"Release check {uuid.uuid4().hex[:8]}"
         query = urllib.parse.urlencode({"team_id": me["team_id"], "attendee_id": me["user_id"]})
-        projects = self.call("backend-django", "GET", f"/api/v2/project/projects/?{query}").json()
+        projects = self.call("GET", f"/api/v2/project/projects/?{query}").json()
         project = projects[0]["projectId"]
         # Everything the app's own form sends: the api refuses a body that lacks one of them.
         body = dict.fromkeys(("priority", "effort_level", "content", "due_date", "links"))
         body |= {"team": me["team_id"], "project": project, "title": title, "status": "Open", "tags": []}
         body |= {"reporter": me["user_id"], "assignee": me["user_id"], "is_init_task": False}
-        made = self.call("backend-django", "POST", "/api/v2/task/", data=body).json()["task"]["task_id"]
+        made = self.call("POST", "/api/v2/task/", data=body).json()["task"]["task_id"]
         query = urllib.parse.urlencode({"team_id": me["team_id"], "project_id": project, "task_id": made})
-        if title not in self.call("backend-django", "GET", f"/api/v2/task/getTask/?{query}").body.decode():
+        if title not in self.call("GET", f"/api/v2/task/getTask/?{query}").body.decode():
             raise Failed("the task was accepted but cannot be opened")
         return "made, then opened"
 
@@ -180,7 +178,7 @@ class Check:
 
     def _search_finds(self) -> bool:
         body = {"query": "release checklist", "team_id": self.seen["me"]["team_id"], "use_vector": True}
-        answer = self.call("backend-django", "POST", "/api/v2/search/", data=body, ok=(200, 429, 503))
+        answer = self.call("POST", "/api/v2/search/", data=body, ok=(200, 429, 503))
         return answer.status == 200 and bool(answer.json().get("results"))
 
     STEPS = (
@@ -235,10 +233,10 @@ class Socket:
         return "/socket.io/?" + urllib.parse.urlencode(self.query)
 
     def _poll(self) -> list[str]:
-        return self.check.call("backend-flask", "GET", self._path()).body.decode().split("\x1e")
+        return self.check.call("GET", self._path()).body.decode().split("\x1e")
 
     def _post(self, packet: str) -> None:
-        self.check.call("backend-flask", "POST", self._path(), text=packet)
+        self.check.call("POST", self._path(), text=packet)
 
     def _wait(self, start: str, refused: str = "\0") -> str:
         for _ in range(40):
@@ -266,10 +264,3 @@ def multipart(fields: dict[str, str], files: dict[str, tuple[str, bytes]]) -> tu
         head = f'--{edge}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
         parts.append(f"{head}Content-Type: application/octet-stream\r\n\r\n".encode() + content + b"\r\n")
     return b"".join(parts) + f"--{edge}--\r\n".encode(), f"multipart/form-data; boundary={edge}"
-
-
-def refuse_production(urls: dict[str, str]) -> None:
-    for service, url in urls.items():
-        host = urllib.parse.urlsplit(url).hostname or ""
-        if not host or any(host == bad or host.endswith("." + bad) for bad in FORBIDDEN_HOSTS):
-            raise Failed(f"{service}: {url} is not a test address")

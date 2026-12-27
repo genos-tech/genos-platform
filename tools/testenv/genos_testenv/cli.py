@@ -18,12 +18,15 @@ from . import check as checks
 from . import cost, guard, local, railway
 from .plan import FORBIDDEN, PLATFORM, REPOS, build, load
 
-MAX_HOURS = 6
-PUBLIC = ("backend-django", "backend-flask", "backend-collab", "frontend")
+MIN_HOURS, MAX_HOURS = 0.5, 6  # the builds alone take about 10 minutes
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 def say(text: str = "") -> None:
-    print(scrub(text), flush=True)
+    try:
+        print(scrub(text), flush=True)
+    except OSError:
+        pass  # the terminal is gone; a removal must still go on
 
 
 def parser() -> argparse.ArgumentParser:
@@ -44,8 +47,7 @@ def parser() -> argparse.ArgumentParser:
     real(p)
     p.add_argument("--keep-failed", action="store_true", help="leave a failed start in place, to read its logs")
     p = sub.add_parser("check", help="sign in, message, file, task, search: pass or fail")
-    p.add_argument("--url", action="append", default=[], metavar="SERVICE=ADDRESS", help="instead of asking Railway")
-    p.add_argument("--origin", help="the web app's address, as a browser would send it")
+    p.add_argument("--local", action="store_true", help=argparse.SUPPRESS)  # for `local check`
     real(sub.add_parser("down", help="stop and delete it (without --apply: show what would go)"))
     sub.add_parser("status", help="is it on, until when, and the month's use")
     p = sub.add_parser("local", help="the same in Docker on this machine, free")
@@ -72,8 +74,9 @@ def api_dockerfile(commit: str) -> str:
 
 
 def hours_of(args) -> float:
-    if not 0.25 <= args.hours <= MAX_HOURS:
-        raise Stop(f"--hours must be between 0.25 and {MAX_HOURS}")
+    least = 0.1 if args.command == "local" else MIN_HOURS
+    if not least <= args.hours <= MAX_HOURS:
+        raise Stop(f"--hours must be between {least} and {MAX_HOURS}")
     return args.hours
 
 
@@ -124,6 +127,8 @@ def up(args) -> int:
     try:
         project = railway.TestProject.create(account, label)
         project = _start(account, project, services, commits, production)
+        if time.time() > stop_at - 300:
+            raise Stop("the start took so long that the time is nearly up; try again with more --hours")
     except BaseException as problem:  # Ctrl-C and a kill too: something may be running
         say(f"\nthe start failed: {problem or type(problem).__name__}")
         if args.keep_failed:
@@ -131,9 +136,8 @@ def up(args) -> int:
         else:
             _remove_after_failure()
         raise Stop("not started") from None
-    say(f"\nready until {ends:%H:%M} UTC. Next: testenv check, then testenv down --apply --yes")
-    for service in PUBLIC:
-        say(f"  {service:15} https://{project.domains[service]}")
+    say(f"\nready until {ends:%H:%M} UTC: https://{project.domains['frontend']}")
+    say("Next: testenv check, then testenv down --apply --yes")
     return 0
 
 
@@ -164,35 +168,38 @@ def _start(account, project, services, commits, production) -> railway.TestProje
         }
         say(f"starting {', '.join(started)}")
         railway.wait(started, timeout=1500, say=say)
+    project = railway.TestProject.own(account, project.id)
+    ended = [n for n, i in project.instances.items() if not railway.runs(i["latestDeployment"])]
+    if ended:
+        raise Stop(f"started, and then ended again: {', '.join(ended)}")
     return project
 
 
 def _remove_after_failure() -> None:
-    say("removing it")
+    for number in SIGNALS:  # a second Ctrl-C must not leave it running
+        signal.signal(number, signal.SIG_IGN)
+    say("removing it (Ctrl-C does not stop this)")
     try:
         account = railway.account()
         for left in account.leftovers:
             railway.delete(account, left["id"], say=say)
         if not account.leftovers:
             say("  Railway lists no test project. Look again in a minute: testenv status")
-    except Stop as stop:
-        say(f"COULD NOT REMOVE IT: {stop}\nRun `testenv down --apply --yes` now. It ends by itself at its end time.")
+    except Exception as problem:  # noqa: BLE001  whatever it is, the person must hear it
+        say(f"COULD NOT REMOVE IT: {problem or type(problem).__name__}\nRun `testenv down --apply --yes` now. It ends by itself at its end time.")
 
 
 def check(args) -> int:
-    if args.url:
-        urls = dict(u.split("=", 1) for u in args.url)
-    else:
-        account = railway.account()
-        if len(account.leftovers) != 1:
-            raise Stop("no test environment is on")
-        domains = railway.TestProject.own(account, account.leftovers[0]["id"]).domains
-        urls = {s: f"https://{domains[s]}" for s in PUBLIC if s in domains}
-    missing = [s for s in PUBLIC if s not in urls]
-    if missing:
-        raise Stop(f"no address for {', '.join(missing)}")
-    checks.refuse_production(urls)
-    return 0 if checks.Check(urls, args.origin or urls["frontend"]).run(say) else 1
+    """Only ever the test project's own address: this writes, so nobody may point it at production."""
+    if args.local:
+        return 0 if checks.Check(f"https://{local.ADDRESS}").run(say) else 1
+    account = railway.account()
+    if len(account.leftovers) != 1:
+        raise Stop("no test environment is on")
+    address = railway.TestProject.own(account, account.leftovers[0]["id"]).domains.get("frontend")
+    if not address:
+        raise Stop("the test environment has no address: its start did not get that far")
+    return 0 if checks.Check(f"https://{address}").run(say) else 1
 
 
 def down(args) -> int:
@@ -222,9 +229,8 @@ def status(_args) -> int:
         own = railway.TestProject.own(account, left["id"])
         say(f"'{railway.NAME}' is there: {own.description}")
         for name, instance in own.instances.items():
-            latest = instance["latestDeployment"] or {}
-            ended = " (ended)" if latest.get("deploymentStopped") else ""
-            say(f"  {name:15} {latest.get('status', 'never started')}{ended}")
+            latest = instance["latestDeployment"] or {"status": "never started"}
+            say(f"  {name:15} {latest['status']}{' (ended)' if latest.get('deploymentStopped') else ''}")
         if own.volumes:
             say(f"  {own.volumes} DISKS: they cost money until the project is deleted")
     return 0
@@ -263,7 +269,7 @@ def _kill(_signum, _frame):
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    for number in (signal.SIGTERM, signal.SIGHUP):
+    for number in SIGNALS:
         signal.signal(number, _kill)
     commands = {"up": up, "check": check, "down": down, "status": status, "local": local_command}
     try:

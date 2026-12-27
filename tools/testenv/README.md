@@ -16,7 +16,7 @@ tools/testenv/testenv down --apply --yes         # stop and delete everything
 2 it refused or could not go on. `--hours` counts from the start of `up`, so the builds (about 10 minutes)
 are part of it.
 
-The same plan in Docker on your own machine, free:
+The same plan in Docker on your own machine, free, with Railway's own variables and one https address:
 
 ```bash
 tools/testenv/testenv local up --repos ~/Documents/git/genos-split   # from the commits in those checkouts
@@ -34,6 +34,11 @@ Needs Python 3.11 or newer, `openssl`, and `railway` and `gh` logged in (`local`
 - **Eight services**: api, sockets, collab, web, Postgres, Redis, OpenSearch, and `embed`, our free
   stand-in for the paid embedding service. No scheduled job runs, so new text is not indexed for search.
 - **No disk.** Data lives in the containers and is gone with them, so nothing keeps costing.
+- **One public address**, the web app's (`https://...up.railway.app`). A small server in front of it
+  ([`one-address.cjs`](genos_testenv/one-address.cjs)) passes the api, live messages and note editing on
+  over the private network. With an address each, a browser would count them as different sites, and the
+  api would refuse the sign-in. Production uses names under one domain; so what `testenv` does **not**
+  try is CORS between those names.
 - **Data**: the demo workspace that the app's own demo sign-in makes. Never a copy of production.
 
 ## The variables
@@ -43,7 +48,7 @@ no other. `up` reads them back before anything starts and stops if there is one 
 
 - Secrets are random and new for each run. They go to Railway on stdin and are not kept here.
 - **No key of email, push, Stripe, LiveKit, an AI model, Google, GitHub or Apple can be added**:
-  `FORBIDDEN` in [`plan.py`](genos_testenv/plan.py) refuses the name.
+  [`plan.py`](genos_testenv/plan.py) refuses the name. OpenAI's two names may only point at the stand-in.
 - **Compared with production, twice**: before the project is made, and again with the references filled
   in, before anything starts. One equal value, or an equal part of one (a key in a ring, a password in an
   address), and nothing starts. Only keyed hashes are compared, in memory; the key is random and dies with
@@ -53,9 +58,10 @@ no other. `up` reads them back before anything starts and stops if there is one 
 
 ## Who gets in
 
-The addresses are Railway's (`...up.railway.app`) and anyone who has one can open it. They can use the
-demo, no more: a sign-up is held at the email step, and no email leaves (`check` tests this each time).
-Search robots get a `robots.txt` that refuses all and a `noindex` header.
+Anyone who has the address can open it. They can use the demo, no more: a sign-up is held at the email step, and no email leaves (`check` tests this each time).
+Search robots get a `robots.txt` that refuses all and a `noindex` header. The internal routes of the live
+message and note servers have no public address. `check` writes, so it takes no address: it only ever
+talks to the project this tool made.
 
 ## The time limit
 
@@ -90,14 +96,18 @@ $3 kept free, and refuses when that passes the limit.
 
 ## With `tools/release`
 
-They share no code. The release command knows the commits:
+They share no code, and `release` does not call this yet. It knows the commits; the lines for it:
 
 ```bash
-testenv up --apply --yes --hours 1 --api $A --sockets $S --collab $C --frontend $F --platform $P \
-  && testenv check; result=$?; testenv down --apply --yes; exit $result
+testenv up --apply --yes --hours 1 --api $A --sockets $S --collab $C --frontend $F --platform $P || exit 2
+testenv check; result=$?
+testenv down --apply --yes
+exit $result
 ```
+
+`down` only after an `up` that worked: when `up` refuses because one is on already, that one is somebody's.
 
 ## Tests
 
 `cd tools/testenv && python3 -B -m unittest discover -s tests -p 'test_*.py'`: the real command against
-a fake Railway, and the time-limit command for real. After a change to `services.json`, also run `local`.
+a fake Railway, and the time-limit command and the one-address server for real (needs `node`). After a change to `services.json`, also run `local`.

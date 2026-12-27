@@ -48,7 +48,7 @@ def same_as_production(ours: dict[str, dict[str, str]], production: set[bytes]) 
 
 # Written in this repository for everyone to read, and production may well have the same: commands, a
 # script, a folder, Java's memory, the port. Not somebody's value.
-PUBLIC_NAMES = {"TESTENV_RUN", "NO_ROBOTS_JS", "FIRST_INDEX_PY", "PGDATA", "OPENSEARCH_JAVA_OPTS", "PORT", "STOP_AT"}
+PUBLIC_NAMES = {"TESTENV_RUN", "ONE_ADDRESS_JS", "FIRST_INDEX_PY", "PGDATA", "OPENSEARCH_JAVA_OPTS", "PORT", "STOP_AT"}
 
 
 def comparable(services: list[Service]) -> dict[str, dict[str, str]]:

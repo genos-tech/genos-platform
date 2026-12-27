@@ -63,7 +63,8 @@ if "project(id" in document:
     instances = [
         {"serviceId": n, "serviceName": n, "restartPolicyType": s["settings"].get("restartPolicyType", "ON_FAILURE"),
          "domains": {"serviceDomains": [{"domain": f"{n}.up.railway.app"}] if s.get("domain") else []},
-         "latestDeployment": {"id": n, "status": s["status"], "deploymentStopped": False} if s.get("status") else None}
+         "latestDeployment": {"id": n, "status": s["status"], "deploymentStopped": n == state["ended_later"]}
+         if s.get("status") else None}
         for n, s in p["services"].items()]
     end({"data": {"project": {"id": p["id"], "name": p["name"], "description": p["description"],
          "volumes": edges([{"id": "v"}] * state["volumes"]), "deploymentTriggers": edges([]),

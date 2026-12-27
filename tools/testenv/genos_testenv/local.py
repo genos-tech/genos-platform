@@ -1,8 +1,9 @@
 """The same plan in Docker on this machine: same images, variables, start commands, size limits and
 time limit. Free. It shows that the variables are enough to start every service in production mode.
 
-Different from Railway: plain http between the containers, no public address (the check runs in a
-container on the same network), and the web app is built by a small Dockerfile instead of Nixpacks.
+Like Railway, as far as it has caught us: Railway's own variables are there, and the web app has one
+https address, behind a small proxy as Railway's edge is. Different: that address exists only on the
+Docker network, and the web app is built by a small Dockerfile instead of Nixpacks.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from pathlib import Path
 from genos_rotate.errors import RotateError as Stop
 from genos_rotate.secretstr import scrub
 
-from .plan import PLATFORM, REFERENCE, START, Service, plain
+from .plan import DEADLINE, PLATFORM, REFERENCE, Service, plain
 
 PROJECT = "genos-testenv-local"
 PYTHON = "python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
@@ -26,8 +27,11 @@ WORKDIR /app
 COPY . .
 RUN npm ci --ignore-scripts --no-audit --no-fund && npx patch-package
 """
-# The browser's origin stays https: these are compared as text, never opened.
-_ORIGINS = {"CORS_ALLOWED_ORIGINS", "CSRF_TRUSTED_ORIGINS", "CORS_ORIGINS"}
+ADDRESS = "genos-test.up.railway.app"  # on the Docker network only
+EDGE = "caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+
+
+SHELL = ["sh", "-c", DEADLINE]
 
 
 def host(service: str) -> str:
@@ -36,27 +40,32 @@ def host(service: str) -> str:
 
 def resolve(services: list[Service]) -> dict[str, dict[str, str]]:
     """References filled in, as Railway does it."""
+    public = {s.name: s.public for s in services}
     raw = {s.name: {k: plain(v) for k, v in s.values.items()} for s in services}
 
     def fill(service: str, text: str) -> str:
         def one(match) -> str:
             owner, name = match[1] or service, match[2]
-            if name in ("RAILWAY_PUBLIC_DOMAIN", "RAILWAY_PRIVATE_DOMAIN"):
+            if name == "RAILWAY_PRIVATE_DOMAIN":
                 return host(owner)
+            if name == "RAILWAY_PUBLIC_DOMAIN" and public[owner]:
+                return ADDRESS
             if name not in raw[owner]:
                 raise Stop(f"{service}: a reference to {owner}.{name}, which does not exist")
             return fill(owner, raw[owner][name])
 
         return REFERENCE.sub(one, text)
 
-    out = {s: {k: fill(s, v) for k, v in values.items()} for s, values in raw.items()}
-    for values in out.values():
-        for name, value in values.items():
-            if name not in _ORIGINS and value.startswith(("https://", "wss://")):
-                values[name] = value.replace("https://", "http://").replace("wss://", "ws://")
-        if "PORT" in values:
-            values["PORT"] = "80"
-    return out
+    return {s: {k: fill(s, v) for k, v in values.items()} for s, values in raw.items()}
+
+
+def railways_own(service: Service) -> dict[str, str]:
+    """What Railway adds to every container. An image may act on it: Postgres' does."""
+    mine = {
+        "RAILWAY_ENVIRONMENT": "test", "RAILWAY_ENVIRONMENT_NAME": "test", "RAILWAY_PROJECT_NAME": PROJECT,
+        "RAILWAY_SERVICE_NAME": service.name, "RAILWAY_PRIVATE_DOMAIN": host(service.name),
+    }  # fmt: skip
+    return mine | ({"RAILWAY_PUBLIC_DOMAIN": ADDRESS} if service.public else {})
 
 
 def docker(*args: str, stdin: bytes | None = None, quiet: bool = True, ok: tuple[int, ...] = (0,)) -> str:
@@ -92,8 +101,12 @@ def _image(service: Service, commits: dict[str, str], repos: Path, env: dict[str
 def up(services: list[Service], commits: dict[str, str], repos: Path, *, say) -> None:
     if docker("ps", "-aq", "--filter", f"label={PROJECT}"):
         raise Stop("a local test environment is there already: run `testenv local down` first")
-    values = resolve(services)
+    filled = resolve(services)
+    values = {s.name: filled[s.name] | railways_own(s) for s in services}
     docker("network", "create", PROJECT)
+    edge = f"exec caddy reverse-proxy --from https://{ADDRESS} --to {host('frontend')}:8080 --internal-certs"
+    limits = {"TESTENV_RUN": edge, "STOP_AT": next(iter(values.values()))["STOP_AT"]}
+    _run(Service("edge", {"memory_gb": 0.25, "cpu": 0.25}), EDGE, limits, SHELL, alias=ADDRESS)
     for wave in sorted({s.spec["wave"] for s in services}):
         mine = [s for s in services if s.spec["wave"] == wave]
         for service in mine:
@@ -102,15 +115,15 @@ def up(services: list[Service], commits: dict[str, str], repos: Path, *, say) ->
             if service.spec.get("before"):
                 say(f"  {service.name}: migrations and search set-up")
                 _run(service, image, values[service.name], ["sh", "-c", service.spec["before"]], before=True)
-            _run(service, image, values[service.name], ["sh", "-c", START[len("sh -c '") : -1]])
+            _run(service, image, values[service.name], SHELL)
         for service in mine:
             _healthy(service)
             say(f"  started {service.name}")
 
 
-def _run(service: Service, image: str, env: dict[str, str], command: list[str], *, before: bool = False) -> None:
+def _run(service: Service, image: str, env: dict, command: list[str], *, before: bool = False, alias: str = "") -> None:
     """The values go in through a file only this user can read, removed at once. Never in the arguments."""
-    name = host(service.name)
+    name = alias or host(service.name)
     size = ["--memory", f"{service.spec['memory_gb']}g", "--cpus", str(service.spec["cpu"])]
     where = ["--rm"] if before else ["-d", "--name", f"{PROJECT}-{service.name}", "--network-alias", name]
     # `--env-file` cannot hold a value of several lines (a PEM key), so docker reads them from our own
@@ -127,7 +140,7 @@ def _run(service: Service, image: str, env: dict[str, str], command: list[str], 
 
 
 def _healthy(service: Service, patience: int = 90) -> None:
-    path = service.spec.get("health") or ("/" if service.public else None)
+    path = service.spec.get("health")
     container = f"{PROJECT}-{service.name}"
     for _ in range(patience):
         state = json.loads(docker("inspect", container))[0]["State"]
@@ -136,7 +149,7 @@ def _healthy(service: Service, patience: int = 90) -> None:
             raise Stop(f"{service.name} stopped by itself (exit {state['ExitCode']}): {scrub(log)[-1500:]}")
         if not path:
             return
-        code = f"import urllib.request as u; u.urlopen('http://{host(service.name)}{path}', timeout=4)"
+        code = f"import urllib.request as u; u.urlopen('http://{host(service.name)}:{service.spec["port"]}{path}', timeout=4)"
         try:
             docker("run", "--rm", "--label", PROJECT, "--network", PROJECT, PYTHON, "python", "-c", code)
             return
@@ -145,19 +158,16 @@ def _healthy(service: Service, patience: int = 90) -> None:
     raise Stop(f"{service.name} does not answer")
 
 
-def addresses() -> dict[str, str]:
-    return {s: f"http://{host(s)}" for s in ("backend-django", "backend-flask", "backend-collab", "frontend")}
-
-
 def check() -> int:
-    """Runs the ordinary check inside the network."""
-    urls = [a for s, url in addresses().items() for a in ("--url", f"{s}={url}")]
-    origin = f"https://{host('frontend')}"
-    return subprocess.run(
-        ["docker", "run", "--rm", "--label", PROJECT, "--network", PROJECT, "-v", f"{PLATFORM}/tools:/tools:ro",
-         PYTHON, "python", "-B", "/tools/testenv/testenv", "check", *urls, "--origin", origin],
-        check=False,
-    ).returncode  # fmt: skip
+    """Runs the ordinary check inside the network. It trusts the certificate the small proxy made."""
+    with tempfile.TemporaryDirectory() as tmp:
+        docker("cp", f"{PROJECT}-edge:/data/caddy/pki/authorities/local/root.crt", f"{tmp}/root.crt")
+        return subprocess.run(
+            ["docker", "run", "--rm", "--label", PROJECT, "--network", PROJECT, "-v", f"{PLATFORM}/tools:/tools:ro",
+             "-v", f"{tmp}/root.crt:/root.crt:ro", "-e", "SSL_CERT_FILE=/root.crt",
+             PYTHON, "python", "-B", "/tools/testenv/testenv", "check", "--local"],
+            check=False,
+        ).returncode  # fmt: skip
 
 
 def usage() -> str:

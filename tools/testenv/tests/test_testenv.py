@@ -1,15 +1,20 @@
 """The real command against a fake Railway. No network, no login, no Docker; every value is made up."""
 
 import contextlib
+import http.client
 import io
 import json
 import os
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -23,6 +28,32 @@ PRODUCTION_SECRET = "made-up-production-secret-0123456789"
 WRITES = {"projectCreate", "projectDelete", "serviceCreate", "serviceInstanceUpdate", "deploymentStop",
           "serviceInstanceLimitsUpdate", "serviceDomainCreate", "variableCollectionUpsert",
           "serviceInstanceDeployV2"}  # fmt: skip
+
+
+class Echo(BaseHTTPRequestHandler):
+    """Says which server got the request, and what it was."""
+
+    name = ""
+
+    def do_GET(self):
+        if self.headers.get("Upgrade"):
+            self.send_response(101)
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Upgrade", "websocket")
+            self.end_headers()
+            return
+        text = f"{self.name} {self.path}"
+        if self.command == "POST":
+            text += " " + self.rfile.read(int(self.headers["Content-Length"])).decode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(text)))
+        self.end_headers()
+        self.wfile.write(text.encode())
+
+    do_POST = do_GET
+
+    def log_message(self, *_):
+        pass
 
 
 def period(day: int) -> dict:
@@ -39,11 +70,13 @@ class Fake(unittest.TestCase):
         for name in ("railway", "gh"):
             os.symlink(HERE / "fake_railway.py", Path(tmp.name) / name)
         env = {"FAKE_STATE": str(self.path), "PATH": f"{tmp.name}:{os.environ['PATH']}"}
+        for number in cli.SIGNALS:  # `up` changes them, and ignores them while it removes a failed start
+            self.addCleanup(signal.signal, number, signal.getsignal(number))
         for patch in (mock.patch.dict(os.environ, env), mock.patch.object(time, "sleep")):
             patch.start()
             self.addCleanup(patch.stop)
         self.state = {
-            "argv": [], "calls": [], "fail": {}, "started": [], "broken": "", "volumes": 0,
+            "argv": [], "calls": [], "fail": {}, "started": [], "broken": "", "ended_later": "", "volumes": 0,
             "added_by_railway": {}, "used": 30.0, "limit": 50, "period": period(23),
             "projects": [{
                 "id": "prod", "name": "genos", "description": None, "environments": ["production"], "shared": {},
@@ -131,7 +164,7 @@ class Up(Fake):
         return out
 
     def test_refuses_a_value_of_production_before_anything_is_made(self):
-        value = plan.load()["backend-django"]["env"]["OPENAI_API_KEY"]
+        value = plan.STAND_IN["OPENAI_API_KEY"]
         for where in ("own", "in a ring", "shared"):
             with self.subTest(where):
                 self.setUp()
@@ -144,10 +177,10 @@ class Up(Fake):
                 self.assertNotIn(value, out)
 
     def test_refuses_a_filled_in_reference_that_equals_production(self):
-        self.production(X="https://backend-flask.up.railway.app")
+        self.production(X="http://backend-flask.railway.internal:8080")
         out = self.refused("backend-django: SOCKETS_INTERNAL_URL")
         self.assertIn("projectDelete", self.called())
-        self.assertNotIn("backend-flask.up.railway.app", out)
+        self.assertNotIn("backend-flask.railway.internal", out)
 
     def test_refuses_when_production_cannot_be_read(self):
         self.state["fail"] = {"variables(projectId": "no access"}
@@ -177,6 +210,30 @@ class Up(Fake):
         self.state["broken"] = "backend-django"
         self.run_tool("up", "--apply", "--yes", "--keep-failed")
         self.assertEqual(self.names(), ["genos", "genos-test"])
+
+    def test_a_service_that_ends_after_its_start_is_a_failure(self):
+        self.state["ended_later"] = "Redis"
+        code, out = self.run_tool("up", "--apply", "--yes")
+        self.assertEqual((code, self.names()), (2, ["genos"]))
+        self.assertIn("ended again: Redis", out)
+
+    def test_only_the_web_app_has_an_address(self):
+        self.run_tool("up", "--apply", "--yes")
+        services = self.state["projects"][1]["services"]
+        self.assertEqual([n for n, s in services.items() if s.get("domain")], ["frontend"])
+
+    def test_a_closed_terminal_does_not_stop_the_removal(self):
+        self.state["broken"] = "backend-django"
+        self.path.write_text(json.dumps(self.state))
+        with mock.patch("builtins.print", side_effect=OSError("the terminal is gone")), self.assertRaises(OSError):
+            cli.main(["up", "--apply", "--yes"])  # the last line, for the person, has nowhere to go
+        self.assertEqual([p["name"] for p in json.loads(self.path.read_text())["projects"]], ["genos"])
+
+    def test_an_unexpected_answer_during_the_removal_is_said_loudly(self):
+        with mock.patch.object(railway, "account", side_effect=KeyError("me")), io.StringIO() as out:
+            with contextlib.redirect_stdout(out):
+                cli._remove_after_failure()
+            self.assertIn("COULD NOT REMOVE IT", out.getvalue())
 
     def test_a_failed_removal_is_said_loudly(self):
         self.state["broken"], self.state["fail"] = "backend-django", {"projectDelete": "not now"}
@@ -230,6 +287,17 @@ class TheList(unittest.TestCase):
                      "APNS_PRIVATE_KEY", "WEBPUSH_VAPID_PRIVATE_KEY", "GITHUB_APP_PRIVATE_KEY"):  # fmt: skip
             with self.subTest(name), tempfile.NamedTemporaryFile("w", suffix=".json") as file:
                 file.write(json.dumps({"api": {"env": {name: "x"}}}))
+                file.flush()
+                with self.assertRaises(Stop):
+                    plan.load(Path(file.name))
+
+    def test_openai_only_as_the_stand_in(self):
+        good = plan.STAND_IN
+        for env in ({"OPENAI_API_KEY": "sk-made-up"} | {"OPENAI_BASE_URL": good["OPENAI_BASE_URL"]},
+                    {"OPENAI_API_KEY": good["OPENAI_API_KEY"]}, {"OPENAI_ORG": "x"},
+                    good | {"OPENAI_BASE_URL": "https://api.openai.com/v1"}):  # fmt: skip
+            with self.subTest(env), tempfile.NamedTemporaryFile("w", suffix=".json") as file:
+                file.write(json.dumps({"api": {"env": env}, "embed": {"env": {}}}))
                 file.flush()
                 with self.assertRaises(Stop):
                     plan.load(Path(file.name))
@@ -312,22 +380,87 @@ class Cost(unittest.TestCase):
 
 
 class CheckCommand(unittest.TestCase):
-    def test_refuses_production(self):
-        for url in ("https://genosai.dev", "https://api.genosai.dev", "nonsense"):
-            with self.assertRaises(check.Failed):
-                check.refuse_production({"backend-django": url})
-        check.refuse_production({"backend-django": "https://x.up.railway.app"})
-
     def test_nothing_there_is_a_fail(self):
         lines = []
-        urls = dict.fromkeys(cli.PUBLIC, "http://127.0.0.1:9")
-        self.assertFalse(check.Check(urls, "https://x").run(lines.append))
+        self.assertFalse(check.Check("http://127.0.0.1:9").run(lines.append))
         self.assertTrue(lines[-1].startswith("FAIL"))
         self.assertIn("Send a message: not tried", "\n".join(lines))
 
     def test_the_whole_check_has_a_time_limit(self):
         with self.assertRaisesRegex(check.Failed, "whole check"):
-            check.Check({"a": "http://127.0.0.1:9"}, "x", limit=0).call("a", "GET", "/")
+            check.Check("http://127.0.0.1:9", limit=0).call("GET", "/")
+
+
+class OneAddress(unittest.TestCase):
+    """The small server in front of the web app, for real, with made-up servers behind it."""
+
+    def setUp(self):
+        self.ports = {}
+        for name in ("API", "SOCKETS", "COLLAB"):
+            server = ThreadingHTTPServer(("127.0.0.1", 0), type(name, (Echo,), {"name": name}))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            self.ports[f"TO_{name}"] = f"127.0.0.1:{server.server_port}"
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = probe.getsockname()[1]
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        scripts = Path(folder.name) / "scripts"
+        scripts.mkdir()
+        (scripts / "serve-spa.mjs").write_text(
+            'import http from "node:http";'
+            'http.createServer((q, s) => s.end("APP " + q.url)).listen(process.env.PORT, "127.0.0.1");'
+        )
+        env = {**os.environ, **self.ports, "PORT": str(self.port)}
+        command = ["node", "-e", (plan.HERE / "one-address.cjs").read_text()]
+        self.server = subprocess.Popen(command, cwd=folder.name, env=env)
+        self.addCleanup(self.server.wait)
+        self.addCleanup(self.server.terminate)
+        for _ in range(100):
+            if self.get("/")[0] == 200:
+                return
+            time.sleep(0.1)
+        self.fail("it did not start")
+
+    def get(self, path, method="GET", body=None):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            connection.request(method, path, body, {"Host": "one.example"})
+            answer = connection.getresponse()
+            return answer.status, answer.read().decode(), answer.headers
+        except OSError:
+            return 0, "", {}
+        finally:
+            connection.close()
+
+    def live(self, path) -> str:
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as line:
+            line.sendall(f"GET {path} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n".encode())
+            return line.makefile("rb").readline().decode()
+
+    def test_each_path_reaches_its_server(self):
+        for path, name in {
+            "/api/v2/x?y=1": "API", "/media/a.png": "API", "/oauth/token/": "API", "/.well-known/oauth-x": "API",
+            "/socket.io/?EIO=4": "SOCKETS", "/oauth/success": "APP", "/workspace/api/": "APP", "/apis": "APP",
+        }.items():  # fmt: skip
+            with self.subTest(path):
+                status, text, headers = self.get(path)
+                self.assertEqual((status, text), (200, f"{name} {path}"))
+                self.assertIn("noindex", headers["X-Robots-Tag"])
+        self.assertEqual(self.get("/api/x", "POST", "hello")[1], "API /api/x hello")
+        self.assertEqual(self.get("/robots.txt")[1], "User-agent: *\nDisallow: /\n")
+
+    def test_the_other_servers_internal_routes_stay_inside(self):
+        for path in ("/_collab", "/_collab/internal/replace-blocks", "/internal/emit"):
+            self.assertTrue(self.get(path)[1].startswith("APP "), path)
+        self.assertNotIn("101", self.live("/_collab/internal/replace-blocks"))
+        self.assertNotIn("101", self.live("/api/v2/x"))
+
+    def test_live_connections(self):
+        self.assertIn("101", self.live("/_collab"))
+        self.assertIn("101", self.live("/socket.io/?transport=websocket"))
 
 
 if __name__ == "__main__":

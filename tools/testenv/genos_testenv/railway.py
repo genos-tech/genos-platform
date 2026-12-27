@@ -56,6 +56,10 @@ DOCUMENTS = [
 FAILED = {"FAILED", "CRASHED", "REMOVED", "SKIPPED", "NEEDS_APPROVAL"}
 
 
+def runs(deployment: dict | None) -> bool:
+    return bool(deployment) and deployment["status"] == "SUCCESS" and not deployment["deploymentStopped"]
+
+
 def ask(document: str, variables: dict | None = None) -> dict:
     """Reads are tried again after a blip. A write is not: it may have worked."""
     tries = 4 if document.startswith("query") else 1
@@ -221,10 +225,10 @@ def wait(deployments: dict[str, str], *, timeout: int, say, poll: float = 5) -> 
     waiting, deadline = dict(deployments), time.monotonic() + timeout
     while waiting:
         for name, deployment in list(waiting.items()):
-            status = ask(Q_DEPLOYMENT, {"id": deployment})["deployment"]["status"]
-            if status in FAILED:
-                raise Stop(f"{name}: the deployment is {status}. Its log: railway logs {deployment}")
-            if status == "SUCCESS":
+            now = ask(Q_DEPLOYMENT, {"id": deployment})["deployment"]
+            if now["status"] in FAILED or (now["status"] == "SUCCESS" and not runs(now)):
+                raise Stop(f"{name}: the deployment is {now['status']} and not running. Log: railway logs {deployment}")
+            if runs(now):
                 say(f"  started {name}")
                 del waiting[name]
         if waiting and time.monotonic() > deadline:

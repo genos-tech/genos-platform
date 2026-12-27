@@ -36,6 +36,11 @@ FORBIDDEN = re.compile(
 # A value anyone may read and production may well have too: a switch, a number, a plain word, or a
 # service's address on the private network of its own project.
 SWITCH = re.compile(r"\d{1,5}|RS256|[a-z][a-z_-]{0,23}(\.railway\.internal)?")
+# The two names of a paid service that are needed: they point at our stand-in, and only there.
+STAND_IN = {
+    "OPENAI_API_KEY": "not-a-key-the-embed-service-answers",
+    "OPENAI_BASE_URL": "http://${{embed.RAILWAY_PRIVATE_DOMAIN}}:8893/v1",
+}
 REFERENCE = re.compile(r"\$\{\{(?:([\w-]+)\.)?(\w+)\}\}")
 
 # Ends the service at STOP_AT (unix time), on Railway itself: with the restart rule "never" nothing
@@ -57,7 +62,8 @@ class Service:
 
     @property
     def public(self) -> bool:
-        return "port" in self.spec
+        """Has an address on the internet. Only one service has: the web app, which passes the rest on."""
+        return self.spec.get("public", False)
 
 
 def load(path: Path = HERE / "services.json") -> dict[str, dict]:
@@ -67,9 +73,13 @@ def load(path: Path = HERE / "services.json") -> dict[str, dict]:
         for var, value in spec["env"].items():
             if FORBIDDEN.match(var):
                 problems.append(f"{name}: {var} must never be in a test environment")
+            if var.startswith("OPENAI_") and value != STAND_IN.get(var):
+                problems.append(f"{name}: {var} may only point at the stand-in, never at OpenAI")
             for service, _ in REFERENCE.findall(value):
                 if service and service not in specs:
                     problems.append(f"{name}: {var} refers to {service}, which is not in the plan")
+        if "OPENAI_API_KEY" in spec["env"] and "OPENAI_BASE_URL" not in spec["env"]:
+            problems.append(f"{name}: OPENAI_API_KEY without OPENAI_BASE_URL would ask OpenAI itself")
     if problems:
         raise Stop("services.json: " + "; ".join(problems))
     return specs
@@ -139,7 +149,7 @@ def build(specs: dict[str, dict], *, stop_at: int, api_dockerfile: str) -> list[
                 service.values[var] = text
         start = dockerfile_cmd(api_dockerfile) if spec["start"] == "<dockerfile-cmd>" else spec["start"]
         service.values |= {"TESTENV_RUN": start, "STOP_AT": str(stop_at)}
-        if service.public:
+        if "port" in spec:
             service.values["PORT"] = str(spec["port"])
         out.append(service)
     return out
