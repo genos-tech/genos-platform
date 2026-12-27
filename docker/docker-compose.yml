@@ -245,6 +245,8 @@ services:
       APPLE_SIGNIN_KEY: ${APPLE_SIGNIN_KEY:-}
       APPLE_SIGNIN_KEY_ID: ${APPLE_SIGNIN_KEY_ID:-}
       APP_AI_CONSENT_REQUIRED: ${APP_AI_CONSENT_REQUIRED:-}
+      # Report, block, allowed words and the check before sending (MIP-3627). Off unless set.
+      REPORT_AND_BLOCK_ENABLED: ${REPORT_AND_BLOCK_ENABLED:-}
       # AI/provider keys are optional — empty defaults let the stack boot; only
       # the AI/search-embedding features degrade. Fill these in .env.local.
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
