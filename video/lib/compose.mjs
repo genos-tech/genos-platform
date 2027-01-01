@@ -68,15 +68,16 @@ export function html(spec) {
         .join("");
     const badges = (spec.badges || []).map((b, i) => ({ ...b, html: badge(b, i) }));
     const badgesIn = (world) => badges.filter((b) => !!b.world === world).map((b) => b.html).join(""); // prettier-ignore
-    const extra = [
-        spec.end?.button && `<div id="button">${escape(spec.end.button)}</div>`,
-        spec.end?.address && `<div id="address">${escape(spec.end.address)}</div>`,
-    ];
+    // `title`: a headline above the line; `note`: small words under the address.
+    const title = spec.end?.title ? `<div id="title">${escape(spec.end.title)}</div>` : "";
+    const extra = ["button", "address", "note"].map(
+        (id) => spec.end?.[id] && `<div id="${id}">${escape(spec.end[id])}</div>`,
+    );
     const credit = spec.end?.credit ? `<div id="credit">${escape(spec.end.credit)}</div>` : "";
     const endCard = spec.end
         ? `<div id="end" class="clip" data-start="${spec.end.at}" data-duration="${round(spec.length - spec.end.at)}" data-track-index="2">
 <div id="endbg"></div>
-<div id="endin"><div id="lock"><img src="assets/genos-logo.png" alt=""><span>Genos</span></div><div id="line">${escape(spec.end.line)}</div>${extra.filter(Boolean).join("")}</div>${credit}
+<div id="endin"><div id="lock"><img src="assets/genos-logo.png" alt=""><span>Genos</span></div>${title}<div id="line">${escape(spec.end.line)}</div>${extra.filter(Boolean).join("")}</div>${credit}
 </div>`
         : "";
     return `<!doctype html>

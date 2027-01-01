@@ -165,8 +165,12 @@ to on this machine: 4 to 12 calls. `--cut-only` uses none. Every take adds its c
 `.work/<port base>/ai-calls.jsonl`.
 
 - **Only the local stack.** The session loads a fresh copy of the published plugin with one change,
-  its address. Your own settings, plugins, claude.ai connectors and memory stay out, and no name or
-  email is on screen. Its transcript moves to `.work/` and leaves your Claude Code history.
+  its address. Your own settings, plugins, claude.ai connectors and memory files stay out, and no
+  name or email is on screen. Its transcript moves to `.work/` and leaves your Claude Code history.
+- **The Genos rules, as a user has them:** `writeRules(ctx.set, { addons, about })` in `prepare`
+  writes the rules of the plugin's own template into the demo project's `CLAUDE.md`.
+- **The end-of-turn reminder:** the plugin prints `Stop says: Genos: ...` after a turn that wrote
+  to Genos. End each terminal shot before it prints, and check the contact sheet.
 - **`clean: true`** runs Claude Code in an empty home with no account, for what needs no AI.
 - **Nothing about your account:** the cut stops if the picture would show your plan or how much of
   it you have used, which Claude Code prints for a few seconds. Move that cut a little.
@@ -234,6 +238,22 @@ the credit must also stand under the film and in a YouTube text:
 
 `badges` in a scene's film name a window (Claude or Genos, with its mark), so that the picture says
 who did what without a sentence.
+
+## "I stopped managing my tasks"
+
+A 53 s film from one take: an ordinary job given to Claude Code, the task and its decision note in
+Genos, the question answered in the Inbox's Agent work tab, and a new session that reads the answer.
+`hero/stopped-managing.mjs` cuts it; `--film` writes it to `out/stopped-managing/`, with the files
+`scripts/lp-clips.mjs --hero` of genos-frontend reads.
+
+```bash
+npm run session -- stopped-managing --shoot-only            # about 6 minutes, about 20 AI calls
+npm run hero -- ~/inspired.mp3 --film stopped-managing      # no AI
+```
+
+Claude words every take its own way. The scene stops when a take has no open question with choices
+or no decision note. Before you cut a new take, read `session.txt`, and set again the terminal rows
+and the places in the app in the hero file.
 
 ## Cut a screen recording
 

@@ -1,0 +1,7 @@
+[
+    { "id": 1001, "date": "2026-12-02", "customer": "Customer 14", "total": 4800, "status": "shipped" },
+    { "id": 1002, "date": "2026-12-05", "customer": "Customer 9", "total": 1250, "status": "paid" },
+    { "id": 1003, "date": "2026-12-08", "customer": "Customer 31", "total": 9900, "status": "refunded" },
+    { "id": 1004, "date": "2026-12-11", "customer": "Customer 14", "total": 2300, "status": "cancelled" },
+    { "id": 1005, "date": "2026-12-19", "customer": "Customer 27", "total": 6400, "status": "shipped" }
+]

@@ -1,10 +1,10 @@
-// npm run hero -- <music.mp3> [--only <part>] [--join-only] [--order <part,part,...>]
-// Cuts the hero film from the takes of six scenes (hero/film.mjs). Films nothing, uses no AI.
+// npm run hero -- <music.mp3> [--film <name>] [--only <part>] [--join-only] [--order <parts>]
+// Cuts a film for the home page from scene takes: hero/film.mjs, the hero film of six scenes, or
+// hero/<name>.mjs with --film, written to out/<name>. Films nothing, uses no AI.
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import ffmpeg from "ffmpeg-static";
-import { LOOP, ORDER, POSTER, film } from "./hero/film.mjs";
 import { compose, footageSeconds } from "./lib/compose.mjs";
 import { footage } from "./lib/footage.mjs";
 import { contactSheet, poster, render, webExport } from "./lib/render.mjs";
@@ -15,25 +15,29 @@ import { cut } from "./terminal/cut.mjs";
 const { values: flags, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+        film: { type: "string" }, // another film than hero/film.mjs
         only: { type: "string" }, // render this part again, then join
         "join-only": { type: "boolean" },
         order: { type: "string" }, // another order of the parts, in a folder of its own
     },
 });
+const name = flags.film ?? "film";
+const { LOOP, ORDER, POSTER, film } = await import(`./hero/${name}.mjs`);
 const order = flags.order?.split(",") ?? ORDER;
 const asked = [...order, ...(flags.only ? [flags.only] : [])].every((p) => ORDER.includes(p));
 const music = positionals[0] && path.resolve(positionals[0]);
 if (!music || !fs.existsSync(music) || !asked) {
     console.error(
-        `Usage: npm run hero -- <music.mp3> [--only <part>] [--join-only] [--order <parts>]\nParts: ${ORDER.join(",")}`,
+        `Usage: npm run hero -- <music.mp3> [--film <name>] [--only <part>] [--join-only] [--order <parts>]\nParts: ${ORDER.join(",")}`,
     );
     process.exit(2);
 }
 const FPS = 60;
 const { parts, length, clicks } = film(order);
 const cfg = config();
-const work = path.join(cfg.work, "hero");
-const out = path.join(ROOT, "out", flags.order ? `hero-${order.join("-")}` : "hero");
+const folder = flags.film ?? "hero";
+const work = path.join(cfg.work, folder === "hero" ? "hero" : `hero-${folder}`);
+const out = path.join(ROOT, "out", flags.order ? `${folder}-${order.join("-")}` : folder);
 fs.mkdirSync(out, { recursive: true });
 const frontendDir = path.resolve(
     process.env.GENOS_FRONTEND_DIR || path.join(ROOT, "../../genos-frontend"),
@@ -110,7 +114,7 @@ run(ffmpeg, [
 const seconds = LOOP.reduce((sum, [from, to]) => sum + to - from, 0);
 webExport(loop, path.join(out, "hero-loop.mp4"), seconds, work, { width: 1920, megabytes: 1.75 });
 poster(silent, POSTER, path.join(out, "hero-poster.png"));
-poster(silent, 0, path.join(out, "hero-loop-poster.png"));
+poster(silent, LOOP[0][0], path.join(out, "hero-loop-poster.png"));
 contactSheet(silent, length, path.join(out, "hero-contact-sheet.png"), { perSecond: 1, across: 6 });
 for (const name of fs.readdirSync(out).sort())
     console.log(`${name}: ${(fs.statSync(path.join(out, name)).size / 1e6).toFixed(2)} MB`);
