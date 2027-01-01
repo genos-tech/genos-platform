@@ -674,9 +674,11 @@ resource "google_cloud_run_v2_service" "collab" {
     # start cleanly — the first note-open after an idle period pays it, which
     # is fine for the parallel demo env. Was min=1; changed 2026-07-07 for cost
     # (an always-on instance for occasional note editing is the clearest waste).
+    # One instance only: nothing passes edits between instances, so two people on
+    # different ones would not see each other type (MIP-698).
     scaling {
       min_instance_count = 0
-      max_instance_count = 3
+      max_instance_count = 1
     }
     timeout = "3600s"
 
