@@ -68,7 +68,7 @@ const GONE = [0, 0, 1, 0, 0, 0];
 // Three small windows, one under the other.
 const ORDER_IN_SHOT = ["bug", "launch", "suppliers"];
 const SPOTS = [[590, 102], [640, 288], [690, 474]]; // prettier-ignore
-const INPUT = [[26.1, 27.45], 9]; // the line being typed, between its two rules, and the air around it
+const INPUT = [[26.1, 27.45], 7]; // the line being typed, between its two rules, and the air around it
 const small = ([lines, air], spot, scale = 2.5) => strip(ROWS, lines, spot, scale, air);
 /**
  * The three windows while the person types, then while Claude works on all of them. `work` says
@@ -102,14 +102,14 @@ function threeWindows(windows, from, to, work) {
     return shown;
 }
 
-const ALONE = { bug: [5.7, 9], launch: [13, 6], suppliers: [5.9, 6] };
-const WITH_GENOS = { bug: [3.5, 9], launch: [2, 9], suppliers: [5.4, 9] };
+const ALONE = { bug: [5.6, 9], launch: [11, 6], suppliers: [5.7, 6] };
+const WITH_GENOS = { bug: [9, 9], launch: [2, 9], suppliers: [5.2, 9] };
 
 /** The app, large enough to read on a phone: its page px `[x, y]` in the middle of the picture. */
 const view = (x, y, scale) => placed({ width: 1200, height: 760 }, [x, y], [640, 287], scale);
 const LIST = view(736, 210, 3);
 /** All of the list, from its first row to its last. */
-const ROLL = [view(736, 215, 2.6), view(736, 410, 2.6)];
+const ROLL = [view(736, 215, 2.6), view(736, 385, 2.6)];
 
 // The Inbox and the note were photographed in a window 600 px wide: they stand large here.
 const NARROW = { width: 600, height: 760 };
@@ -117,9 +117,9 @@ const narrow = (y, scale = 2.13) => placed(NARROW, [300, y], [640, 287], scale);
 const INBOX = narrow(226);
 const NOTE = narrow(197);
 /** One window alone: the line being typed, then the lines from it on, large. */
-const TYPING = strip(ROWS, INPUT[0], [640, 287], 2.7);
-const GO = strip(ROWS, [14, 20], [640, 287], 2.7);
-const ANSWER = strip(ROWS, [7, 16], [640, 287], 2.65, 2);
+const TYPING = strip(ROWS, INPUT[0], [640, 287], 2.7, INPUT[1]);
+const GO = strip(ROWS, [17, 20], [640, 287], 2.7);
+const ANSWER = strip(ROWS, [9, 17], [640, 287], 2.65, 2);
 
 // Whose window it is.
 const CLAUDE = (from, to, text = "Claude Code") => ({ mark: "claude", text, right: 48, y: 26, in: from, out: to }); // prettier-ignore
@@ -177,7 +177,9 @@ const story = {
                 [T.go, T.note, GONE],
                 [T.note, T.tickets, NOTE],
                 [T.tickets, T.tickets + 1.6, LIST],
-                [T.tickets + 1.6, T.end + 2, ...ROLL],
+                // The last row is in view before the end card comes.
+                [T.tickets + 1.6, T.end - 0.5, ...ROLL],
+                [T.end - 0.5, T.end + 2, ROLL[1]],
             ),
             windows: {
                 ...named("before-", threeWindows(before, T.jobs, T.questions - 0.1, ALONE)),

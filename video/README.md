@@ -272,8 +272,11 @@ npm run hero -- ~/inspired.mp3 --film three-questions    # no AI
   `terminal/look.mjs` shows a few lines of one). `inside` opens a window in a folder of the project,
   `plain` opens it without Genos.
 - The jobs are typed as they are; nothing tells Claude where to ask or to write anything down. The
-  take stops when Claude asks in the terminal, when the Inbox does not hold exactly one question, or
-  when no decision note was written. Then film again.
+  take stops when Claude asks in the terminal, when the Inbox does not hold exactly one question,
+  when no decision note was written, or when two rows of the list read as the same work. Then film
+  again.
+- The three jobs must not touch each other. Their folders are apart, each a repository of its own,
+  and none speaks of another: a session that finds another job's bug report files it a second time.
 - The plugin's hooks stay on, so Claude Code prints the plugin's reminder after a turn that wrote to
   Genos. Every shot shows the lines from the person's own message on, above or below that line.
 - `app.resize` photographs the app in a narrower window, so that a card stands large in the film.

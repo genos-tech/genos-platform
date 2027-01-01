@@ -16,16 +16,21 @@ export const JOBS = {
     launch: "Plan the spring launch",
     suppliers: "Compare three suppliers",
 };
-/** Each window is open in the folder of its job. */
+/**
+ * Each window is open in the folder of its job. The three are apart, as three pieces of work are:
+ * side by side, the launch session also read the site's bug report and filed it a second time.
+ */
 export const FOLDERS = {
-    bug: "site",
-    launch: "launch",
-    suppliers: "suppliers",
+    bug: "shop/site",
+    launch: "plans/spring-launch",
+    suppliers: "buying/boxes",
 };
 // A click alone is saved as "owner gave no reason", so the person says why as they go on.
 const NEXT = "go on. April was too late last year";
 const WHY = "Why are we launching in March?";
 const MODEL = "sonnet";
+// Genos dates a record in UTC. In a time zone ahead of it Claude explains the difference on screen.
+const env = { TZ: "UTC" };
 const WIDTHS = [600];
 const PROJECT = "Fern & Clay";
 
@@ -37,14 +42,17 @@ export const STAGGER = 1.3;
 const git = (cwd, ...args) =>
     execFileSync("git", ["-C", cwd, "-c", "user.name=Sam", "-c", "user.email=sam@example.com", ...args]); // prettier-ignore
 
-/** The shop's folder, as a repository of its own. */
+/** The shop's three folders, each a repository of its own. */
 export function shopFolder(project) {
     fs.cpSync(path.join(import.meta.dirname, "studio"), project, {
         recursive: true,
     });
-    git(project, "init", "-q", "-b", "main");
-    git(project, "add", "-A");
-    git(project, "commit", "-qm", "Fern & Clay");
+    for (const name of Object.values(FOLDERS)) {
+        const repo = path.join(project, name);
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-qm", "Fern & Clay");
+    }
 }
 
 /** What Claude wrote, read from the local database. */
@@ -66,11 +74,33 @@ print("RECORDS", json.dumps({
         )[1],
     );
 
+const COMMON = new Set("a an and the for of to in on or with from new three twelve spring launch collection pots".split(" ")); // prettier-ignore
+const words = (title) =>
+    new Set((title.toLowerCase().match(/[a-z]+(-[a-z]+)?/g) ?? []).filter((w) => !COMMON.has(w)));
+/**
+ * Two tasks that a viewer would read as the same work: the list cuts a title after some 35 letters,
+ * and two jobs can each file one thing. Returns the first such pair.
+ */
+export function twins(titles) {
+    for (const [i, a] of titles.entries())
+        for (const b of titles.slice(i + 1)) {
+            const [x, y] = [words(a), words(b)];
+            const shared = [...x].filter((w) => y.has(w)).length;
+            const sameStart = a.slice(0, 24).toLowerCase() === b.slice(0, 24).toLowerCase();
+            if (sameStart || (shared > 1 && shared >= Math.min(x.size, y.size) / 2)) return [a, b];
+        }
+    return null;
+}
+const oneRowEach = ({ tasks }) => {
+    const pair = twins(tasks.map((t) => t[1]));
+    if (pair) throw new Error(`Two rows read as the same work: ${pair.join(" / ")}: film again`);
+};
+
 export default {
     folder,
     app: { width: 1200, height: 760 },
     terminal,
-    claude: { model: MODEL, inside: FOLDERS.launch },
+    claude: { model: MODEL, inside: FOLDERS.launch, env },
 
     async prepare(ctx) {
         const { project } = ctx.set;
@@ -103,7 +133,7 @@ TaskMaster.objects.filter(title="Confirm legal sign-off").update(status="Closed"
             claude.mark(name);
         };
         const token = genosToken(set, ctx.cfg.api);
-        const options = { ...claude.size, clock, token, model: MODEL };
+        const options = { ...claude.size, clock, token, model: MODEL, env };
         const windows = {
             launch: claude,
             bug: await signedInClaude(set, { ...options, inside: FOLDERS.bug }),
@@ -152,6 +182,7 @@ TaskMaster.objects.filter(title="Confirm legal sign-off").update(status="Closed"
         console.log("Records:", JSON.stringify(made, null, 1));
         const open = made.questions.filter((q) => !q[4] && q[2].length);
         if (open.length !== 1) throw new Error(`${open.length} open questions: film again`);
+        oneRowEach(made);
 
         // The Inbox: a connected person lands on Agent work. Photographed at three widths of the
         // window; the cut takes the one that reads best.
@@ -194,6 +225,7 @@ TaskMaster.objects.filter(title="Confirm legal sign-off").update(status="Closed"
         await ask(claude, "go", NEXT, { ms: 60, seconds: 900, inTerminal: false });
         ctx.data.after = records(ctx);
         console.log("After:", JSON.stringify(ctx.data.after, null, 1));
+        oneRowEach(ctx.data.after);
 
         // A new session, which knows nothing of the others. Genos's own job indexes the work.
         // Their last screens are read first: Claude Code clears its screen when it ends.
@@ -206,6 +238,7 @@ TaskMaster.objects.filter(title="Confirm legal sign-off").update(status="Closed"
         const fresh = await newSession(ctx, claude, token, {
             model: MODEL,
             inside: FOLDERS.launch,
+            env,
         });
         windows.why = fresh;
         await ask(fresh, "why", WHY, { seconds: 600 });

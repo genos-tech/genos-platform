@@ -302,8 +302,14 @@ async function finished(claude, seconds) {
  */
 export function collectTranscript(s, dir, home = os.homedir()) {
     const all = path.join(home, ".claude", "projects");
-    // The project's own folder, and one for each folder inside it that a window was opened in.
-    const places = [s.project, ...fs.readdirSync(s.project, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(s.project, d.name))]; // prettier-ignore
+    // The project's own folder, and one for each folder in it, at any depth, that a window was opened in.
+    const inside = fs.readdirSync(s.project, { withFileTypes: true, recursive: true });
+    const places = [
+        s.project,
+        ...inside
+            .filter((d) => d.isDirectory() && !`${d.parentPath}/${d.name}/`.includes("/.git/"))
+            .map((d) => path.join(d.parentPath, d.name)),
+    ];
     const found = places.filter((p) => fs.existsSync(path.join(all, p.replace(/[^a-zA-Z0-9]/g, "-"))));
     if (!found.length) return { calls: 0 };
     const usage = new Map();
