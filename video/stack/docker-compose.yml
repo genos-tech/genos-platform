@@ -76,6 +76,8 @@ services:
             AGENT_CALL_LOG: "true"
             AGENT_TRACK_RECORD: "true"
             HTML_NOTES: "true"
+            # A new account gets Core free for its first month.
+            FIRST_MONTH_CORE_TRIAL: "true"
         volumes:
             - ${GENOS_API_DIR}:/app:ro
             - media:/media

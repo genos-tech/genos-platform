@@ -199,6 +199,23 @@ visitor in a second time, off camera and without AI, and gives `newSession` that
 `scenes/two-agents` (two sessions each write a note on one task; the row shows two marks, the
 comments show both notes). The same visitor's own sessions show from reads and writes.
 
+**A new person, or an account of their own.** `newPerson: true` starts on the sign-up page with an
+empty home: no settings, no memory file, the plugin installed on camera. `ownHome: true` does the
+connection off camera and then films sessions from that home; `account: { name, email, password }`
+signs a new account up for it, so the demo workspace's own records do not mix in. Both run `claude`
+with the token of this machine's login (it is not written anywhere and cannot be renewed: about an
+hour must be left on it), with auto memory off, so a later session knows an earlier one from Genos
+only, and with `GENOS_HOOKS=off`, the plugin's own switch for its reminder lines.
+
+**A long take, cut by beats** (`terminal/beats.mjs`): `edit(take)` lists beats, each with what is in
+view (terminal, app or words alone), the mark of the session it starts at, its length, its caption,
+a click and rings. It says "Sped up" and "Waiting cut" on screen itself. See
+`scenes/claude-why` and `scenes/claude-first-steps`. Their sound is added afterwards:
+
+```bash
+npm run score -- claude-why ~/inspired.mp3   # <name>-1080p-music.mp4 and <name>-web-music.mp4
+```
+
 ## The hero film
 
 `hero/film.mjs` cuts 70 seconds, Claude with Genos, from the takes of six scenes, each with its own

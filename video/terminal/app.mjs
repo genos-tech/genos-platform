@@ -13,7 +13,8 @@ export class AppCamera {
         this.points = {};
     }
 
-    async open(cfg, { width, height }) {
+    /** The signed-in demo workspace, or with `demo: false` the sign-up page of a new visitor. */
+    async open(cfg, { width, height }, { demo = true } = {}) {
         this.browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
         const context = await this.browser.newContext({
             viewport: { width, height },
@@ -37,7 +38,14 @@ export class AppCamera {
             window.setTimeout = (fn, ms, ...rest) =>
                 later(fn, Math.min(ms ?? 0, 2 ** 31 - 1), ...rest);
         });
+        // A person's browser lets a Copy button work; a headless one refuses, and the page says so.
+        await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: cfg.web });
         this.page = await context.newPage();
+        if (!demo) {
+            await this.page.goto(`${cfg.web}/signup?lang=en`);
+            await this.page.getByPlaceholder("Enter your name").waitFor();
+            return this.page;
+        }
         // A fresh demo workspace for every take.
         await this.page.goto(`${cfg.web}/signin?lang=en`);
         await this.page.getByRole("button", { name: /demo/i }).first().click();

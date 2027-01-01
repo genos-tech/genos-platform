@@ -76,7 +76,12 @@ function compose(cfg, args, opts = {}) {
     return execFileSync(
         "docker",
         ["compose", "--env-file", "/dev/null", "-p", cfg.project, "-f", file, ...args],
-        { env, stdio: opts.input ? ["pipe", "pipe", "pipe"] : "inherit", input: opts.input },
+        {
+            env,
+            stdio: opts.input !== undefined ? ["pipe", "pipe", "pipe"] : "inherit",
+            input: opts.input,
+            maxBuffer: opts.maxBuffer,
+        },
     );
 }
 
@@ -92,6 +97,14 @@ export function resetLimits(cfg) {
 
 export function down(cfg) {
     compose(cfg, ["down", "-v", "--remove-orphans"], { down: true });
+}
+
+/** What the local api has printed: its emails are only there. */
+export function apiLogs(cfg) {
+    return compose(cfg, ["logs", "--tail", "2000", "--no-log-prefix", "--no-color", "api"], {
+        input: "",
+        maxBuffer: 1 << 26,
+    }).toString();
 }
 
 /** Runs a Python file inside the api container and returns what it prints. */

@@ -11,6 +11,7 @@
         "session": "node session.mjs",
         "recording": "node recording.mjs",
         "hero": "node hero.mjs",
+        "score": "node score.mjs",
         "stack:down": "node clip.mjs --down",
         "test": "node --test lib/*.test.mjs terminal/*.test.mjs"
     },

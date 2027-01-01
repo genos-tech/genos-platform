@@ -4,7 +4,6 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { footageSeconds } from "./lib/compose.mjs";
 import { ROOT, buildFrontend, config, down } from "./lib/stack.mjs";
 import { cut } from "./terminal/cut.mjs";
 import { shoot } from "./terminal/shoot.mjs";
@@ -37,9 +36,7 @@ if (!flags["cut-only"]) {
 }
 // A scene with no film of its own is only filmed here: another film cuts it.
 if (!flags["shoot-only"] && scene.film) {
-    const { app } = JSON.parse(fs.readFileSync(path.join(dir, "session.json"), "utf8"));
-    const spec = { length: scene.length, ...scene.film(app.points) };
-    await cut(scene, dir, footageSeconds(spec));
+    await cut(scene, dir);
     const r = spawnSync("node", ["clip.mjs", name, "--render-only"], { cwd: ROOT, stdio: "inherit" }); // prettier-ignore
     process.exit(r.status ?? 1);
 }
