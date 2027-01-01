@@ -24,6 +24,10 @@ services:
 
     redis:
         image: redis:7-alpine
+        # In RAM like the database. The image's own volume outlives `up`, and a new database starts
+        # its ids at 1 again, so the api read the last run's entries: a task table came up empty.
+        tmpfs:
+            - /data
         healthcheck:
             test: ["CMD", "redis-cli", "ping"]
             interval: 2s
