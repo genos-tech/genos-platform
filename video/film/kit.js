@@ -108,6 +108,13 @@
             { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(1.6)" },
             at + 0.17,
         );
+        if (S.end.title)
+            tl.fromTo(
+                "#title",
+                { y: 24, opacity: 0 },
+                { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" },
+                at + 0.28,
+            );
         tl.fromTo(
             "#line",
             { y: 24, opacity: 0 },
@@ -115,7 +122,7 @@
             at + 0.35,
         );
         // What to do next stands a beat later.
-        ["button", "address", "credit"].forEach((id, i) => {
+        ["button", "address", "note", "credit"].forEach((id, i) => {
             if (S.end[id])
                 tl.fromTo(
                     `#${id}`,

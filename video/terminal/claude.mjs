@@ -118,6 +118,32 @@ export function genosToken(s, api) {
     return entry.accessToken;
 }
 
+/** The memory files of the person who films: Claude Code reads them whatever the setting sources. */
+const ownMemory = () =>
+    ["CLAUDE.md", "rules/**"].map((name) => path.join(os.homedir(), ".claude", name));
+
+/**
+ * The Genos rules in the project's CLAUDE.md, as /genos:setup writes them from the plugin's own
+ * template: the core block, the add-ons inside its markers, then "About me".
+ */
+export function writeRules(s, { addons = [], about = [] } = {}) {
+    const file = path.join(s.plugin, "plugins/genos/skills/setup/references/rules-template.md");
+    const template = fs.readFileSync(file, "utf8");
+    const block = (heading) => {
+        const at = template.indexOf(`\n## ${heading}`);
+        const found = at >= 0 && /```text\n([\s\S]*?)\n```/.exec(template.slice(at));
+        if (!found) throw new Error(`No rules block "${heading}" in ${file}`);
+        return found[1];
+    };
+    const end = "<!-- genos-rules:end -->";
+    const core = block("Core block");
+    if (!core.includes(end)) throw new Error(`No end marker in the core block of ${file}`);
+    const parts = addons.map((name) => block(`Add-on: ${name}`));
+    const me = ["<!-- genos-about:begin -->", "### About me in Genos", ...about.map((line) => `- ${line}`), "<!-- genos-about:end -->"]; // prettier-ignore
+    const rules = `${core.replace(end, [...parts, end].join("\n\n"))}\n\n${me.join("\n")}\n`;
+    fs.writeFileSync(path.join(s.project, "CLAUDE.md"), rules);
+}
+
 /** Claude Code signed in as the person who films; Genos signed in as the demo visitor. */
 export async function signedInClaude(
     s,
@@ -134,6 +160,7 @@ export async function signedInClaude(
         claudeBin(),
         [
             "--setting-sources", "project",
+            "--settings", JSON.stringify({ claudeMdExcludes: ownMemory() }),
             "--plugin-dir", path.join(s.plugin, "plugins/genos"),
             "--model", model,
             "--allowedTools", "mcp__plugin_genos_genos",

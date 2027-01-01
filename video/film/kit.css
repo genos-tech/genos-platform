@@ -142,6 +142,26 @@ body {
 #lock img {
     width: 132px;
 }
+#title {
+    font-size: 104px;
+    font-weight: 650;
+    letter-spacing: -0.045em;
+}
+#title ~ #line {
+    margin-top: -10px;
+}
+#note {
+    margin-top: 22px;
+    font-size: 30px;
+    color: #cbb8f5;
+}
+#lock:has(~ #title) {
+    gap: 20px;
+    font-size: 64px;
+}
+#lock:has(~ #title) img {
+    width: 66px;
+}
 #line {
     font-size: 52px;
     font-weight: 450;

@@ -76,6 +76,7 @@ services:
             AGENT_CALL_LOG: "true"
             AGENT_TRACK_RECORD: "true"
             HTML_NOTES: "true"
+            AGENT_QUESTIONS: "true"
         volumes:
             - ${GENOS_API_DIR}:/app:ro
             - media:/media
