@@ -93,6 +93,15 @@
                 c.out,
             );
     });
+    (S.panels || []).forEach((p, i) => {
+        tl.fromTo(
+            `#panel${i}`,
+            { y: 60, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" },
+            p.in,
+        );
+        tl.to(`#panel${i}`, { opacity: 0, duration: 0.25, ease: "power2.in" }, p.out);
+    });
     // A film without an end card ends on the app.
     const at = S.end?.at;
     if (S.end) {

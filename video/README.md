@@ -239,12 +239,33 @@ the credit must also stand under the film and in a YouTube text:
 `badges` in a scene's film name a window (Claude or Genos, with its mark), so that the picture says
 who did what without a sentence.
 
-## "I stopped managing my tasks"
+## The main film of the home page: three questions
 
-A 53 s film from one take: an ordinary job given to Claude Code, the task and its decision note in
+`hero/three-questions.mjs`, 62 s: three jobs given to Claude, three questions nobody can answer a week
+later, then Genos answering the same three. Its silent loop (`loopPart`, 8 s) has words of its own.
+
+```bash
+npm run session -- three-questions --shoot-only          # about 8 minutes, about 45 AI calls
+npm run session -- three-questions-before --shoot-only   # the first shot, without Genos: a few calls
+npm run hero -- ~/inspired.mp3 --film three-questions    # no AI
+```
+
+- **Several Claude Code windows in one take:** a scene puts them in `ctx.windows` by name. Each has
+  its own marks, and `windows` in `edit` gives each its cuts and its place (`strip` in
+  `terminal/look.mjs` shows a few lines of one). `inside` opens a window in a folder of the project,
+  `plain` opens it without Genos.
+- The jobs are typed as they are; nothing tells Claude where to ask or to write anything down. The
+  take stops when Claude asks in the terminal, when the Inbox does not hold exactly one question, or
+  when no decision note was written. Then film again.
+- `panels` in a film draws what is not a screen of a product: the three questions and the neglected
+  board.
+
+## "One job, from start to finish"
+
+A 53 s film from one take ("I stopped managing my tasks" in posts): an ordinary job given to Claude Code, the task and its decision note in
 Genos, the question answered in the Inbox's Agent work tab, and a new session that reads the answer.
 `hero/stopped-managing.mjs` cuts it; `--film` writes it to `out/stopped-managing/`, with the files
-`scripts/lp-clips.mjs --hero` of genos-frontend reads.
+`scripts/lp-clips.mjs --film one-job` of genos-frontend reads.
 
 ```bash
 npm run session -- stopped-managing --shoot-only            # about 6 minutes, about 20 AI calls

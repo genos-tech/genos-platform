@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PRIVATE, checkOrder, inView, keys, onStage, sessionTime } from "./cut.mjs";
-import { alone } from "./look.mjs";
+import { alone, strip } from "./look.mjs";
 
 const cuts = [
     [0, 10, 2],
@@ -41,4 +41,10 @@ test("a line about the account is refused only where the picture shows it", () =
     assert.deepEqual(shown(alone(40)), [lines[35]]);
     assert.deepEqual(shown(alone(40, 20)), []);
     assert.equal(shown(alone(40, 10)).length, 1);
+});
+
+test("a small window shows only its own lines", () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`);
+    const shown = inView(lines, strip(30, [9, 11], [640, 287], 2.5));
+    assert.deepEqual(shown, [8, 9, 10, 11, 12].map((i) => `line ${i}`)); // the air shows an edge
 });

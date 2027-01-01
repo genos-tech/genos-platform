@@ -46,11 +46,17 @@ export class AppCamera {
         return this.page;
     }
 
+    /** Another size of the window from here on, so that a narrow part of the page can stand large. */
+    async resize(width, height) {
+        await this.page.setViewportSize({ width, height });
+        this.size = [width, height];
+    }
+
     async shot() {
         const at = this.clock();
         const name = `${String(this.shots.length).padStart(5, "0")}.jpg`;
         await this.page.screenshot({ path: path.join(this.dir, name), type: "jpeg", quality: 94 });
-        this.shots.push([at, name]);
+        this.shots.push(this.size ? [at, name, this.size] : [at, name]);
     }
 
     /** Scrolls what is under the mouse in small steps, a picture each: the film sets the speed. */

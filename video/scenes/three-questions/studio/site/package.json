@@ -1,0 +1,8 @@
+{
+    "name": "fern-and-clay",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "test": "node --test"
+    }
+}

@@ -1,7 +1,7 @@
-// "I stopped managing my tasks" (MIP-4202): 53 s cut from one take of the scene of that name, for
-// `npm run hero -- <music.mp3> --film stopped-managing`. Film times are seconds of the film; `m.*`
-// are the moments of the take. A new take words things its own way: look at the terminal rows and
-// the places in the app again.
+// "One job, from start to finish" (MIP-4202), 53 s, cut from one take of `stopped-managing`:
+// `npm run hero -- <music.mp3> --film stopped-managing`. In posts its title is "I stopped managing my
+// tasks". Film times are seconds of the film; `m.*` are the moments of the take. A new take words
+// things its own way: look at the terminal rows and the places in the app again.
 import { ring } from "../film/look.mjs";
 import { onStage } from "../terminal/cut.mjs";
 import { AWAY, alone, css as band, off, placed, still } from "../terminal/look.mjs";
@@ -108,7 +108,7 @@ const story = {
                 CLAUDE(39.2, 46.5, "Claude Code, new session"),
             ],
             captions: [
-                { at: 0.4, out: 6.7, text: "I stopped *managing* my tasks." },
+                { at: 0.4, out: 6.7, text: "One job, from *start* to *finish.*" },
                 { at: 7.4, out: 12.6, text: "The task *appears.*" },
                 { at: 13.2, out: 20.6, text: "So does the *progress.*" },
                 { at: 21.2, out: 26.6, text: "And *why* it was done that way." },

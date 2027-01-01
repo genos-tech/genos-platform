@@ -36,14 +36,14 @@
         overflow: hidden;
         border-radius: 14px;
     }
-    #terminal {
+    .window {
         background: #17131f;
         padding: 34px 18px 16px;
         box-shadow:
             0 0 0 1px #2c2440,
             0 24px 60px -18px rgba(38, 16, 84, 0.5);
     }
-    #terminal::before {
+    .window::before {
         content: "";
         position: absolute;
         left: 18px;
@@ -85,19 +85,63 @@
         height: 100%;
     }
 </style>
-<div id="terminal" class="pane"><div id="screen"></div></div>
+<div id="terminal" class="pane window"><div class="screen"></div></div>
 <div id="app" class="pane"><img id="shot" alt="" /></div>
 <div id="phone" class="pane"><img id="phoneShot" alt="" /></div>
 <div id="floor"></div>
 <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
 <script>
     const $ = (id) => document.getElementById(id);
-    let term, tape, next;
-    const write = (d) => new Promise((r) => term.write(d, r));
 
-    /** Loads a recorded session. Its screen is empty until `draw`. */
-    window.load = async (recording, app, front, phone) => {
-        tape = recording;
+    /** One recorded terminal, played back in its pane. */
+    class Tape {
+        constructor(pane, tape) {
+            Object.assign(this, { pane, tape, screen: pane.querySelector(".screen") });
+            this.rewind();
+        }
+        rewind() {
+            this.term?.dispose();
+            this.screen.innerHTML = "";
+            this.term = new Terminal({
+                cols: this.tape.cols,
+                rows: this.tape.rows,
+                fontFamily: '"Film Mono", "DejaVu Sans Mono", monospace',
+                fontSize: 13,
+                lineHeight: 1.22,
+                cursorBlink: false,
+                cursorInactiveStyle: "none",
+                scrollback: 5000,
+                theme: {
+                    background: "#17131f",
+                    foreground: "#e9e4f5",
+                    cursor: "#e9e4f5",
+                },
+            });
+            this.term.open(this.screen);
+            this.next = 0;
+            const { offsetWidth } = this.screen.querySelector(".xterm-screen");
+            this.screen.style.width = `${offsetWidth}px`;
+        }
+        /** As it was at `at` seconds of the session. Returns its lines. */
+        async draw(at) {
+            const { events, rows } = this.tape;
+            if (this.next > 0 && events[this.next - 1][0] > at) this.rewind();
+            let data = "";
+            while (this.next < events.length && events[this.next][0] <= at)
+                data += events[this.next++][1];
+            if (data) await new Promise((r) => this.term.write(data, r));
+            const { active } = this.term.buffer;
+            return Array.from({ length: rows }, (_, y) =>
+                active.getLine(active.baseY + y).translateToString(true)
+            );
+        }
+    }
+    let main;
+    const more = {};
+
+    /** Loads a recorded session, and further windows by name (`others`). Their screens are empty
+     * until `draw`. */
+    window.load = async (recording, app, front, phone, others = {}) => {
         $(front).style.zIndex = 1;
         $("floor").style.zIndex = 4;
         await document.fonts.load('13px "Film Mono"');
@@ -108,35 +152,22 @@
             $("phone").style.width = `${phone.width}px`;
             $("phone").style.height = `${phone.height}px`;
         }
-        await rewind();
+        main = new Tape($("terminal"), recording);
+        for (const [name, tape] of Object.entries(others)) {
+            const pane = document.createElement("div");
+            pane.className = "pane window";
+            pane.innerHTML = '<div class="screen"></div>';
+            pane.style.zIndex = 2;
+            document.body.insertBefore(pane, $("floor"));
+            more[name] = new Tape(pane, tape);
+        }
         const r = $("terminal").getBoundingClientRect();
         return { width: r.width, height: r.height };
     };
 
-    const rewind = async () => {
-        term?.dispose();
-        $("screen").innerHTML = "";
-        term = new Terminal({
-            cols: tape.cols,
-            rows: tape.rows,
-            fontFamily: '"Film Mono", "DejaVu Sans Mono", monospace',
-            fontSize: 13,
-            lineHeight: 1.22,
-            cursorBlink: false,
-            cursorInactiveStyle: "none",
-            scrollback: 5000,
-            theme: {
-                background: "#17131f",
-                foreground: "#e9e4f5",
-                cursor: "#e9e4f5",
-            },
-        });
-        term.open($("screen"));
-        next = 0;
-        $("screen").style.width = `${document.querySelector(".xterm-screen").offsetWidth}px`;
-    };
-
-    const place = (el, [x, y, scale, opacity]) => {
+    // `above`, `below`: how much of the pane is cut off there (strip in look.mjs).
+    const place = (el, [x, y, scale, opacity, above, below]) => {
+        el.style.clipPath = above === undefined ? "" : `inset(${above}px 0 ${below}px round 9px)`;
         const w = el.offsetWidth,
             h = el.offsetHeight;
         el.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px) scale(${scale})`;
@@ -151,23 +182,25 @@
         await img.decode();
     };
 
-    /** One frame: the terminal as it was at `at` seconds of the session, and a picture of the app. */
-    window.draw = async ({ at, shot, terminal, app, phone, phoneShot }) => {
-        if (next > 0 && tape.events[next - 1][0] > at) await rewind();
-        let data = "";
-        while (next < tape.events.length && tape.events[next][0] <= at)
-            data += tape.events[next++][1];
-        if (data) await write(data);
+    /** One frame: the terminal as it was at `at` seconds of the session, a picture of the app, and
+     * the further windows (`{ at, place }` by name). Returns the terminal's lines, then theirs. */
+    window.draw = async ({ at, shot, size, terminal, app, phone, phoneShot, windows = {} }) => {
+        if (size) {
+            $("app").style.width = `${size[0]}px`;
+            $("app").style.height = `${size[1]}px`;
+        }
+        const text = await main.draw(at);
         await show($("shot"), shot);
         await show($("phoneShot"), phoneShot);
         place($("terminal"), terminal);
-        const { active } = term.buffer;
-        const text = Array.from({ length: tape.rows }, (_, y) =>
-            active.getLine(active.baseY + y).translateToString(true)
-        );
         place($("app"), app);
         if (phone) place($("phone"), phone);
+        const theirs = {};
+        for (const [name, w] of Object.entries(windows)) {
+            place(more[name].pane, w.place);
+            theirs[name] = await more[name].draw(w.at);
+        }
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        return text;
+        return { text, theirs };
     };
 </script>
