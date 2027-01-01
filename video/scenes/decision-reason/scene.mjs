@@ -31,7 +31,7 @@ export default {
         await page.mouse.move(400, 400);
         await page.waitForTimeout(4000);
         await cam.hold(T.open, { fade: 0.35 });
-        const day = title.replace("Decision: launch on ", "");
+        const day = title.replace(/^Decision: launch on /i, "");
         const box = (text) => textBox(page, text);
         const [because] = /Because the legal review ends on \w+ \d+/.exec(
             await page.locator("body").innerText(),
