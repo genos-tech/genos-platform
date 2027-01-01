@@ -85,7 +85,9 @@ for (const part of loopPart ? [...parts, loopPart] : parts) {
     render(page, FPS, file(part), path.join(cfg.work, "home"));
 }
 
-const open = (loopPart ? [...parts, loopPart] : parts).filter((p) => !fs.existsSync(file(p))).map((p) => p.id);
+const open = (loopPart ? [...parts, loopPart] : parts)
+    .filter((p) => !fs.existsSync(file(p)))
+    .map((p) => p.id);
 if (open.length) {
     console.log(`Not joined yet, still to render: ${open.join(", ")}`);
     process.exit(0);
@@ -117,10 +119,16 @@ if (!loopPart) {
     ]); // prettier-ignore
 }
 const seconds = loopPart?.length ?? LOOP.reduce((sum, [from, to]) => sum + to - from, 0);
-webExport(loop, path.join(out, "hero-loop.mp4"), seconds, work, { width: 1920, megabytes: 1.75 });
+webExport(loop, path.join(out, "hero-loop.mp4"), seconds, work, {
+    width: 1920,
+    megabytes: 1.75,
+});
 poster(silent, POSTER, path.join(out, "hero-poster.png"));
 poster(loop, loopPart?.posterAt ?? 0, path.join(out, "hero-loop-poster.png"));
 if (loopPart) contactSheet(loop, seconds, path.join(out, "hero-loop-contact-sheet.png"));
-contactSheet(silent, length, path.join(out, "hero-contact-sheet.png"), { perSecond: 1, across: 6 });
+contactSheet(silent, length, path.join(out, "hero-contact-sheet.png"), {
+    perSecond: 1,
+    across: 6,
+});
 for (const name of fs.readdirSync(out).sort())
     console.log(`${name}: ${(fs.statSync(path.join(out, name)).size / 1e6).toFixed(2)} MB`);

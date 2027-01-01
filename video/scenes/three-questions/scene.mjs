@@ -17,7 +17,11 @@ export const JOBS = {
     suppliers: "Compare three suppliers",
 };
 /** Each window is open in the folder of its job. */
-export const FOLDERS = { bug: "site", launch: "launch", suppliers: "suppliers" };
+export const FOLDERS = {
+    bug: "site",
+    launch: "launch",
+    suppliers: "suppliers",
+};
 // A click alone is saved as "owner gave no reason", so the person says why as they go on.
 const NEXT = "go on. April was too late last year";
 const WHY = "Why are we launching in March?";
@@ -35,7 +39,9 @@ const git = (cwd, ...args) =>
 
 /** The shop's folder, as a repository of its own. */
 export function shopFolder(project) {
-    fs.cpSync(path.join(import.meta.dirname, "studio"), project, { recursive: true });
+    fs.cpSync(path.join(import.meta.dirname, "studio"), project, {
+        recursive: true,
+    });
     git(project, "init", "-q", "-b", "main");
     git(project, "add", "-A");
     git(project, "commit", "-qm", "Fern & Clay");
@@ -101,7 +107,10 @@ TaskMaster.objects.filter(title="Confirm legal sign-off").update(status="Closed"
         const windows = {
             launch: claude,
             bug: await signedInClaude(set, { ...options, inside: FOLDERS.bug }),
-            suppliers: await signedInClaude(set, { ...options, inside: FOLDERS.suppliers }),
+            suppliers: await signedInClaude(set, {
+                ...options,
+                inside: FOLDERS.suppliers,
+            }),
         };
         ctx.windows = windows;
 
@@ -113,7 +122,9 @@ TaskMaster.objects.filter(title="Confirm legal sign-off").update(status="Closed"
         const watch = (async () => {
             while (watching) {
                 const text = await page
-                    .evaluate(() => document.querySelector("main")?.innerText ?? document.body.innerText) // prettier-ignore
+                    .evaluate(
+                        () => document.querySelector("main")?.innerText ?? document.body.innerText,
+                    ) // prettier-ignore
                     .catch(() => "");
                 if (text !== rows.at(-1)?.[1]) rows.push([clock(), text]);
                 await page.waitForTimeout(500);
@@ -123,7 +134,11 @@ TaskMaster.objects.filter(title="Confirm legal sign-off").update(status="Closed"
         await Promise.all(
             Object.entries(JOBS).map(async ([name, text], i) => {
                 await wait(i * STAGGER * 1000);
-                await ask(windows[name], name, text, { ms: 50, seconds: 900, inTerminal: false });
+                await ask(windows[name], name, text, {
+                    ms: 50,
+                    seconds: 900,
+                    inTerminal: false,
+                });
                 console.log(name, "done at", Math.round(clock()));
             }),
         );
@@ -188,7 +203,10 @@ TaskMaster.objects.filter(title="Confirm legal sign-off").update(status="Closed"
             if (w !== claude) w.close();
         }
         indexTeam(ctx);
-        const fresh = await newSession(ctx, claude, token, { model: MODEL, inside: FOLDERS.launch });
+        const fresh = await newSession(ctx, claude, token, {
+            model: MODEL,
+            inside: FOLDERS.launch,
+        });
         windows.why = fresh;
         await ask(fresh, "why", WHY, { seconds: 600 });
 

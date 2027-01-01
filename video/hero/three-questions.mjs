@@ -5,10 +5,9 @@
 // again.
 import fs from "node:fs";
 import path from "node:path";
-import { ring } from "../film/look.mjs";
 import { config } from "../lib/stack.mjs";
 import { onStage } from "../terminal/cut.mjs";
-import { AWAY, alone, css as band, off, placed, still, strip } from "../terminal/look.mjs";
+import { AWAY, css as band, placed, still, strip } from "../terminal/look.mjs";
 
 const ROWS = 30;
 const css = `${band}
@@ -41,7 +40,9 @@ const T = {
     waiting: 28.4,
     click: 33.6,
     go: 36.2,
+    sent: 38,
     why: 39.6,
+    asked: 41.2,
     note: 46.6,
     tickets: 51,
     end: 56,
@@ -102,23 +103,29 @@ function threeWindows(windows, from, to, work) {
 }
 
 const ALONE = { bug: [5.7, 9], launch: [13, 6], suppliers: [5.9, 6] };
-const WITH_GENOS = { bug: [3.5, 9], launch: [2, 9], suppliers: [5, 9] };
+const WITH_GENOS = { bug: [3.5, 9], launch: [2, 9], suppliers: [5.4, 9] };
 
 /** The app, large enough to read on a phone: its page px `[x, y]` in the middle of the picture. */
 const view = (x, y, scale) => placed({ width: 1200, height: 760 }, [x, y], [640, 287], scale);
 const LIST = view(736, 210, 3);
+/** All of the list, from its first row to its last. */
+const ROLL = [view(736, 215, 2.6), view(736, 410, 2.6)];
 
-/** The middle of the Inbox's question, where the scene found it. */
-const SIZE = { width: 1200, height: 760 };
-const INBOX = (p) => view(p.questions[0] + 268, p.questions[1] + 52, 2.35);
-/** The second step and the new session: lines from the top of their screens. */
-const GO = alone(ROWS, 17, 2.7);
-const ANSWER = alone(ROWS, 17, 2.7);
-const NOTE = view(760, 250, 2.3);
+// The Inbox and the note were photographed in a window 600 px wide: they stand large here.
+const NARROW = { width: 600, height: 760 };
+const narrow = (y, scale = 2.13) => placed(NARROW, [300, y], [640, 287], scale);
+const INBOX = narrow(226);
+const NOTE = narrow(197);
+/** One window alone: the line being typed, then the lines from it on, large. */
+const TYPING = strip(ROWS, INPUT[0], [640, 287], 2.7);
+const GO = strip(ROWS, [14, 20], [640, 287], 2.7);
+const ANSWER = strip(ROWS, [7, 16], [640, 287], 2.65, 2);
 
 // Whose window it is.
 const CLAUDE = (from, to, text = "Claude Code") => ({ mark: "claude", text, right: 48, y: 26, in: from, out: to }); // prettier-ignore
 const GENOS = (from, to, text = "Genos") => ({ mark: "genos-logo", text, right: 48, y: 765, in: from, out: to }); // prettier-ignore
+
+const OVER_LIST = (from, to) => ({ mark: "genos-logo", text: "Genos", x: 48, y: 117, in: from, out: to }); // prettier-ignore
 
 const QUESTIONS = ["What got done?", "What\u2019s waiting for me?", "Why did we do it that way?"];
 const BOARD = [
@@ -141,35 +148,36 @@ const story = {
     length: T.end,
     clicks: [T.click],
     edit(take) {
-        const { marks: m, windows, app } = take;
+        const { marks: m, windows } = take;
         const file = path.join(config().work, "three-questions-before", "session.json");
         const before = JSON.parse(fs.readFileSync(file, "utf8")).windows;
         const named = (prefix, shown) =>
             Object.fromEntries(Object.entries(shown).map(([name, w]) => [prefix + name, w]));
         const { rows } = take.data;
         const first = when(rows, /FERN-1\b/);
-        const inbox = INBOX(app.points);
         return {
             cuts: [
                 [0, 0, 0],
                 // The empty list fills: about a minute and a half of work.
-                [T.done, first - 1, 1],
-                [T.done + 2, first + 1, (m.list - first - 1) / 5],
-                [T.waiting, m.inbox, 0],
-                [T.click - 1, m.choose, 0],
-                [T.click + 0.05, m.saved, 0],
-                [T.note, m.note, 0],
+                [T.done, first - 0.15, 1],
+                [T.done + 2, first + 1.85, (m.list - first - 1.85) / 5],
+                [T.done + 7, m.list, 0], // stop here: the next thing the take does is open the Inbox
+                [T.waiting, m.inbox600, 0],
+                [T.click - 1, m.choose600, 0],
+                [T.click + 0.05, m.saved600, 0],
+                [T.note, m.note600, 0],
                 [T.tickets, m.end, 0],
-                [T.tickets + 1.4, m.open, 0],
+                [T.tickets + 1.6, m.open, 0],
             ],
             terminal: [[0, ...GONE]],
             app: hold(
                 [0, T.done, GONE],
                 [T.done, T.waiting, LIST],
-                [T.waiting, T.go, inbox],
+                [T.waiting, T.go, INBOX],
                 [T.go, T.note, GONE],
                 [T.note, T.tickets, NOTE],
-                [T.tickets, T.end + 2, LIST],
+                [T.tickets, T.tickets + 1.6, LIST],
+                [T.tickets + 1.6, T.end + 2, ...ROLL],
             ),
             windows: {
                 ...named("before-", threeWindows(before, T.jobs, T.questions - 0.1, ALONE)),
@@ -178,26 +186,25 @@ const story = {
                     tape: windows.launch,
                     cuts: [
                         [0, 0, 0],
-                        [T.go, windows.launch.marks.go - 0.3, 1],
-                        [T.go + 1.6, windows.launch.marks.goSent + 2, 2],
+                        [T.go, windows.launch.marks.go, 1.7],
+                        [T.sent, windows.launch.marks.goSent + 5.28, 0.15],
                     ],
-                    place: hold([0, T.go, GONE], [T.go, T.why, GO], [T.why, T.end, GONE]),
+                    place: hold([0, T.go, GONE], [T.go, T.sent, TYPING], [T.sent, T.why, GO], [T.why, T.end, GONE]), // prettier-ignore
                 },
                 why: {
                     tape: windows.why,
                     cuts: [
                         [0, 0, 0],
-                        [T.why, windows.why.marks.why, 1.4],
-                        [T.why + 1.6, windows.why.marks.whyDone - 0.5, 0],
+                        [T.why, windows.why.marks.why, 1.25],
+                        [T.asked, windows.why.marks.whyDone - 0.5, 0],
                     ],
-                    place: hold([0, T.why, GONE], [T.why, T.note, ANSWER], [T.note, T.end, GONE]),
+                    place: hold([0, T.why, GONE], [T.why, T.asked, TYPING], [T.asked, T.note, ANSWER], [T.note, T.end, GONE]), // prettier-ignore
                 },
             },
         };
     },
     film(points) {
-        const inbox = INBOX(points);
-        const at = onStage(points.option, inbox, SIZE);
+        const at = onStage(points.option600, INBOX, NARROW);
         return {
             camera: still,
             cursor: [
@@ -217,10 +224,13 @@ const story = {
             badges: [
                 CLAUDE(0.2, T.questions - 0.4),
                 { ...GENOS(T.connect + 0.3, T.done - 0.2, "Genos connected"), y: 26 },
-                GENOS(T.done + 0.2, T.go - 0.2),
+                // Over the list's empty header: at the bottom it would hide a row.
+                OVER_LIST(T.done + 0.2, T.waiting - 0.1),
+                GENOS(T.waiting + 0.1, T.go - 0.2),
                 CLAUDE(T.go + 0.2, T.why - 0.1),
                 CLAUDE(T.why + 0.1, T.note - 0.1, "Claude Code, new session"),
-                GENOS(T.note + 0.2, T.end),
+                GENOS(T.note + 0.2, T.tickets - 0.1),
+                OVER_LIST(T.tickets + 0.1, T.tickets + 1.5),
             ],
             captions: [
                 { at: 0.2, out: T.questions - 0.3, text: "Claude does more and more of *your* *work.*" }, // prettier-ignore
@@ -255,18 +265,18 @@ export const loopPart = {
     start: 0,
     length: L.length,
     posterAt: L.inbox + 1.5,
-    edit: ({ marks: m, app }) => ({
+    edit: ({ marks: m }) => ({
         cuts: [
             [0, 0, 0],
-            [L.inbox, m.inbox, 0],
-            [L.click - 1, m.choose, 0],
-            [L.click + 0.05, m.saved, 0],
+            [L.inbox, m.inbox600, 0],
+            [L.click - 1, m.choose600, 0],
+            [L.click + 0.05, m.saved600, 0],
         ],
         terminal: [[0, ...GONE]],
-        app: hold([0, L.inbox, GONE], [L.inbox, L.length + 1, INBOX(app.points)]),
+        app: hold([0, L.inbox, GONE], [L.inbox, L.length + 1, INBOX]),
     }),
     film(points) {
-        const at = onStage(points.option, INBOX(points), SIZE);
+        const at = onStage(points.option600, INBOX, NARROW);
         return {
             length: L.length,
             css: `${css}#panel0 { top: 330px; left: 0; right: 0; text-align: center; font-size: 128px; }`,
@@ -282,7 +292,11 @@ export const loopPart = {
             panels: [{ html: QUESTIONS[1], in: 0.05, out: L.inbox - 0.3 }],
             badges: [GENOS(L.inbox + 0.1, L.length + 1)],
             captions: [
-                { at: 0.1, out: L.inbox - 0.3, text: "Your AI *did* *a* *lot* *today.*" },
+                {
+                    at: 0.1,
+                    out: L.inbox - 0.3,
+                    text: "Your AI *did* *a* *lot* *today.*",
+                },
                 { at: L.inbox + 0.05, out: L.click - 0.2, text: "Genos shows you *what* *needs* *you.*" }, // prettier-ignore
                 { at: L.click + 0.1, text: "One click to *answer* *it.*" },
             ],

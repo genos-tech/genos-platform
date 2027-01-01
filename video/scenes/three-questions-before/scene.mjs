@@ -14,11 +14,19 @@ export default {
     prepare: (ctx) => shopFolder(ctx.set.project),
 
     async perform(ctx, claude) {
-        const plain = { ...claude.size, clock: ctx.clock, model: "sonnet", plain: true };
+        const plain = {
+            ...claude.size,
+            clock: ctx.clock,
+            model: "sonnet",
+            plain: true,
+        };
         const windows = {
             launch: claude,
             bug: await signedInClaude(ctx.set, { ...plain, inside: FOLDERS.bug }),
-            suppliers: await signedInClaude(ctx.set, { ...plain, inside: FOLDERS.suppliers }),
+            suppliers: await signedInClaude(ctx.set, {
+                ...plain,
+                inside: FOLDERS.suppliers,
+            }),
         };
         ctx.windows = windows;
         await Promise.all(
