@@ -73,6 +73,8 @@ services:
             REPORT_AI_DASHBOARDS: "true"
             GENOS_SKILLS: "true"
             GENOS_SKILLS_PUBLIC: "true"
+            # A new account gets Core free for its first month.
+            FIRST_MONTH_CORE_TRIAL: "true"
             AGENT_CALL_LOG: "true"
             AGENT_TRACK_RECORD: "true"
             HTML_NOTES: "true"

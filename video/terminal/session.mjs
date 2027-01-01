@@ -79,6 +79,11 @@ export class Session {
         }
     }
 
+    /** Pastes as a terminal does, in one piece: line ends stay inside the input. */
+    paste(text) {
+        this.pty.write(`\x1b[200~${text.replaceAll("\n", "\r")}\x1b[201~`);
+    }
+
     press(key) {
         this.pty.write(KEYS[key] ?? key);
     }

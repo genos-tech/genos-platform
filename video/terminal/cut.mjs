@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { footageSeconds } from "../lib/compose.mjs";
 import { ease } from "../lib/ease.mjs";
 import { ROOT, serve } from "../lib/stack.mjs";
 import { FLOOR, lineEdges, lineY } from "./look.mjs";
@@ -59,13 +60,17 @@ export const inView = (lines, place) =>
         return opacity > 0 && y > -10 && y < FLOOR + 10 && bottom > above && top > below;
     });
 
-export async function cut(scene, dir, seconds) {
+export async function cut(scene, dir, length) {
+    const fps = scene.fps ?? FPS;
     const take = JSON.parse(fs.readFileSync(path.join(dir, "session.json"), "utf8"));
     // `windows`: further terminals by name, each `{ tape, cuts, place }` on its own clock.
     const { cuts, terminal, app, phone, front = "app", windows = {} } = scene.edit(take);
     checkOrder(cuts);
     for (const w of Object.values(windows)) checkOrder(w.cuts);
     const tapes = Object.fromEntries(Object.entries(windows).map(([name, w]) => [name, w.tape]));
+    // After `edit`: a film that takes its times from the take knows its length only now.
+    const points = take.app.points;
+    const seconds = length ?? footageSeconds({ length: scene.length, ...scene.film(points) });
     const raw = path.join(dir, "raw");
     fs.rmSync(raw, { recursive: true, force: true });
     fs.mkdirSync(raw, { recursive: true });
@@ -83,16 +88,16 @@ export async function cut(scene, dir, seconds) {
         const size = await page.evaluate((a) => window.load(...a), [take.terminal, take.app.size, front, take.phone?.size, tapes]); // prettier-ignore
         const shots = `/${path.relative(ROOT, path.join(dir, "app"))}`;
         let last, name;
-        for (let i = 0; i < Math.round(seconds * FPS); i++) {
-            const t = i / FPS;
+        for (let i = 0; i < Math.round(seconds * fps); i++) {
+            const t = i / fps;
             const at = sessionTime(cuts, t);
             // A picture taken after `app.resize` brings its own size.
-            const [, shot, size] = take.app.shots.findLast(([s]) => s <= at) ?? [];
+            const [, shot, itsSize] = take.app.shots.findLast(([s]) => s <= at) ?? [];
             const onPhone = phone && take.phone.shots.findLast(([s]) => s <= at)?.[1];
             const state = {
                 at,
                 shot: shot && `${shots}/${shot}`,
-                size: size ?? [take.app.size.width, take.app.size.height],
+                size: itsSize ?? [take.app.size.width, take.app.size.height],
                 terminal: keys(terminal, t),
                 app: keys(app, t),
                 ...(onPhone && {
@@ -133,10 +138,9 @@ export async function cut(scene, dir, seconds) {
             }
             files.push(name);
         }
-        const points = { ...take.app.points, size };
         fs.writeFileSync(
             path.join(dir, "take.json"),
-            JSON.stringify({ points, frames: [{ at: 0, fade: 0, files }] })
+            JSON.stringify({ points: { ...points, size }, frames: [{ at: 0, fade: 0, files }] })
         );
     } finally {
         await browser.close();
