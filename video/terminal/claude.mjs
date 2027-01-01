@@ -1,6 +1,9 @@
 // Real Claude Code sessions against the local demo stack, never production.
 //
-// Two kinds:
+// Three kinds:
+// - a new person (`newPersonClaude`): an empty home, so that the plugin, the sign-in and the rules
+//   go where a first-time user's would. The AI account is the film maker's, as a short-lived token
+//   in the environment of that one process.
 // - clean: a new home folder with no Claude account, for what needs no AI (installing the plugin,
 //   signing in to Genos). The key below is a placeholder: no AI call can succeed from there.
 // - signed in: the `claude` of this machine with the account of the person who films. The person's
@@ -37,7 +40,7 @@ export function localPlugin(dir, api) {
 }
 
 /** Folders of one take. Outside any repository, so that no CLAUDE.md of a parent is read. */
-export function set(api, folder = "website") {
+export function set(api, folder = "website", { fresh = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "genos-film-"));
     const s = {
         root,
@@ -63,10 +66,12 @@ export function set(api, folder = "website") {
         })
     );
     fs.mkdirSync(path.join(s.home, ".claude"));
-    fs.writeFileSync(
-        path.join(s.home, ".claude", "settings.json"),
-        JSON.stringify({ permissions: { defaultMode: "default" } })
-    );
+    // `fresh`: no settings at all, so that the permission mode is Claude Code's own default.
+    if (!fresh)
+        fs.writeFileSync(
+            path.join(s.home, ".claude", "settings.json"),
+            JSON.stringify({ permissions: { defaultMode: "default" } })
+        );
     return s;
 }
 
@@ -82,9 +87,7 @@ const common = {
 
 /** Claude Code in the clean home. `BROWSER` writes the sign-in address to `urlFile`. */
 export function cleanClaude(s, { cols, rows, clock }) {
-    s.urlFile = path.join(s.root, "opened-url");
-    const browser = path.join(s.root, "browser.sh");
-    fs.writeFileSync(browser, `#!/bin/sh\nprintf '%s' "$1" > '${s.urlFile}'\n`, { mode: 0o755 });
+    const browser = fakeBrowser(s);
     return new Session(claudeBin(), [], {
         cwd: s.project,
         cols,
@@ -96,6 +99,50 @@ export function cleanClaude(s, { cols, rows, clock }) {
             BROWSER: browser,
             ANTHROPIC_API_KEY: PLACEHOLDER,
             CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        },
+    });
+}
+
+/** A script that stands for the browser: it writes the sign-in address to `s.urlFile`. */
+function fakeBrowser(s) {
+    s.urlFile = path.join(s.root, "opened-url");
+    const browser = path.join(s.root, "browser.sh");
+    fs.writeFileSync(browser, `#!/bin/sh\nprintf '%s' "$1" > '${s.urlFile}'\n`, { mode: 0o755 });
+    return browser;
+}
+
+/**
+ * The film maker's sign-in, for a Claude Code in an empty home: the access token only. It is never
+ * written or printed, and that process cannot renew it, so the sign-in of this machine is not
+ * touched. A take needs it to last the whole take.
+ */
+function accountToken(minutes = 60) {
+    const file = path.join(os.homedir(), ".claude", ".credentials.json");
+    const { accessToken, expiresAt } = JSON.parse(fs.readFileSync(file, "utf8")).claudeAiOauth;
+    if (expiresAt - Date.now() < minutes * 60_000)
+        throw new Error("The Claude Code sign-in expires soon: run `claude` once, then film");
+    return accessToken;
+}
+
+/** Claude Code of somebody who has never used it with Genos: everything it keeps is in `s.home`. */
+export function newPersonClaude(s, { cols, rows, clock, model = "sonnet" }) {
+    return new Session(claudeBin(), ["--model", model], {
+        cwd: s.project,
+        cols,
+        rows,
+        clock,
+        env: {
+            ...common,
+            HOME: s.home,
+            BROWSER: fakeBrowser(s),
+            CLAUDE_CODE_OAUTH_TOKEN: accountToken(),
+            ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+            // A later session knows an earlier one from Genos only, not from Claude's own memory.
+            CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+            // The plugin's own switch: its hooks print "before you finish, leave a comment" after
+            // any session that wrote to Genos. The films leave that line off this way.
+            GENOS_HOOKS: "off",
         },
     });
 }
@@ -243,9 +290,9 @@ async function finished(claude, seconds) {
  * Counts the AI calls of the take from Claude Code's own transcript, keeps a copy with the take,
  * and removes the session from this machine's Claude Code history.
  */
-export function collectTranscript(s, dir) {
+export function collectTranscript(s, dir, home = os.homedir()) {
     const name = s.project.replace(/[^a-zA-Z0-9]/g, "-");
-    const folder = path.join(os.homedir(), ".claude", "projects", name);
+    const folder = path.join(home, ".claude", "projects", name);
     if (!fs.existsSync(folder)) return { calls: 0 };
     const usage = new Map();
     const texts = [];
@@ -260,7 +307,9 @@ export function collectTranscript(s, dir) {
         }
     }
     fs.writeFileSync(path.join(dir, "transcript.jsonl"), texts.join(""));
-    execFileSync(claudeBin(), ["purge", "-y", s.project], { stdio: "ignore" });
+    // A home of the take is removed with the take.
+    if (home === os.homedir())
+        execFileSync(claudeBin(), ["purge", "-y", s.project], { stdio: "ignore" });
     const sum = (key) => [...usage.values()].reduce((n, u) => n + (u[key] ?? 0), 0);
     return {
         calls: usage.size,

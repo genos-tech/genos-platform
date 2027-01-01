@@ -82,7 +82,10 @@ footage(dir, fps, footageSeconds(spec), path.join(film, "assets/ui.mp4"));
 const full = path.join(out, `${name}-1080p${fps}.mp4`);
 render(film, fps, full, path.join(cfg.work, "home"));
 const web = path.join(out, `${name}-web.mp4`);
-const size = webExport(full, web, scene.length, dir);
+const size = webExport(full, web, spec.length, dir);
 poster(full, scene.posterAt ?? 0, path.join(out, `${name}-poster.png`));
-contactSheet(full, scene.length, path.join(out, `${name}-contact-sheet.png`));
+contactSheet(full, spec.length, path.join(out, `${name}-contact-sheet.png`), {
+    // A long film: a still a second, or the picture gets too tall to look at.
+    perSecond: spec.length > 30 ? 1 : 2,
+});
 console.log(`\nDone: ${out}\nWeb copy: ${(size / 1000).toFixed(0)} kB`);
