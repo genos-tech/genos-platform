@@ -113,8 +113,12 @@ export async function signUp({ cfg, page }, who) {
     await page.getByRole("button", { name: "Create Account" }).click();
     await page.getByText("Check your inbox").waitFor({ timeout: 30_000 });
     await page.goto(await verifyLink(cfg, page));
-    await signInForm(page, who);
-    await page.getByText("In Claude Code, in a terminal", { exact: true }).waitFor({ timeout: 90_000 }); // prettier-ignore
+    // The link takes the browser that signed up straight in (MIP-4355); else it asks to sign in.
+    const inside = page.getByText("In Claude Code, in a terminal", { exact: true });
+    const form = page.getByPlaceholder("Enter your password");
+    await inside.or(form).first().waitFor({ timeout: 90_000 });
+    if (await form.isVisible()) await signInForm(page, who);
+    await inside.waitFor({ timeout: 90_000 });
 }
 
 /** The address in the verification email, which the local api prints instead of sending. */

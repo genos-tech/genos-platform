@@ -33,11 +33,45 @@ const leave = async (claude) => {
     claude.close = () => {};
 };
 
+/**
+ * The Decisions list in the app. Claude either writes a new note, and the old row then says what
+ * replaced it, or it updates the old note, and the row is opened to show the old date inside.
+ * Leaves the box to circle in `app.points.replaced`.
+ */
+export async function decisions(ctx, mark) {
+    const { app, page } = ctx;
+    const box = (x, y, width, height) => (app.points.replaced = [x - 8, y - 4, width + 16, height + 8]); // prettier-ignore
+    await openWorkspace(ctx, "/workspace/notes/decisions");
+    await page.mouse.move(5, 690);
+    const row = page.getByText(/launch billing on/i).last();
+    await row.waitFor();
+    mark("list");
+    await app.shot();
+    const label = page.getByText("Replaced by", { exact: true }).first();
+    if (await label.isVisible()) {
+        const words = await label.boundingBox();
+        const link = await label.locator("xpath=following-sibling::*[1]").boundingBox();
+        box(words.x, link.y, link.x + link.width - words.x, link.height);
+    } else {
+        await app.point("row", row);
+        await row.click();
+        const old = page.locator("li", { hasText: /2027-01-15|January 15/ }).last();
+        await old.waitFor();
+        await page.waitForTimeout(3000);
+        await page.mouse.move(5, 690);
+        const { x, y, width, height } = await old.boundingBox();
+        box(x, y, width, height);
+    }
+    mark("opened");
+    await app.shot();
+}
+
 export default {
     length: 66,
     fps: 30,
     posterAt: 2.5,
     ownHome: true,
+    hooks: true, // the plugin as a person has it, its reminder lines too
     // A workspace of its own: the demo's has a launch decision that would mix into the answer.
     account: {
         name: "Sam Rivera",
@@ -94,22 +128,13 @@ for n in PersonalNoteMaster.objects.filter(title__istartswith="Decision").order_
         await say(second, "again", ASK);
         console.log(`--- again ---\n${second.screen()}`);
 
-        // The Decisions list.
-        await openWorkspace(ctx, "/workspace/notes/decisions");
-        await page.mouse.move(5, 690);
-        second.mark("list");
-        await app.shot();
-        const row = page.getByText(/launch billing on/i).last();
-        await app.point("row", row);
-        await row.click();
-        await page.waitForTimeout(6000);
-        await page.mouse.move(5, 690);
-        second.mark("opened");
-        await app.shot();
-        ctx.data = { records: printed, earlier: ctx.earlier };
+        // At once, so that a step of the app below that fails loses nothing of the session.
         join(claude, second);
+        ctx.data = { records: printed, earlier: ctx.earlier };
         const all = `${ctx.earlier}\n${first}\n${claude.history()}`;
         ctx.data.sessions = all;
+
+        await decisions(ctx, (name) => claude.mark(name));
         if (REMINDERS.test(all))
             throw new Error("A Genos reminder is on screen: film another take");
     },
