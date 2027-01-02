@@ -5,7 +5,7 @@ import { chromium } from "playwright-core";
 import { footageSeconds } from "../lib/compose.mjs";
 import { ease } from "../lib/ease.mjs";
 import { ROOT, serve } from "../lib/stack.mjs";
-import { FLOOR, lineY } from "./look.mjs";
+import { FLOOR, lineEdges, lineY } from "./look.mjs";
 
 export const FPS = 60;
 /** What Claude Code says about the account of the person who films: never in a film. */
@@ -51,18 +51,23 @@ export function onStage([px, py], [x, y, scale], { width, height }) {
     return [x + (px - width / 2) * scale, y + (py - height / 2) * scale];
 }
 
-/** The lines of the terminal that the picture shows when it stands at `place`. */
+/** The lines of the terminal that the picture shows, also in part, when it stands at `place`. */
 export const inView = (lines, place) =>
     lines.filter((_, row) => {
         const y = lineY(lines.length, row, place);
-        return place[3] > 0 && y > -10 && y < FLOOR + 10;
+        const [, , , opacity, above = 0, below = 0] = place;
+        const { top, bottom } = lineEdges(lines.length, row);
+        return opacity > 0 && y > -10 && y < FLOOR + 10 && bottom > above && top > below;
     });
 
 export async function cut(scene, dir, length) {
     const fps = scene.fps ?? FPS;
     const take = JSON.parse(fs.readFileSync(path.join(dir, "session.json"), "utf8"));
-    const { cuts, terminal, app, phone, front = "app" } = scene.edit(take);
+    // `windows`: further terminals by name, each `{ tape, cuts, place }` on its own clock.
+    const { cuts, terminal, app, phone, front = "app", windows = {} } = scene.edit(take);
     checkOrder(cuts);
+    for (const w of Object.values(windows)) checkOrder(w.cuts);
+    const tapes = Object.fromEntries(Object.entries(windows).map(([name, w]) => [name, w.tape]));
     // After `edit`: a film that takes its times from the take knows its length only now.
     const points = take.app.points;
     const seconds = length ?? footageSeconds({ length: scene.length, ...scene.film(points) });
@@ -80,23 +85,31 @@ export async function cut(scene, dir, length) {
             deviceScaleFactor: 3,
         });
         await page.goto(`http://localhost:${port}/terminal/stage.html`);
-        const size = await page.evaluate((a) => window.load(...a), [take.terminal, take.app.size, front, take.phone?.size]); // prettier-ignore
+        const size = await page.evaluate((a) => window.load(...a), [take.terminal, take.app.size, front, take.phone?.size, tapes]); // prettier-ignore
         const shots = `/${path.relative(ROOT, path.join(dir, "app"))}`;
         let last, name;
         for (let i = 0; i < Math.round(seconds * fps); i++) {
             const t = i / fps;
             const at = sessionTime(cuts, t);
-            const shot = take.app.shots.findLast(([s]) => s <= at)?.[1];
+            // A picture taken after `app.resize` brings its own size.
+            const [, shot, itsSize] = take.app.shots.findLast(([s]) => s <= at) ?? [];
             const onPhone = phone && take.phone.shots.findLast(([s]) => s <= at)?.[1];
             const state = {
                 at,
                 shot: shot && `${shots}/${shot}`,
+                size: itsSize ?? [take.app.size.width, take.app.size.height],
                 terminal: keys(terminal, t),
                 app: keys(app, t),
                 ...(onPhone && {
                     phone: keys(phone, t),
                     phoneShot: `${shots}/${onPhone}`,
                 }),
+                windows: Object.fromEntries(
+                    Object.entries(windows).map(([name, w]) => [
+                        name,
+                        { at: sessionTime(w.cuts, t), place: keys(w.place, t) },
+                    ])
+                ),
             };
             const printed = take.terminal.events.findLastIndex(([s]) => s <= at);
             const key = JSON.stringify([
@@ -106,11 +119,19 @@ export async function cut(scene, dir, length) {
                 state.app,
                 state.phone,
                 state.phoneShot,
+                // A window out of sight may go on without a new picture.
+                Object.entries(state.windows).map(([name, { at, place }]) =>
+                    place[3] > 0 ? [tapes[name].events.findLastIndex(([s]) => s <= at), place] : 0
+                ),
             ]);
             if (key !== last) {
                 name = `${String(i).padStart(5, "0")}.jpg`;
-                const text = await page.evaluate((s) => window.draw(s), state); // its lines
-                if (inView(text, state.terminal).some((line) => PRIVATE.test(line)))
+                const { text, theirs } = await page.evaluate((s) => window.draw(s), state); // lines
+                const seen = [
+                    ...inView(text, state.terminal),
+                    ...Object.entries(theirs).flatMap(([name, lines]) => inView(lines, state.windows[name].place)), // prettier-ignore
+                ];
+                if (seen.some((line) => PRIVATE.test(line)))
                     throw new Error(`At ${t.toFixed(2)} s the terminal shows the account's usage`);
                 await page.screenshot({ path: path.join(raw, name), type: "jpeg", quality: 95 });
                 last = key;

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { LOOP, ORDER, above, film } from "../hero/film.mjs";
 import { html } from "./compose.mjs";
 import { mix } from "./sound.mjs";
+import { twins } from "../scenes/three-questions/scene.mjs";
 
 test("the hero is 70 s, every part starts on the beat and the end card is on the last", () => {
     for (const order of [ORDER, [...ORDER].reverse()]) {
@@ -41,4 +42,13 @@ test("every press has its click in the sound", () => {
     assert.match(filter, /adelay=4500:all=1\[c1\]/);
     assert.equal(filter.match(/channel_layouts=stereo/g).length, 3);
     assert.match(filter, /\[m\]\[c0\]\[c1\]amix=inputs=3/);
+});
+
+test("a take stops when two rows of the list read as the same work", () => {
+    const one = 'Sign-up form refuses short names such as "Bo"';
+    const film = [one, "Compare three box suppliers", "Spring launch: twelve new pots", "Make the twelve new pots", "Photograph the twelve pots", "Price the pots and prepare the shop listings"]; // prettier-ignore
+    assert.equal(twins(film), null);
+    // Both were filed in real takes.
+    for (const two of ["Sign-up form refuses short names like Bo", 'Sign-up form refuses the name "Bo"'])
+        assert.deepEqual(twins([...film, two]), [one, two]); // prettier-ignore
 });

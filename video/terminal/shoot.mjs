@@ -204,10 +204,22 @@ export async function shoot(scene, dir) {
                 marks: claude.marks,
                 lines: claude.history().split("\n"),
                 app: { size, shots: app.shots, points: app.points },
+                // Further Claude Code windows of the take (`ctx.windows`), each with its own marks.
+                windows: Object.fromEntries(
+                    Object.entries(ctx.windows ?? {}).map(([name, w]) => [
+                        name,
+                        { ...w.size, events: w.events, marks: w.marks, lines: w.history().split("\n") },
+                    ])
+                ),
                 phone: app.phoneShots && { size: app.phoneSize, shots: app.phoneShots },
                 data: ctx.data,
             })
         );
+    /** What the windows say, to read after a take. */
+    const texts = () =>
+        ctx.windows
+            ? Object.entries(ctx.windows).map(([name, w]) => `=== ${name}\n${w.history()}`).join("\n") // prettier-ignore
+            : claude.history();
     try {
         ctx.page = await app.open(cfg, size, { demo: !fresh });
         let user = await ctx.page.evaluate(() => localStorage.getItem("userId"));
@@ -251,17 +263,18 @@ export async function shoot(scene, dir) {
         await sleep(500);
         await app.stop();
         save();
-        fs.writeFileSync(path.join(dir, "session.txt"), claude.history());
+        fs.writeFileSync(path.join(dir, "session.txt"), texts());
     } catch (error) {
         await app.stop();
         await ctx.page?.screenshot({ path: path.join(dir, "failed.png") }).catch(() => {});
         if (claude) save();
         if (claude) console.error(claude.screen());
-        if (claude) fs.writeFileSync(path.join(dir, "session.txt"), claude.history());
+        if (claude) fs.writeFileSync(path.join(dir, "session.txt"), texts());
         console.error(`Session failed. The app: ${path.join(dir, "failed.png")}`);
         throw error;
     } finally {
         claude?.close();
+        for (const w of Object.values(ctx.windows ?? {})) if (w !== claude) w.close();
         await app.close();
         if (claude && !scene.clean) {
             await sleep(2000);

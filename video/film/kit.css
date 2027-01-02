@@ -111,6 +111,11 @@ body {
 .w {
     display: inline-block;
 }
+/* A scene's own drawing (compose.mjs `panels`); the scene places it. */
+.panel {
+    position: absolute;
+    z-index: 3;
+}
 #end {
     position: absolute;
     inset: 0;

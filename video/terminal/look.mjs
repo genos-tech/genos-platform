@@ -23,6 +23,21 @@ function terminalAt(x, scale, rows, to = rows - 2) {
     const below = FOOT + (rows - 1 - to) * LINE - LINE / 2;
     return [x, FLOOR - (height / 2 - below) * scale, scale, 1];
 }
+/**
+ * A small window that shows only the terminal's lines `from` to `to`, its middle at `[x, y]`: the
+ * picture is cut above and below them (the last two numbers, in the window's own px).
+ */
+export function strip(rows, [from, to], [x, y], scale, air = 9) {
+    const height = HEAD + rows * LINE + FOOT;
+    const middle = HEAD + ((from + to + 1) / 2) * LINE - height / 2;
+    const above = HEAD + from * LINE - air;
+    return [x, y - middle * scale, scale, 1, above, height - (HEAD + (to + 1) * LINE + air)];
+}
+/** How far a line's lower edge is from the window's top, and its upper edge from the bottom. */
+export const lineEdges = (rows, line) => ({
+    bottom: HEAD + (line + 1) * LINE,
+    top: FOOT + (rows - line) * LINE,
+});
 /** The middle of a terminal line (from 0) in film set px, when the terminal stands at `place`. */
 export const lineY = (rows, line, [, y, scale]) =>
     y + (HEAD + (line + 0.5) * LINE - (HEAD + rows * LINE + FOOT) / 2) * scale;

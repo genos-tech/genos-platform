@@ -4,8 +4,10 @@ import path from "node:path";
 
 const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** "One date *slips.*" -> one span per word; *accent* and !alert! words are coloured. */
+/** "One date *slips.*" -> one span per word; *accent* and !alert! words are coloured, and a line
+ * break stays one. */
 export function words(text) {
+    if (text.includes("\n")) return text.split("\n").map(words).join("<br>");
     return text
         .split(" ")
         .map((word) => {
@@ -54,6 +56,13 @@ export function html(spec) {
             return `<div id="cap${i}" class="cap clip"${top} data-start="${c.at}" data-duration="${round(end - c.at)}" data-track-index="1">${text}</div>`;
         })
         .join("\n");
+    // `panels`: a scene's own drawing over the footage, for what is not a screen of a product.
+    const panels = (spec.panels || [])
+        .map(
+            (p, i) =>
+                `<div id="panel${i}" class="panel clip" data-start="${p.in}" data-duration="${round(p.out + 0.3 - p.in)}" data-track-index="3">${p.html}</div>`,
+        )
+        .join("\n");
     const marks = (spec.marks || [])
         .map(
             (m, i) =>
@@ -96,6 +105,7 @@ ${css}${spec.css ?? ""}</style>
 ${marks}${rings}${badgesIn(true)}<div id="ripple"></div>
 <svg id="cursor" viewBox="0 0 24 24"><path d="M3 2l17 9.6-7.6 1.9L8.6 21z" fill="#14101f" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/></svg>
 </div></div></div>
+${panels}
 ${badgesIn(false)}
 ${captions}
 ${endCard}

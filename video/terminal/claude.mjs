@@ -191,10 +191,14 @@ export function writeRules(s, { addons = [], about = [] } = {}) {
     fs.writeFileSync(path.join(s.project, "CLAUDE.md"), rules);
 }
 
-/** Claude Code signed in as the person who films; Genos signed in as the demo visitor. */
+/**
+ * Claude Code signed in as the person who films; Genos signed in as the demo visitor. `plain`:
+ * Claude Code without Genos, as before the plugin was installed. `inside`: opened in this folder of
+ * the project.
+ */
 export async function signedInClaude(
     s,
-    { token, cols, rows, clock, model = "opus", mode = "auto", args = [], env = {} }
+    { token, cols, rows, clock, model = "opus", mode = "auto", plain = false, inside = "", args = [], env = {} }
 ) {
     const file = path.join(s.plugin, "plugins/genos/.mcp.json");
     const config = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -208,15 +212,14 @@ export async function signedInClaude(
         [
             "--setting-sources", "project",
             "--settings", JSON.stringify({ claudeMdExcludes: ownMemory() }),
-            "--plugin-dir", path.join(s.plugin, "plugins/genos"),
+            ...(plain ? [] : ["--plugin-dir", path.join(s.plugin, "plugins/genos"), "--allowedTools", "mcp__plugin_genos_genos"]),
             "--model", model,
-            "--allowedTools", "mcp__plugin_genos_genos",
             "--permission-mode", mode,
             "--prompt-suggestions", "false",
             ...args,
         ], // prettier-ignore
         {
-            cwd: s.project,
+            cwd: path.join(s.project, inside),
             cols,
             rows,
             clock,
@@ -233,8 +236,8 @@ export async function signedInClaude(
     );
     // The end of its bottom line differs: "for agents", or how many run on this machine.
     const ready = /\(shift\+tab to cycle\)|for agents|\? for shortcuts/;
-    await session.waitFor((text) => /trust this folder/.test(text) || ready.test(text), 30);
-    if (/trust this folder/.test(session.screen())) {
+    await session.waitFor((text) => /trust this (folder|repository)/i.test(text) || ready.test(text), 30);
+    if (/trust this (folder|repository)/i.test(session.screen())) {
         await session.quiet(600);
         session.press("down");
         await session.waitFor(/❯ Yes, I trust/, 10);
@@ -248,9 +251,15 @@ export async function signedInClaude(
 /**
  * Types a request and waits for the whole answer. Marks `<name>` (typing), `<name>Sent`,
  * `<name>Done`, and for each question that Claude asks on the way `<name>Asks1`, `<name>Picks1`...
- * A question is answered with its first choice, the one Claude recommends.
+ * A question is answered with its first choice, the one Claude recommends; with `inTerminal: false`
+ * a take with a question there stops.
  */
-export async function ask(claude, name, text, { ms = 45, seconds = 420, read = 1500 } = {}) {
+export async function ask(
+    claude,
+    name,
+    text,
+    { ms = 45, seconds = 420, read = 1500, inTerminal = true } = {}
+) {
     claude.mark(name);
     await claude.type(text, ms);
     await sleep(500);
@@ -262,6 +271,7 @@ export async function ask(claude, name, text, { ms = 45, seconds = 420, read = 1
         if (/Do you want to proceed/.test(claude.screen()))
             throw new Error("Claude asks permission");
         if (!/enter to select/i.test(claude.screen())) break;
+        if (!inTerminal) throw new Error(`Claude asks in the terminal: ${name}`);
         if (questions > 4) throw new Error("Too many questions");
         claude.mark(`${name}Asks${questions}`);
         await sleep(read);
@@ -291,25 +301,37 @@ async function finished(claude, seconds) {
  * and removes the session from this machine's Claude Code history.
  */
 export function collectTranscript(s, dir, home = os.homedir()) {
-    const name = s.project.replace(/[^a-zA-Z0-9]/g, "-");
-    const folder = path.join(home, ".claude", "projects", name);
-    if (!fs.existsSync(folder)) return { calls: 0 };
+    const all = path.join(home, ".claude", "projects");
+    // The project's own folder, and one for each folder in it, at any depth, that a window was opened in.
+    const inside = fs.readdirSync(s.project, { withFileTypes: true, recursive: true });
+    const places = [
+        s.project,
+        ...inside
+            .filter((d) => d.isDirectory() && !`${d.parentPath}/${d.name}/`.includes("/.git/"))
+            .map((d) => path.join(d.parentPath, d.name)),
+    ];
+    const found = places.filter((p) => fs.existsSync(path.join(all, p.replace(/[^a-zA-Z0-9]/g, "-"))));
+    if (!found.length) return { calls: 0 };
     const usage = new Map();
     const texts = [];
-    for (const file of fs.readdirSync(folder, { recursive: true })) {
-        if (!file.endsWith(".jsonl")) continue;
-        const text = fs.readFileSync(path.join(folder, file), "utf8");
-        texts.push(text);
-        for (const line of text.split("\n").filter(Boolean)) {
-            const { type, message } = JSON.parse(line);
-            if (type === "assistant" && message.model !== "<synthetic>")
-                usage.set(message.id, { model: message.model, ...message.usage });
+    for (const place of found) {
+        const folder = path.join(all, place.replace(/[^a-zA-Z0-9]/g, "-"));
+        for (const file of fs.readdirSync(folder, { recursive: true })) {
+            if (!file.endsWith(".jsonl")) continue;
+            const text = fs.readFileSync(path.join(folder, file), "utf8");
+            texts.push(text);
+            for (const line of text.split("\n").filter(Boolean)) {
+                const { type, message } = JSON.parse(line);
+                if (type === "assistant" && message.model !== "<synthetic>")
+                    usage.set(message.id, { model: message.model, ...message.usage });
+            }
         }
     }
     fs.writeFileSync(path.join(dir, "transcript.jsonl"), texts.join(""));
     // A home of the take is removed with the take.
     if (home === os.homedir())
-        execFileSync(claudeBin(), ["purge", "-y", s.project], { stdio: "ignore" });
+        for (const place of found)
+            execFileSync(claudeBin(), ["purge", "-y", place], { stdio: "ignore" });
     const sum = (key) => [...usage.values()].reduce((n, u) => n + (u[key] ?? 0), 0);
     return {
         calls: usage.size,
