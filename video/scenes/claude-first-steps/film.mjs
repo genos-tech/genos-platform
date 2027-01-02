@@ -55,7 +55,8 @@ function setupBeats(take, yes, ask) {
         ];
     // The last answer is the yes; the two before it are the agents and the place for the rules.
     return [
-        still("setupDone", 4.5, 35, "Claude asks a few questions."),
+        // Smaller than the rest: the question and its whole list are read together.
+        still("setupDone", 4.5, 37, "Claude asks a few questions.", { view: ["term", 1.7, 37] }),
         answer(1, 2.5, "You answer in a few words."),
         still(`reply${typed - 2}Done`, 4.5, 38, "One is where the rules go."),
         answer(typed - 1, 2, undefined),
