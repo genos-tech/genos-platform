@@ -83,6 +83,20 @@ services:
             AGENT_TRACK_RECORD: "true"
             HTML_NOTES: "true"
             AGENT_QUESTIONS: "true"
+            # What a connected AI app is told and offered: the instructions, the tools and their
+            # text. With one of these off, a filmed Claude behaves unlike a person's.
+            MCP_CORE_RULES: "true"
+            MCP_RESULT_LINKS: "true"
+            MCP_RESULT_LIMITS: "true"
+            CHAT_DRAFTS_ENABLED: "true"
+            TASK_REPEATS_ENABLED: "true"
+            HTML_NOTE_UPLOAD: "true"
+            AGENT_CUSTOM_STATUS: "true"
+            AGENT_TODO_DAYS_AHEAD: "true"
+            # What its tool answers hold.
+            AGENT_CHANGE_READS: "true"
+            AGENT_HISTORY_RULES: "true"
+            TASK_TITLE_HINT_ENABLED: "true"
         volumes:
             - ${GENOS_API_DIR}:/app:ro
             - media:/media
