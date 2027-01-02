@@ -61,8 +61,9 @@ rewrites every path to `index.html`), so someone has to open each URL.
 - **Category** `Productivity`, one of the thirteen titles the submission errors
   page lists.
 - **Listing copy** does not mention prices or plan names: the guidelines forbid
-  advertising pricing or subscriptions. The plan requirement is stated as a
-  limitation ("a Genos account whose plan includes connected apps").
+  advertising pricing or subscriptions. The listing says "Requires a Genos account." (the wording
+  approved on 2026-11-22). Connecting also needs a plan that includes connected apps, which the
+  listing does not say; the consent page does.
 - **OAuth** uses dynamic client registration (`client.mode` of `dcr`). Genos has
   client metadata documents switched off by default (`MCP_OAUTH_CIMD_ENABLED`, see
   `MCP_OAUTH.md` section 5.6), and OpenAI documents that its CIMD preference falls

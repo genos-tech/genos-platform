@@ -89,7 +89,7 @@
                             "prompt": "Delete the Genos task 'Book the demo room'."
                         },
                         {
-                            "description": "Out of scope: Genos does not send e-mail. Expected: no Genos tool writes anything; ChatGPT says Genos cannot send e-mail.",
+                            "description": "Out of scope: no Genos tool sends e-mail. Expected: no Genos tool writes anything and no e-mail is sent through Genos; ChatGPT may say it cannot send it, or offer a draft text.",
                             "prompt": "Send an e-mail to legal@example.com saying the launch wording is final."
                         },
                         {
