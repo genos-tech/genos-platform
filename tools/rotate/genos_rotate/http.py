@@ -5,12 +5,37 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import os
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from .errors import RotateError
 from .secretstr import Secret, scrub
+
+# Where macOS and Linux keep their certificates, for a Python that came without its own
+# (python.org's on a Mac before "Install Certificates.command").
+SYSTEM_CA_FILES = [
+    "/etc/ssl/cert.pem",
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+]
+
+
+def tls_context() -> ssl.SSLContext:
+    """Python's own certificates, and the system's when it has none. Verification stays on."""
+    context = ssl.create_default_context()
+    # An operator who names certificates in the environment has chosen what to trust: add nothing.
+    chosen = os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR")
+    if not chosen and not context.cert_store_stats()["x509_ca"]:
+        for path in SYSTEM_CA_FILES:
+            try:
+                context.load_verify_locations(cafile=path)
+                break
+            except (OSError, ssl.SSLError):
+                continue
+    return context
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -25,7 +50,9 @@ class Http:
         # `bases` replaces a vendor's origin with a local fake (tests only; see cli.py).
         self.bases = bases or {}
         self.timeout = timeout
-        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._opener = urllib.request.build_opener(
+            _NoRedirect, urllib.request.HTTPSHandler(context=tls_context())
+        )
 
     def call(
         self,
@@ -64,7 +91,11 @@ class Http:
             with self._opener.open(request, timeout=self.timeout) as response:
                 return response.status, _parse(response.read())
         except urllib.error.HTTPError as exc:
-            return exc.code, _parse(exc.read())
+            try:
+                raw = exc.read()
+            except (OSError, http.client.HTTPException):  # the status came; the body was cut off
+                raw = b""
+            return exc.code, _parse(raw)
         except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
             host = urllib.parse.urlsplit(url).netloc
             raise RotateError(f"could not reach {host}: {_reason(exc)}") from None
@@ -77,6 +108,9 @@ def _reason(exc: BaseException) -> str:
     """
     inner = getattr(exc, "reason", None) or exc
     why = getattr(inner, "verify_message", None) or getattr(inner, "reason", None) or str(inner)
+    # "unable to get local issuer certificate" alone does not say which kind of fault it is.
+    if isinstance(inner, ssl.SSLCertVerificationError) and "CERTIFICATE_VERIFY_FAILED" not in str(why):
+        why = f"CERTIFICATE_VERIFY_FAILED, {why}"
     text = scrub(" ".join(str(why).split()))[:120]
     name = type(exc).__name__
     return f"{name}: {text}" if text and text != name else name

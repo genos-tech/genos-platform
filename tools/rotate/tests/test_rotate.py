@@ -1,12 +1,18 @@
 import datetime as dt
+import http.client as http_client
 import json
 import os
 import re
+import ssl
 import subprocess
+import threading
 import unittest
+import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
-from genos_rotate import cli, inventory, keys, railway, secretstr
+from genos_rotate import cli, http, inventory, keys, railway, secretstr
 from genos_rotate.proc import run
 from genos_rotate.secretstr import Secret, scrub
 
@@ -138,7 +144,8 @@ class DryRunTests(RotateTest):
                 self.assertEqual(code, 0, f"{entry['name']}: {self.text}")
                 self.assertIn("Nothing was written", self.text)
                 self.assertEqual(before, {k: v for k, v in self.state().items() if k != "argv"})
-        self.assertEqual(self.vendors.calls, [])
+        # With an environment, the health addresses are read; no vendor is called.
+        self.assertEqual([c for c in self.vendors.calls if c != ("GET", "api.genosai.dev/health")], [])
         self.assertFalse((self.root / "st").exists())
         self.assert_no_leak()
 
@@ -204,6 +211,181 @@ class ProductionGuardTests(RotateTest):
         self.assertEqual(code, 1)
         self.assertIn("--escrow-command", self.text)
         self.assertEqual(self.state()["writes"], [])
+
+
+class TlsServer:
+    """An HTTPS server on this machine whose certificate no system trusts."""
+
+    def __init__(self, folder: Path) -> None:
+        self.cert, key = folder / "cert.pem", folder / "key.pem"
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+             "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+             "-keyout", str(key), "-out", str(self.cert)],
+            capture_output=True, check=True,
+        )  # fmt: skip
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        class Server(ThreadingHTTPServer):
+            def handle_error(self, request, client_address):
+                pass  # the refused handshakes are the point
+
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(self.cert, key)
+        self.server = Server(("127.0.0.1", 0), Handler)
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"https://127.0.0.1:{self.server.server_port}/health"
+
+
+class CertificateTests(RotateTest):
+    def setUp(self):
+        super().setUp()
+        self.tls = TlsServer(self.root)
+        self.addCleanup(self.tls.server.server_close)
+        self.addCleanup(self.tls.server.shutdown)
+        config = json.loads(self.config.read_text())
+        config["health"] = {"backend-django": self.tls.url}
+        self.config.write_text(json.dumps(config))
+
+    def python_without_certificates(self, system_files: list[str]):
+        """What python.org's Python on a Mac is before "Install Certificates"."""
+        os.environ.pop("SSL_CERT_FILE", None)
+        os.environ.pop("SSL_CERT_DIR", None)
+        empty = lambda *args, **kwargs: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # noqa: E731
+        for patcher in (
+            mock.patch.object(ssl, "create_default_context", empty),
+            mock.patch.object(http, "SYSTEM_CA_FILES", system_files),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def assert_nothing_was_changed(self):
+        state = self.state()
+        self.assertEqual((state["writes"], state["deploy_log"], state["gh"]), ([], [], []))
+        self.assertEqual(self.vendors.calls, [])
+
+    def test_a_server_this_machine_cannot_verify_stops_the_run_before_any_change(self):
+        for name in ("OPS_HEALTH_TOKEN", "GEMINI_SA_BASE64"):  # the second makes a vendor key first
+            self.output.clear()
+            self.assertEqual(self.rotate("run", name, "--apply"), 1, self.text)
+            self.assertIn("this machine cannot check the health of backend-django", self.text)
+            self.assertEqual(self.text.count("CERTIFICATE_VERIFY_FAILED"), 1)
+            self.assertIn("nothing was changed", self.text)
+            self.assertIn("Install Certificates.command", self.text)
+            self.assertNotIn("unhealthy", self.text)
+            self.assertNotIn("Rolling this round back", self.text)
+            self.assert_nothing_was_changed()
+
+    def test_the_dry_run_says_it_too(self):
+        self.assertEqual(self.rotate("run", "OPS_HEALTH_TOKEN"), 0, self.text)
+        self.assertIn("REFUSED with --apply: this machine cannot check", self.text)
+
+    def test_the_systems_certificates_are_used_when_python_has_none(self):
+        self.python_without_certificates([str(self.root / "missing.pem"), str(self.tls.cert)])
+        self.assertEqual(self.rotate("run", "OPS_HEALTH_TOKEN", "--apply"), 0, self.text)
+        self.assertIn("healthy backend-django", self.text)
+
+    def test_with_no_certificates_anywhere_nothing_is_changed(self):
+        self.python_without_certificates([])
+        self.assertEqual(self.rotate("run", "OPS_HEALTH_TOKEN", "--apply"), 1)
+        self.assertIn("CERTIFICATE_VERIFY_FAILED", self.text)
+        self.assert_nothing_was_changed()
+
+    def test_the_certificate_is_always_verified(self):
+        self.python_without_certificates([str(self.tls.cert)])
+        context = http.tls_context()
+        self.assertEqual((context.verify_mode, context.check_hostname), (ssl.CERT_REQUIRED, True))
+        self.assertEqual(context.cert_store_stats()["x509_ca"], 1)
+
+    def test_certificates_named_in_the_environment_are_left_alone(self):
+        self.python_without_certificates([str(self.tls.cert)])
+        os.environ["SSL_CERT_DIR"] = str(self.root)
+        self.assertEqual(http.tls_context().cert_store_stats()["x509_ca"], 0)
+
+
+class HealthWordingTests(RotateTest):
+    """"I could not check" and "the server is unhealthy" are two answers."""
+
+    def old_token_is_back(self):
+        self.assertEqual(self.vars(API)["OPS_HEALTH_TOKEN"], OLD["OPS_HEALTH_TOKEN"])
+        self.assert_no_leak()
+
+    def test_an_unhealthy_answer_after_the_change_is_called_unhealthy(self):
+        self.vendors.health_first = [200, 503, 503]
+        self.assertEqual(self.rotate("run", "OPS_HEALTH_TOKEN", "--apply"), 1)
+        self.assertIn("backend-django is unhealthy: HTTP 503", self.text)
+        self.assertNotIn("could not check", self.text)
+        self.assertIn("OPS_HEALTH_TOKEN: failed_rolled_back", self.text)
+        self.old_token_is_back()
+
+    def test_no_answer_after_the_change_is_not_called_unhealthy(self):
+        self.vendors.health_first, self.vendors.health = [200], None
+        self.assertEqual(self.rotate("run", "OPS_HEALTH_TOKEN", "--apply"), 1)
+        self.assertIn("could not check the health of backend-django", self.text)
+        self.assertIn("Rolled back, but NOT CHECKED", self.text)
+        self.assertIn("api.genosai.dev/health to see that the server answers", self.text)
+        self.assertIn("OPS_HEALTH_TOKEN: failed_rollback_unchecked", self.text)
+        self.assertIn("Revoke NOTHING until you have seen it answer", self.text)
+        self.assertNotIn("unhealthy", self.text)
+        self.assertNotIn("ROLLBACK NOT COMPLETE", self.text)
+        self.old_token_is_back()
+
+    def test_an_unhealthy_service_is_not_hidden_by_one_that_cannot_be_asked(self):
+        config = json.loads(self.config.read_text())
+        config["health"]["backend-flask"] = "https://api.genosai.dev/health"
+        self.config.write_text(json.dumps(config))
+        # Before: both healthy. After the change: no answer from the first, 503 from the second.
+        self.vendors.health_first = [200, 200, None, None, 503, 503]
+        self.vendors.health = 200
+        self.assertEqual(self.rotate("run", "SOCKETS_INTERNAL_SECRET", "--apply"), 1)
+        self.assertIn("backend-flask is unhealthy: HTTP 503", self.text)
+
+    def test_a_cut_off_error_answer_is_still_unhealthy(self):
+        error = urllib.error.HTTPError("http://x", 503, "no", {}, None)
+        error.read = mock.Mock(side_effect=http_client.IncompleteRead(b""))
+        client = http.Http()
+        with mock.patch.object(client._opener, "open", side_effect=error):
+            self.assertEqual(client.call("GET", "http://127.0.0.1/health")[0], 503)
+
+    def test_an_old_key_that_is_ending_is_said_after_an_unchecked_undo(self):
+        new = "sk_" + "test_new" + "p" * 24
+        self.vendors.good.add(new)
+        self.vendors.health_first, self.vendors.health = [200], None
+        self.assertEqual(self.rotate("run", "STRIPE_SECRET_KEY", "--apply", secrets=[new]), 1)
+        self.assertIn("failed_rollback_unchecked", self.text)
+        self.assertIn("THE OLD VALUE ENDS", self.text)
+        self.output.clear()
+        self.rotate("due", environment="test")
+        self.assertIn("the OLD value ends at the vendor soon", self.text)
+
+    def test_an_undo_that_can_be_checked_is_a_plain_rollback(self):
+        self.vendors.health_first = [200, None, None]
+        self.assertEqual(self.rotate("run", "OPS_HEALTH_TOKEN", "--apply"), 1)
+        self.assertIn("could not check the health of backend-django", self.text)
+        self.assertIn("OPS_HEALTH_TOKEN: failed_rolled_back", self.text)
+        self.old_token_is_back()
+
+    def test_an_already_unhealthy_server_is_asked_about_and_no_stops(self):
+        self.vendors.health = 503
+        code = self.rotate("run", "OPS_HEALTH_TOKEN", "--apply", "--ask", answers=["n"])
+        self.assertEqual(code, 1)
+        self.assertIn("already unhealthy, before any change: backend-django (HTTP 503)", self.text)
+        self.assertIn("Already unhealthy", self.text)
+        self.assertEqual(self.state()["writes"], [])
+
+    def test_a_rotation_can_repair_an_unhealthy_server(self):
+        self.vendors.health_first = [503, 503]
+        self.assertEqual(self.rotate("run", "OPS_HEALTH_TOKEN", "--apply", "--ask", answers=["y"]), 0, self.text)
+        self.assertIn("OPS_HEALTH_TOKEN: done", self.text)
 
 
 class TierATests(RotateTest):
