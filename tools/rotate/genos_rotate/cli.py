@@ -16,7 +16,15 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import inventory
-from .engine import Context, Engine, RollbackFailed, Round, describe, merge_rounds
+from .engine import (
+    Context,
+    Engine,
+    RollbackFailed,
+    RollbackUnchecked,
+    Round,
+    describe,
+    merge_rounds,
+)
 from .errors import Aborted, RotateError, Unconfirmed
 from .http import Http
 from .railway import Railway
@@ -272,6 +280,38 @@ def check_declared(ctx: Context, rounds: list[Round]) -> str:
     return ""
 
 
+def how_to_reach(why: str, url: str) -> str:
+    if "CERTIFICATE_VERIFY_FAILED" in why:
+        return (
+            f"Fix: run 'Install Certificates.command' for {sys.executable} (a Mac: /Applications/"
+            f"Python 3.x), or use another python3. If a browser refuses {url} too, the server's "
+            "certificate is what is wrong."
+        )
+    return f"Fix: check the network (Wi-Fi, VPN, DNS) and open {url} in a browser."
+
+
+def health_before(ctx: Context, rounds: list[Round]) -> tuple[str, list[str]]:
+    """Ask every server the run will check, before anything changes.
+
+    Returns why this machine cannot check (the run must not start), and the servers that answered
+    that they are unhealthy already (the operator decides: a rotation can be the repair).
+    """
+    urls = ctx.config.get("health", {})
+    attempts = min(3, ctx.config.get("health_attempts", 3))
+    unhealthy = []
+    for service in sorted({s for rnd in rounds for s in rnd.services()} & set(urls)):
+        status, why = ctx.probe(urls[service], attempts)
+        if status is None:
+            return (
+                f"this machine cannot check the health of {service}.\n    {why}\n    "
+                f"{how_to_reach(why, urls[service])}",
+                unhealthy,
+            )
+        if status != 200:
+            unhealthy.append(f"{service} (HTTP {status})")
+    return "", unhealthy
+
+
 def make_context(args, cat: dict, out, *, apply: bool, railway: Railway | None) -> Context:
     config = settings(args, cat)
 
@@ -301,8 +341,8 @@ def make_context(args, cat: dict, out, *, apply: bool, railway: Railway | None) 
     )
 
 
-def preview(args, cat, out, entries, railway, *, finish: bool) -> str:
-    """Show the whole plan. Returns a reason not to run it, if there is one."""
+def preview(args, cat, out, entries, railway, *, finish: bool) -> tuple[str, list[str]]:
+    """Show the whole plan. Returns a reason not to run it (or ""), and the servers already unhealthy."""
     ctx = make_context(args, cat, out, apply=False, railway=railway)
     engine = Engine(ctx)
     rotations = [CLASSES[e["handler"]](e, ctx) for e in entries]
@@ -330,10 +370,13 @@ def preview(args, cat, out, entries, railway, *, finish: bool) -> str:
                 out(f"  Retire {rotation.name}: {line}")
     if railway is None:
         out("  (services from the catalogue; add --environment to read the live names)")
-    problem = check_declared(ctx, merged)
-    if problem:
+    unreachable, unhealthy = health_before(ctx, merged) if railway is not None else ("", [])
+    problems = [p for p in (check_declared(ctx, merged), unreachable) if p]
+    for problem in problems:
         out(f"  REFUSED with --apply: {problem}")
-    return problem if railway is not None else ""
+    if unhealthy:
+        out(f"  WARNING: already unhealthy, before any change: {', '.join(unhealthy)}")
+    return (problems[0] if problems and railway is not None else ""), unhealthy
 
 
 def cmd_run(args, out, *, finish: bool = False) -> int:
@@ -354,17 +397,17 @@ def cmd_run(args, out, *, finish: bool = False) -> int:
     out(f"{'APPLY' if args.apply else 'DRY RUN'}: {', '.join(e['name'] for e in entries)}"
         f" in {args.environment or '(offline)'}")
     out("")
-    problem = preview(args, cat, out, entries, railway, finish=finish)
+    problem, unhealthy = preview(args, cat, out, entries, railway, finish=finish)
     if problem and args.apply:
-        raise RotateError(problem)
+        raise RotateError("nothing was changed: see REFUSED above")
     if not args.apply:
         out("")
         out("Nothing was written. Add --apply to do it.")
         return 0
-    return apply(args, cat, out, entries, railway, finish=finish)
+    return apply(args, cat, out, entries, railway, finish=finish, unhealthy=unhealthy)
 
 
-def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
+def apply(args, cat, out, entries, railway, *, finish: bool, unhealthy: list[str]) -> int:
     names = ", ".join(e["name"] for e in entries)
     args.step = args.step or args.environment == "production"
     if args.environment == "production":
@@ -375,6 +418,12 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
         if args.input(f"To go on, type: {phrase}\n> ").strip() != phrase:
             raise Aborted("stopped by the operator")
     ctx = make_context(args, cat, out, apply=True, railway=railway)
+    if unhealthy:
+        ctx.confirm(
+            f"Already unhealthy: {', '.join(unhealthy)}. A round that deploys it is undone unless it "
+            "is healthy by then. Go on?",
+            always=True,
+        )
     engine, started = Engine(ctx), time.monotonic()
     # A key whose old value starts to expire when the new one is made is prepared last.
     entries = sorted(entries, key=lambda e: bool(e.get("old_expires")))
@@ -447,17 +496,21 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
                 results[rotation.name] = "failed_rolled_back"
                 _undo_prepare(rotation, out)
                 if rotation in ready and rotation.entry.get("old_expires"):
-                    ctx.store.put(rotation.name, {"pending": "old_expires", "started": args.today.isoformat()})
-                    out(f"  {rotation.name}: THE OLD VALUE ENDS when its overlap at the vendor ends, and it is "
-                        "still the live one. Keep the new value you copied and run this again before then.")
+                    _old_value_ends(rotation, ctx, out)
                 elif ctx.store.get(rotation.name).get("pending") == "in_progress":
                     ctx.store.put(rotation.name, None)
                     if not groups.get(rotation.name) and not rotation.whole:
                         out(f"  {rotation.name}: nothing was set. Delete the new value at its issuer.")
             else:
-                results[rotation.name] = (
-                    "failed_rollback_incomplete" if not clean else f"stopped_after_round_{number}"
-                )
+                if isinstance(exc, RollbackUnchecked):
+                    results[rotation.name] = "failed_rollback_unchecked"
+                    # The variables are back on the old value, so its end at the vendor matters.
+                    if first and rotation in ready and rotation.entry.get("old_expires"):
+                        _old_value_ends(rotation, ctx, out)
+                elif not clean:
+                    results[rotation.name] = "failed_rollback_incomplete"
+                else:
+                    results[rotation.name] = f"stopped_after_round_{number}"
     for rotation in done:
         if finish:
             results[rotation.name] = "done"
@@ -479,8 +532,17 @@ def apply(args, cat, out, entries, railway, *, finish: bool) -> int:
             elif results[rotation.name] == "failed_rollback_incomplete":
                 out(f"  {rotation.name}: the undo did not finish. Revoke NOTHING yet, and follow "
                     "SECRET_ROTATION.md 'When it goes wrong'.")
+            elif results[rotation.name] == "failed_rollback_unchecked":
+                out(f"  {rotation.name}: the round was undone, but the server could not be checked from "
+                    "here. Revoke NOTHING until you have seen it answer; then run this again.")
         return 1
     return 0 if all(r in ("done", "done_overlap_open") for r in results.values()) else 1
+
+
+def _old_value_ends(rotation: Rotation, ctx: Context, out) -> None:
+    ctx.store.put(rotation.name, {"pending": "old_expires", "started": ctx.options.today.isoformat()})
+    out(f"  {rotation.name}: THE OLD VALUE ENDS when its overlap at the vendor ends, and it is "
+        "still the live one. Keep the new value you copied and run this again before then.")
 
 
 def _ask_about_killed_run(rotation: Rotation, ctx: Context, out) -> None:

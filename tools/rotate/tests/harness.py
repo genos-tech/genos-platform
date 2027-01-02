@@ -4,6 +4,7 @@ import base64
 import datetime as dt
 import json
 import os
+import socket
 import subprocess
 import tempfile
 import threading
@@ -147,6 +148,7 @@ class Vendors:
         self.calls: list[tuple[str, str]] = []
         self.good = set(OLD.values())
         self.health = 200
+        self.health_first: list[int | None] = []  # answers given before `health`; None = no answer
         self.deleted: list[str] = []
         self.hook_secret = None
         self.patch_fails = False
@@ -160,6 +162,9 @@ class Vendors:
                 length = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(length).decode()
                 status, body = outer.route(self.command, self.path, self.headers, raw)
+                if status is None:  # hang up without an answer
+                    self.close_connection = True
+                    return
                 data = json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(data)))
@@ -182,7 +187,7 @@ class Vendors:
         bearer = (headers.get("Authorization") or "").removeprefix("Bearer ")
         ok = bearer in self.good
         if host == "api.genosai.dev":
-            return self.health, {}
+            return (self.health_first.pop(0) if self.health_first else self.health), {}
         if host == "api.openai.com":
             if rest == "v1/models":
                 # echoes the key back, like a careless vendor
@@ -279,6 +284,7 @@ class RotateTest(unittest.TestCase):
         self.vendors = Vendors()
         self.addCleanup(self.vendors.server.shutdown)
         self.addCleanup(self.vendors.server.server_close)
+        self._stay_on_this_machine()
         self.config = self.root / "config.json"
         self.config.write_text(
             json.dumps(
@@ -305,6 +311,32 @@ class RotateTest(unittest.TestCase):
         }
         self.save(state)
         self.all_secrets = set(OLD.values()) | {PEM, service_account("oldkid00")}
+
+    def _stay_on_this_machine(self) -> None:
+        """A production run takes the health addresses from the catalogue, and no config may replace
+        the vendors there: point health at the fake, and fail on any connection to another machine."""
+        real_catalogue, real_connect, outside = cli.catalogue, socket.create_connection, []
+
+        def catalogue():
+            data = real_catalogue()
+            data["environments"]["production"]["health"] = {
+                "backend-django": f"{self.vendors.base}/api.genosai.dev/health"
+            }
+            return data
+
+        def connect(address, *args, **kwargs):
+            if address[0] != "127.0.0.1":
+                outside.append(address[0])
+                raise AssertionError(f"a test tried to reach {address[0]}")
+            return real_connect(address, *args, **kwargs)
+
+        for patcher in (
+            mock.patch.object(cli, "catalogue", catalogue),
+            mock.patch.object(socket, "create_connection", connect),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(lambda: self.assertEqual(outside, []))
 
     @staticmethod
     def _render(state, value):

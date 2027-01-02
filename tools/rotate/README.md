@@ -15,10 +15,9 @@ tools/rotate/rotate check [-e ...]       # inventory = catalogue = live names?
 Python 3 standard library only, plus `railway` (logged in; `railway api` must exist), `openssl`, and
 for some secrets `gcloud`, `gh` or `npx wrangler`. No token of its own: it uses the operator's logins.
 
-**Which Python:** use the system or Homebrew `python3` that has CA certificates. A python.org build
-(for example `/usr/local/bin/python3` on a Mac) may have none, and then every vendor check fails with
-`could not reach <host>: URLError: [SSL: CERTIFICATE_VERIFY_FAILED] ...`. The message now says why; the
-fix is to run `Install Certificates.command` for that Python, or to use another `python3`.
+**Which Python:** any `python3`. One that came without certificates (python.org's on a Mac before
+`Install Certificates.command`) uses the system's. If it still cannot verify a server, the run stops
+before it changes anything and says how to fix it.
 
 ## What is where
 
@@ -40,6 +39,12 @@ Tiers: **A** is ours (fully automatic), **B** has a vendor API (the operator's l
   sentence, then asks before every round and every revocation. `--yes` does nothing there.
 - **A value is never shown.** Every value is a `Secret`, whose text is `<Secret>`; all output, errors
   and local files pass a scrubber. Values travel on stdin: a secret in a program's arguments is refused.
+- **Checked from here first.** Before anything is changed, and in a dry run with `-e`, the tool asks
+  every server it will check. No answer at all from one of them refuses the run. An unhealthy answer is
+  a warning and a question, because a rotation can be the repair.
+- **"Could not check" is not "unhealthy".** Both undo the round. When the server cannot be asked after
+  the undo either, the result is `failed_rollback_unchecked`: the undo was made, nobody has seen it
+  work, and nothing is revoked.
 - **Rounds.** Each round writes variables (with `skipDeploys`), deploys the services that hold them,
   waits for the new deployments, checks health and that the container loaded the value
   (`manage.py rotation_check`, genos-api). After an OpenSearch round it also asks the api whether

@@ -150,27 +150,39 @@ class Context:
         return WAVE_CRON if self.railway and service in self.railway.crons else WAVE_WEB
 
     # ---- checks
+    def probe(self, url: str, attempts: int) -> tuple[int | None, str]:
+        """(HTTP status, "") when the server answered, (None, why) when no attempt got an answer."""
+        answered, why = None, "no answer"
+        for attempt in range(attempts):
+            if attempt:
+                time.sleep(self.config.get("health_pause", 5))
+            try:
+                status, _ = self.http.call("GET", url)
+            except RotateError as exc:
+                why = str(exc)
+                continue
+            if status == 200:
+                return status, ""
+            answered = status
+        return answered, "" if answered else why
+
     def health(self, services: list[str]) -> None:
         urls = self.config.get("health", {})
+        attempts, unchecked = self.config.get("health_attempts", 12), ""
         for service in services:
             if service not in urls:
                 continue
-            problem = "no answer"
-            for attempt in range(self.config.get("health_attempts", 12)):
-                if attempt:
-                    time.sleep(self.config.get("health_pause", 5))
-                try:
-                    status, _ = self.http.call("GET", urls[service])
-                except RotateError as exc:
-                    problem = str(exc)
-                    continue
-                if status == 200:
-                    problem = ""
-                    break
-                problem = f"HTTP {status}"
-            if problem:
-                raise RotateError(f"health check failed: {service}: {problem}")
+            status, why = self.probe(urls[service], attempts)
+            if status is None:
+                # Ask the others too, briefly: one of them may answer that it is unhealthy.
+                unchecked = unchecked or f"could not check the health of {service}: {why}"
+                attempts = min(attempts, 3)
+                continue
+            if status != 200:
+                raise RotateError(f"health check failed: {service} is unhealthy: HTTP {status}")
             self.say(f"    healthy {service}")
+        if unchecked:
+            raise HealthUnchecked(unchecked)
 
 
 class Engine:
@@ -296,14 +308,31 @@ class Engine:
             if hook.undo:
                 ctx.say(f"    undo: {hook.title}")
                 attempt(hook.undo)
-        attempt(lambda: ctx.health(rnd.services()))
+        unchecked = ""
+
+        def health() -> None:
+            nonlocal unchecked
+            try:
+                ctx.health(rnd.services())
+            except HealthUnchecked as exc:  # not the same as an undo that failed
+                unchecked = str(exc)
+                ctx.say(f"    {unchecked}")
+
+        attempt(health)
         ctx.railway.patient = False
         if problems:
+            problems += [unchecked] if unchecked else []
             ctx.say(f"  ROLLBACK NOT COMPLETE: {'; '.join(problems)}")
             ctx.say(f"  Look at: {_list(rnd.services())}. The runbook's 'When it goes wrong' is next.")
             raise RollbackFailed(describe(cause)) from None
         if blind:
             raise RollbackFailed(f"{describe(cause)} (sealed variables keep the new value)") from None
+        if unchecked:
+            urls = ctx.config.get("health", {})
+            look = ", ".join(urls[s] for s in rnd.services() if s in urls)
+            ctx.say("  Rolled back, but NOT CHECKED: the variables of this round are what they were and")
+            ctx.say(f"  the services deployed again. Open {look} to see that the server answers.")
+            raise RollbackUnchecked(describe(cause)) from None
         ctx.say("  Rolled back: the variables of this round are what they were.")
 
 
@@ -314,6 +343,14 @@ def describe(exc: BaseException) -> str:
 
 class RollbackFailed(RotateError):
     """The round failed and so did its undo: keep both the old and the new key alive."""
+
+
+class RollbackUnchecked(RollbackFailed):
+    """The undo was made, but this machine could not ask the server: keep both keys too."""
+
+
+class HealthUnchecked(RotateError):
+    """No answer at all, so it is not known whether the server is healthy."""
 
 
 def _list(services: list[str], limit: int = 6) -> str:
@@ -334,6 +371,7 @@ def merge_rounds(groups: list[list[Round]]) -> list[Round]:
 
 
 __all__ = [
-    "Context", "Engine", "Hook", "Held", "Round", "RollbackFailed", "merge_rounds", "is_reference",
+    "Context", "Engine", "Hook", "Held", "Round", "RollbackFailed", "RollbackUnchecked",
+    "HealthUnchecked", "merge_rounds", "is_reference",
     "WAVE_CRON", "WAVE_STORE", "WAVE_VERIFIER", "WAVE_WEB",
 ]  # fmt: skip
