@@ -77,7 +77,7 @@ export default {
         const dots = tops.filter(([, y]) => y < 60).sort((a, b) => b[0] - a[0])[0];
         await page.mouse.click(...dots);
         await page.waitForTimeout(800);
-        const item = page.getByRole("menuitem", { name: "Thread task" });
+        const item = page.getByRole("menuitem", { name: "Make a task" });
         const entry = await cam.centre(item);
         await cam.hold(T.menu, { fade: 0.15 });
 

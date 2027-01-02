@@ -22,6 +22,9 @@ export default {
         await d.wait(800);
         await page.getByText("Show Team Profile", { exact: true }).click();
         await d.wait(2500);
+        // Connected teams are under "More" on the team page.
+        const more = page.getByRole("dialog").last().getByRole("button", { name: "More", exact: true });
+        if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
         const theirs = page.getByRole("dialog").last().getByText("Northwind Studio").first();
         await theirs.evaluate((e) => e.scrollIntoView({ block: "center" }));
         await page.mouse.move(1180, 600);
