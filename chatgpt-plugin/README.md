@@ -7,9 +7,10 @@ MCP declaration, the skills staging and a build script. There is no app code and
 The submission steps, the test cases in prose, the release notes, the reviewer
 sample-data spec and what the reviewer sees on the consent page are in
 [`genos-docs/operations/CHATGPT_PLUGIN_REVIEW.md`](https://github.com/genos-tech/genos-docs/blob/main/operations/CHATGPT_PLUGIN_REVIEW.md).
-**The test cases in `plugin.json` are the current ones** (2026-11-22: the core server, run against the
-reviewer account's launch-plan data). The older cases in that docs page predate the core URL and the
-launch-plan seed; the paste-ready package note on MIP-1108 matches this file.
+**The test cases and listing text in `plugin.json` are the current ones** (2027-01-02: run against
+launch-plan sample data on a local stack). The older cases in that docs page predate the core URL and
+the launch-plan seed; the "ChatGPT submission package checked on 2027-01-02" note on MIP-1108 has the
+submission steps that match this file.
 
 ## Files
 
@@ -60,16 +61,21 @@ rewrites every path to `index.html`), so someone has to open each URL.
 - **Category** `Productivity`, one of the thirteen titles the submission errors
   page lists.
 - **Listing copy** does not mention prices or plan names: the guidelines forbid
-  advertising pricing or subscriptions. The plan requirement is stated as a
-  limitation ("a Genos account whose plan includes connected apps").
+  advertising pricing or subscriptions. The listing says "Requires a Genos account." (the wording
+  approved on 2026-11-22). Connecting also needs a plan that includes connected apps, which the
+  listing does not say; the consent page does.
 - **OAuth** uses dynamic client registration (`client.mode` of `dcr`). Genos has
   client metadata documents switched off by default (`MCP_OAUTH_CIMD_ENABLED`, see
   `MCP_OAUTH.md` section 5.6), and OpenAI documents that its CIMD preference falls
-  back to DCR, so `dcr` states what will happen. No endpoint overrides: Genos's
-  discovery documents supply authorize, token and registration.
-- **Scopes.** `baseScopes` is `mcp:read` and `mcp:write` only (2026-11-22): the core server has no
-  delete tool, so asking for `mcp:destructive` would over-ask in review. Genos still lists all three
-  in `scopes_supported`.
+  back to DCR, so `dcr` states what will happen. `authorizationUrl`, `tokenUrl` and
+  `registrationUrl` are written out although Genos's discovery documents give the same three: OpenAI
+  requires them in the file with DCR (`mcp_auth_incomplete` without them, read 2027-01-02).
+  `build-zip.sh` fails when one is missing or differs.
+- **Scopes.** `baseScopes` is `mcp:read` and `mcp:write` only (2026-11-22). The core server lists its
+  delete tools only to a connection that was given the delete permission (`mcp:destructive`); the
+  listing does not ask for it. Genos still lists all three in `scopes_supported`.
+- **Developer name** (`developerName`, `author.name`) is the publisher's verified name (2026-11-22):
+  it has to match the identity verified in OpenAI's portal.
 - **`oidcEnabled` is false.** Genos advertises no OpenID scopes and refuses a
   request that names a scope it does not know (`invalid_scope`; MCP_OAUTH.md
   section 6). This keeps ChatGPT from adding `openid`, `email` or `profile`.

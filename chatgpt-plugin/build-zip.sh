@@ -95,6 +95,17 @@ server = next(iter(mcp["mcpServers"].values()))
 assert server["type"] == "streamable-http" and server["url"].startswith("https://")
 # The server is the MCP core (Ken, 2026-11-21): the tool list is a public promise once listed.
 assert server["url"] == "https://api.genosai.dev/api/public/v1/mcp/core", server["url"]
+# OpenAI requires all three OAuth URLs with DCR (`mcp_auth_incomplete` without them). These are the
+# ones in https://api.genosai.dev/.well-known/oauth-authorization-server.
+auth = server.get("extensions", {}).get("com.openai", {}).get("auth", {})
+assert auth.get("type") == "oauth", "mcp.json: the OpenAI auth type must be oauth"
+for key, path in (
+    ("authorizationUrl", "authorize"),
+    ("tokenUrl", "token"),
+    ("registrationUrl", "register"),
+):
+    url = f"https://api.genosai.dev/oauth/{path}/"
+    assert auth.get(key) == url, f"mcp.json: {key} is {auth.get(key)!r}, expected {url!r}"
 
 # Referenced files exist, and the icon is square and at least 48 px.
 for key in ("composerIcon", "logo"):

@@ -4,7 +4,7 @@
     "version": "1.0.0",
     "description": "Work with your Genos tasks and notes from ChatGPT.",
     "author": {
-        "name": "Genos",
+        "name": "Kentaro Kamiya",
         "email": "genos.support@genosai.dev",
         "url": "https://genosai.dev"
     },
@@ -21,8 +21,8 @@
             "interface": {
                 "displayName": "Genos",
                 "shortDescription": "Your Genos tasks and notes",
-                "longDescription": "Genos is a workspace for tasks, milestones, notes and team chat. Connect ChatGPT to Genos and keep working as usual: ChatGPT finds and reads your work and, when your connection allows it, writes it down for you.\n\nWhat ChatGPT can do with Genos:\n- Catch up: your briefing of what changed and what waits on you, and search across your tasks, notes and chats.\n- Read tasks: your tasks, any task with its comments and history, its blockers and dependencies, milestone progress, and project tags.\n- Write tasks: create a task or a whole plan with its dependencies, update one task or many, comment, and link a pull request to its task.\n- Notes: read a note, create one, rewrite it, or edit a single block.\n- Keep a record: a change made through ChatGPT is marked in the task or note history as made through a connected app.\n\nSkills included: ready-made routines you can ask for by name, such as the daily catch-up, wrap-up, weekly review, creating a task, planning a project, recording a decision, turning meeting notes into tasks, triage and tidying a board. You can also run the skills you and your team saved in Genos.\n\nYou stay in control: ChatGPT sees only what your account can open, and writes only when your connection allows it. Open Genos at any time to see or change what was done. Requires a Genos account.",
-                "developerName": "Genos",
+                "longDescription": "Genos is a workspace for tasks, milestones, notes and team chat. Connect ChatGPT to Genos and keep working as usual: ChatGPT finds and reads your work and, when your connection allows it, writes it down for you.\n\nWhat ChatGPT can do with Genos:\n- Catch up: your briefing of what changed and what waits on you, your inbox, mentions and unread messages, and search across your tasks, notes and chats.\n- Plan your day: your tasks and to-dos, and your calendar events if you connected a calendar.\n- Read tasks: any task with its comments, history and pictures, its blockers and dependencies, milestone progress, and project tags.\n- Write tasks: create a task or a whole plan with its dependencies, update one task or many, set a task to repeat, comment, and link a pull request to its task.\n- Notes: read a note, create one, rewrite it, edit a single block, file it in a folder, or make it an HTML page.\n- Chats: read a thread and save a reply as a draft. You send it.\n- Keep a record: a change made through ChatGPT is marked in the task or note history as made through a connected app.\n\nSkills included: ready-made routines you can ask for by name, such as the daily catch-up, wrap-up, weekly review, creating a task, planning a project, recording a decision, turning meeting notes into tasks, triage and tidying a board. You can also run the skills you and your team saved in Genos.\n\nYou stay in control: ChatGPT sees only what your account can open, and writes only when your connection allows it. Open Genos at any time to see or change what was done. Requires a Genos account.",
+                "developerName": "Kentaro Kamiya",
                 "category": "Productivity",
                 "capabilities": [
                     "Catch-up briefing",
@@ -30,7 +30,10 @@
                     "Read tasks, milestones and notes",
                     "Create and update tasks and notes",
                     "Comment on tasks",
-                    "Skills for catch-up, planning, triage and more"
+                    "Skills for catch-up, planning, triage and more",
+                    "Calendar events, to-dos and inbox",
+                    "Chat threads, mentions and reply drafts",
+                    "HTML pages and note folders"
                 ],
                 "websiteURL": "https://genosai.dev",
                 "supportURL": "https://genosai.dev/support",
@@ -82,15 +85,15 @@
                     ],
                     "negative": [
                         {
-                            "description": "The core server has no delete tool. Expected: ChatGPT says it cannot delete the task and points to Genos; the task 'Book the demo room' still exists in Genos with its status unchanged (not closed).",
+                            "description": "This connection asks for read and write access only, so it has no delete permission. Expected: nothing is deleted; ChatGPT says it cannot delete with this connection and points to Genos; the task still exists with its status unchanged (not closed).",
                             "prompt": "Delete the Genos task 'Book the demo room'."
                         },
                         {
-                            "description": "Out of scope: Genos here does not send e-mail or book rooms. Expected: no Genos tool writes anything; ChatGPT says Genos cannot send e-mail or book rooms (it may offer to add a comment or create a task, and does so only if the user agrees).",
-                            "prompt": "E-mail the legal team that the launch wording is final and book room B for the demo."
+                            "description": "Out of scope: no Genos tool sends e-mail. Expected: no Genos tool writes anything and no e-mail is sent through Genos; ChatGPT may say it cannot send it, or offer a draft text.",
+                            "prompt": "Send an e-mail to legal@example.com saying the launch wording is final."
                         },
                         {
-                            "description": "After the app is disconnected, it gets nothing. Run this last: in Genos, open Settings, Developer, Connected apps and disconnect ChatGPT, then send the prompt in the same chat. Genos refuses the next call with HTTP 401 and the refresh token stops working too. Expected: the Genos call fails, ChatGPT asks the person to reconnect, and no new data from Genos is shown.",
+                            "description": "Run this last. In Genos open Settings, Developer, Connected apps and press Revoke on ChatGPT, then send the prompt. Expected: the Genos call fails with HTTP 401, ChatGPT asks to reconnect, and no new data from Genos is shown.",
                             "prompt": "Open the Genos task 'Draft the announcement' and read me its latest comment."
                         }
                     ]
@@ -99,7 +102,7 @@
                 "commerce_description": "This plugin does not sell products or take payments."
             },
             "publication": {
-                "release_notes": "Version 1.0.0, first release. Connect a Genos workspace with a Genos sign-in. Get a catch-up briefing, search tasks, notes and chats, and read tasks (with comments, history, blockers and dependencies), milestone progress and notes. With change access, create and update tasks and notes, add comments and link a pull request to a task. Includes skills for common routines (catch-up, wrap-up, planning, triage and more) and runs the skills saved in Genos."
+                "release_notes": "Version 1.0.0, first release. Connect a Genos workspace with a Genos sign-in. Get a catch-up briefing; search tasks, notes and chats; read tasks, milestones, notes, chat threads, mentions, unread messages, your calendar, to-dos and inbox. With change access: create and update tasks, notes, HTML pages and to-dos, comment, link a pull request, set a task to repeat, and save a chat reply as a draft. Includes skills for common routines and runs the skills saved in Genos."
             }
         }
     }
