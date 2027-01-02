@@ -39,7 +39,7 @@ export const rulesWritten = (home) =>
 
 /**
  * `/genos:setup` asks one question at a time, in plain words. Answers them as somebody who builds
- * websites would, until the rules are written. Marks `setup`, `setupSent`, `setupDone`, then for
+ * websites would, until the rules are written. Returns the screen on which it said yes. Marks `setup`, `setupSent`, `setupDone`, then for
  * each answer `ask<n>` (typing), `reply<n>` (sent) and `reply<n>Done`.
  */
 export async function setUp(claude, home, ms = 60) {
@@ -49,6 +49,7 @@ export async function setUp(claude, home, ms = 60) {
     claude.mark("setupSent");
     claude.press("enter");
     await run(claude, "setup");
+    let yes;
     for (let n = 1; n <= 8 && !rulesWritten(home); n++) {
         // The last answer of Claude: what it asks now.
         const asked = claude.history().split(/^● /m).at(-1);
@@ -66,11 +67,16 @@ export async function setUp(claude, home, ms = 60) {
         await claude.type(answer, ms);
         await sleep(600);
         claude.mark(`reply${n}`);
-        if (answer === "yes") claude.mark("yes");
+        if (answer === "yes") {
+            claude.mark("yes");
+            yes = claude.screen();
+        }
         claude.press("enter");
         await run(claude, `reply${n}`);
     }
     if (!rulesWritten(home)) throw new Error("Setup did not write the rules");
     claude.mark("written");
     console.log(`--- setup end ---\n${claude.screen()}`);
+    if (!yes) throw new Error("Setup wrote the rules without asking for a yes");
+    return yes;
 }

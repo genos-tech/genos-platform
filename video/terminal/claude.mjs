@@ -124,8 +124,11 @@ function accountToken(minutes = 60) {
     return accessToken;
 }
 
-/** Claude Code of somebody who has never used it with Genos: everything it keeps is in `s.home`. */
-export function newPersonClaude(s, { cols, rows, clock, model = "sonnet" }) {
+/**
+ * Claude Code of somebody who has never used it with Genos: everything it keeps is in `s.home`.
+ * `hooks`: the plugin's hooks run, as they do for that person.
+ */
+export function newPersonClaude(s, { cols, rows, clock, model = "sonnet", hooks = false }) {
     return new Session(claudeBin(), ["--model", model], {
         cwd: s.project,
         cols,
@@ -140,9 +143,9 @@ export function newPersonClaude(s, { cols, rows, clock, model = "sonnet" }) {
             CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
             // A later session knows an earlier one from Genos only, not from Claude's own memory.
             CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-            // The plugin's own switch: its hooks print "before you finish, leave a comment" after
-            // any session that wrote to Genos. The films leave that line off this way.
-            GENOS_HOOKS: "off",
+            // The plugin's own switch: its hooks may print "before you finish, leave a comment"
+            // after a session that wrote to Genos. A film without `hooks` leaves them off.
+            ...(!hooks && { GENOS_HOOKS: "off" }),
         },
     });
 }

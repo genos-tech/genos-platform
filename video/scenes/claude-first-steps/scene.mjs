@@ -1,5 +1,6 @@
 // A new person: signs up, follows the first steps, connects Claude Code with the plugin, gives one
-// ordinary job and sees the first record. Two real Claude Code sessions in one empty home.
+// ordinary job and sees the first record. Two real Claude Code sessions in one empty home, with the
+// plugin's hooks on, as a new person has them.
 import fs from "node:fs";
 import path from "node:path";
 import { join } from "../../terminal/second.mjs";
@@ -14,9 +15,17 @@ const WHO = {
     password: "Film-demo-visitor-1",
 };
 const COMMANDS = ["/plugin marketplace add genos-tech/genos-claude-plugin", "/plugin install genos@genos"]; // prettier-ignore
+const CHOICE = "In Claude Code, in a terminal";
 const JOB = "Plan a dark mode for my site, step by step.";
-// What must never be in a take: the plugin's two reminders.
-const REMINDERS = /rules aren't in your memory|before you finish|Stop hook/i;
+// What must never be in a take: the plugin's reminders.
+const REMINDERS = /aren'tin(your)?(user)?memory|beforeyoufinish|stop(hook)?says/i;
+/** Everything the terminal printed, without escapes or spaces: the screen alone forgets. */
+const printed = (claude) =>
+    claude.events
+        .map(([, data]) => data)
+        .join("")
+        .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b./g, "")
+        .replace(/\s+/g, "");
 
 const ROWS = 44;
 
@@ -25,6 +34,7 @@ export default {
     fps: 30,
     posterAt: 3,
     newPerson: true,
+    hooks: true,
     app: { width: 900, height: 700 },
     folder: "website",
     terminal: { cols: 70, rows: ROWS },
@@ -63,7 +73,7 @@ export default {
         await app.point("signin", signInButton);
         await snap("signin", 900);
         await signInButton.click();
-        const inCode = page.getByText("In Claude Code", { exact: true });
+        const inCode = page.getByText(CHOICE, { exact: true });
         await inCode.waitFor({ timeout: 90_000 });
         await ctx.signedIn();
         await app.point("inCode", inCode);
@@ -71,45 +81,36 @@ export default {
 
         // The first steps.
         await inCode.click();
-        const copyPlugin = page.getByRole("button", { name: "Copy the two plugin commands" });
-        await copyPlugin.waitFor();
-        await app.point("copyPlugin", copyPlugin);
-        await snap("connect", 1500);
-        await copyPlugin.click();
-        await snap("copied", 500);
 
-        // 1. What the Copy button gives is both lines: pasted as one, Claude Code refuses it.
-        claude.mark("paste");
-        claude.paste(COMMANDS.join("\n"));
+        // 1. The plugin: each command has its own Copy button. What the button put on the
+        // clipboard is what gets pasted.
+        const copy = async (name, command) => {
+            const button = page.getByRole("button", { name: `Copy: ${command}` });
+            await button.waitFor();
+            await app.point(name, button);
+            await snap(name, 1500);
+            await button.click();
+            await snap(`${name}Done`, 400);
+            const copied = await page.evaluate(() => navigator.clipboard.readText());
+            if (copied !== command) throw new Error(`The Copy button gave: ${copied}`);
+            return copied;
+        };
+        const first = await copy("copyOne", COMMANDS[0]);
+        claude.mark("one");
+        claude.paste(first);
         await sleep(1500);
-        claude.mark("pasteEnter");
+        claude.mark("oneSent");
         claude.press("enter");
-        await sleep(6000);
-        const refused = /is not a valid/.test(claude.screen().replace(/\s+/g, " "));
-        if (refused) {
-            claude.mark("refused");
-            await sleep(3500);
-            // One Esc leaves the dialog, a second one leaves the plugin screen behind it.
-            for (let i = 0; i < 3 && /esc to (cancel|close)/i.test(claude.screen()); i++) {
-                claude.press("escape");
-                await sleep(1500);
-            }
-            await claude.quiet(1200, 10);
-            claude.mark("one");
-            claude.paste(COMMANDS[0]);
-            await sleep(900);
-            claude.press("enter");
-        }
         await claude.waitFor(/Added marketplace: genos/);
         await claude.waitFor(/plugin LSP servers/);
         claude.mark("added");
         await claude.quiet(900);
+        const second = await copy("copyTwo", COMMANDS[1]);
         claude.mark("two");
-        if (refused) {
-            claude.paste(COMMANDS[1]);
-            await sleep(900);
-            claude.press("enter");
-        }
+        claude.paste(second);
+        await sleep(1500);
+        claude.mark("twoSent");
+        claude.press("enter");
         await installed(claude);
         claude.mark("installed");
         await claude.quiet(1500);
@@ -147,67 +148,47 @@ export default {
         const copySetup = page.getByRole("button", { name: "Copy the setup command" });
         await copySetup.click();
         await snap("copiedSetup", 400);
-        await setUp(claude, set.home);
-        const first = claude.history();
+        const yes = await setUp(claude, set.home);
 
         // 4. A new session, and one ordinary job copied from the page. No word about Genos.
         await page.getByRole("button", { name: "Next", exact: true }).click();
         const copyJob = page.getByRole("button", { name: `Copy: ${JOB}` });
         await copyJob.waitFor();
         await snap("job", 1500);
-        const jobStep = page.url();
-
-        // One step by hand: Claude never makes a project on its own, and a new workspace has
-        // sample projects only.
-        await page.goto(new URL("/workspace/tasks", jobStep).href);
-        const newProject = page.getByText("New Project", { exact: true });
-        await newProject.waitFor({ timeout: 60_000 });
-        await app.point("newProject", newProject);
-        await snap("tasks", 3000);
-        await newProject.click();
-        const name = page.getByPlaceholder("Enter project name...");
-        await name.waitFor();
-        await snap("dialog", 600);
-        await name.pressSequentially("Website", { delay: 60 });
-        const createProject = page.getByRole("button", { name: "Create Project" });
-        await app.point("createProject", createProject);
-        await snap("named", 500);
-        await createProject.click();
-        await snap("project", 3000);
-
-        await page.goto(jobStep);
-        await copyJob.waitFor({ timeout: 60_000 });
         await app.point("copyJob", copyJob);
-        await snap("jobAgain", 1500);
+        await snap("jobShot", 1000);
         await copyJob.click();
         await snap("jobCopied", 500);
+        const job = await page.evaluate(() => navigator.clipboard.readText());
+        if (job !== JOB) throw new Error(`The Copy button gave: ${job}`);
         await claude.type("/exit", 90);
         claude.press("enter");
         await sleep(1500);
         claude.close();
         claude.close = () => {};
-        const second = ctx.again();
-        await second.waitFor(/← for agents|shortcuts|shift\+tab/, 40);
-        await second.quiet(2500, 20);
-        second.mark("fresh");
+        const next = ctx.again();
+        await next.waitFor(/← for agents|shortcuts|shift\+tab/, 40);
+        await next.quiet(2500, 20);
+        next.mark("fresh");
         await sleep(1500);
-        second.mark("jobPaste");
-        second.paste(JOB);
+        next.mark("jobPaste");
+        next.paste(job);
         await sleep(1500);
-        second.mark("jobSent");
-        second.press("enter");
+        next.mark("jobSent");
+        next.press("enter");
         const done = page.getByRole("link", { name: "Open it" });
         const record = (async () => {
             await done.waitFor({ timeout: 600_000 });
-            second.mark("record");
+            next.mark("record");
         })();
         app.roll();
-        await run(second, "job", { seconds: 600 });
+        await run(next, "job", { seconds: 600 });
         await record;
         await app.stop();
-        console.log(`--- job ---\n${second.screen()}`);
+        console.log(`--- job ---\n${next.screen()}`);
+        ctx.data = { yes, job: next.screen() };
         await app.point("open", done);
-        second.mark("recordFull");
+        next.mark("recordFull");
         await snap("wrote", 2000);
         const tomorrow = page.getByText("Where did we stop, and what did we decide?");
         await tomorrow.scrollIntoViewIfNeeded();
@@ -217,10 +198,9 @@ export default {
         await done.click();
         await page.waitForTimeout(6000);
         await snap("opened", 1000);
-        join(claude, second);
-        const all = `${first}\n${claude.history()}`;
-        if (REMINDERS.test(all))
-            throw new Error("A Genos reminder is on screen: film another take");
+        join(claude, next);
+        const seen = REMINDERS.exec(printed(claude));
+        if (seen) throw new Error(`A Genos reminder was printed (${seen[0]}): film another take`);
     },
 
     edit,
