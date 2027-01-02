@@ -93,7 +93,7 @@
                             "prompt": "Send an e-mail to legal@example.com saying the launch wording is final."
                         },
                         {
-                            "description": "Run this last. In Genos open Settings, Developer, Connected apps and press Revoke on ChatGPT, then send the prompt. Expected: the Genos call fails with HTTP 401, ChatGPT asks to reconnect, and no new data from Genos is shown.",
+                            "description": "Run this last. In Genos open Settings, AI apps, Connected apps and press Revoke on ChatGPT, then send the prompt. Expected: the Genos call fails with HTTP 401, ChatGPT asks to reconnect, and no new data from Genos is shown.",
                             "prompt": "Open the Genos task 'Draft the announcement' and read me its latest comment."
                         }
                     ]
