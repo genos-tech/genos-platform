@@ -114,7 +114,7 @@ export async function signUp({ cfg, page }, who) {
     await page.getByText("Check your inbox").waitFor({ timeout: 30_000 });
     await page.goto(await verifyLink(cfg, page));
     await signInForm(page, who);
-    await page.getByText("In Claude Code", { exact: true }).waitFor({ timeout: 90_000 });
+    await page.getByText("In Claude Code, in a terminal", { exact: true }).waitFor({ timeout: 90_000 }); // prettier-ignore
 }
 
 /** The address in the verification email, which the local api prints instead of sending. */
@@ -234,10 +234,11 @@ export async function shoot(scene, dir) {
             return djangoShell(cfg, file);
         };
         // A scene with a home of its own starts further sessions with `again`.
-        ctx.again = () => newPersonClaude(ctx.set, grid);
+        const home = { ...grid, hooks: scene.hooks };
+        ctx.again = () => newPersonClaude(ctx.set, home);
         if (scene.newPerson) {
             // The scene does everything on camera.
-            claude = newPersonClaude(ctx.set, grid);
+            claude = newPersonClaude(ctx.set, home);
             await claude.quiet(2000, 20);
         } else {
             if (scene.account) {
