@@ -29,11 +29,13 @@ export default {
         await openPage(page);
         await page.mouse.move(1270, 700);
         await page.waitForTimeout(5000);
-        const settings = page.getByText("Settings", { exact: true }).first();
-        const cog = await cam.centre(settings);
+        // Settings is in the menu behind your picture: the pointer goes there.
+        const you = page.getByRole("button", { name: "Your menu" });
+        const cog = await cam.centre(you);
         await cam.hold(0);
 
-        await settings.click();
+        await you.click();
+        await page.getByRole("menuitem", { name: "Settings" }).click();
         await page.waitForTimeout(1500);
         await page.getByRole("dialog").getByText("Genos", { exact: true }).first().click({ force: true });
         await page.waitForTimeout(1500);

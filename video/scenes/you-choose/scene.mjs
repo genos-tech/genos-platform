@@ -72,10 +72,11 @@ export default {
         await useTeam(work);
         await page.goto(`${cam.web}/workspace/tasks`);
         await page.waitForTimeout(6000);
-        await page.getByText("Settings", { exact: true }).last().click();
+        await page.getByRole("button", { name: "Your menu" }).click();
+        await page.getByRole("menuitem", { name: "Settings" }).click();
         await page.waitForTimeout(1200);
         const dialog = page.getByRole("dialog").last();
-        await dialog.getByText("Developer", { exact: true }).first().click();
+        await dialog.getByText("AI apps", { exact: true }).first().click();
         await page.waitForTimeout(2500);
         const revoke = dialog.getByRole("button", { name: /^Revoke/ });
         await revoke.first().scrollIntoViewIfNeeded();

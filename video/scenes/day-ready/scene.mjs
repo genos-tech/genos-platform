@@ -10,7 +10,9 @@ export default {
 
     async record(cam) {
         const { page } = cam;
-        await page.getByText("Settings", { exact: true }).first().click();
+        // Settings is in the menu behind your picture.
+        await page.getByRole("button", { name: "Your menu" }).click();
+        await page.getByRole("menuitem", { name: "Settings" }).click();
         await page.waitForTimeout(1500);
         await page.getByRole("dialog").getByText("Genos", { exact: true }).first().click({ force: true });
         await page.waitForTimeout(1500);

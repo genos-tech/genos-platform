@@ -2,7 +2,8 @@
 
 /** Opens the Skills page in the settings. Returns the dialog. */
 export async function openSkills(page) {
-    await page.getByText("Settings", { exact: true }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: "Your menu" }).click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
     const dialog = page.getByRole("dialog").last();
     await dialog.getByText("Genos", { exact: true }).first().click();
     await page.waitForTimeout(1200);
